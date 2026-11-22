@@ -1,0 +1,18 @@
+version: 1
+runsDir: tmp/verification
+failureHint: >
+  Run from the repo root. If ports 5170, 9999, 8888 or 8887 are busy, run `make services-stop`.
+  Open the failing stage's logFile for details.
+stages:
+  - name: build
+    command: make build
+  - name: unit
+    command: make unit
+  - name: component
+    command: make component
+  - name: component.applauncher
+    command: make component.applauncher
+  - name: skills
+    command: make skills
+  - name: integration
+    command: make integration

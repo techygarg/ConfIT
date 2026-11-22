@@ -34,10 +34,11 @@ src/ConfIT/              # Core library
 test/ConfIT.UnitTest/    # Unit tests for the library itself
 
 example/
-  User.Api/              # Sample ASP.NET Core service (net8.0)
-  JustAnotherService/    # Sample dependency service (net8.0)
-  User.ComponentTests/   # Component test suite (net8.0)
-  User.IntegrationTests/ # Integration test suite (net8.0)
+  User.Api/              # Sample ASP.NET Core service (net10.0)
+  JustAnotherService/    # Sample dependency service (net10.0)
+  User.ComponentTests/   # Component test suite, service in-process (net10.0)
+  User.ComponentTests.AppLauncher/  # Component test suite, command mode: User.Api as a real process (net10.0)
+  User.IntegrationTests/ # Integration test suite (net10.0)
 ```
 
 ---
@@ -52,10 +53,11 @@ The Makefile handles multi-target builds, service lifecycle, and DB resets corre
 make              # build + unit + component tests (default)
 make test         # unit + component tests only
 make unit         # unit tests only
-make component    # component tests only
+make component    # component tests only (service in-process)
+make component.applauncher  # component tests with User.Api started as a real process
 make integration  # wipe DB, start services, run integration tests, stop services
 make skills       # validate the agent skills' scripts against every example suite
-make ci           # full pipeline: build + unit + component + skills + integration
+make ci           # full pipeline: build + unit + component + component.applauncher + skills + integration
 make clean        # stop services, remove build artefacts and SQLite DB
 make services-stop# kill running User.Api / JustAnotherService processes
 make help         # list all targets with descriptions
@@ -80,9 +82,10 @@ cd example/User.ComponentTests && dotnet test
 
 **Filter test runs at runtime:**
 ```bash
-export RUN_TESTS="ShouldCreateAUser,ShouldReturnUserForGivenId"  # by name
-export RUN_POOLS="errors,user"                                     # by tag
+export TEST_NAMES="CreateUser,GetUserById"  # by name (strategy: tests)
+export TEST_TAGS="lifecycle,user"           # by tag (strategy: tags)
 ```
+The variable names are not library constants: each suite sets them with `filter.envVariable` in `suite.config.yaml`. The examples use `TEST_TAGS`.
 
 ---
 
@@ -90,7 +93,7 @@ export RUN_POOLS="errors,user"                                     # by tag
 
 - **ConfIT library**: net10.0, net9.0
 - **Unit tests**: net10.0, net9.0
-- **Example projects**: net9.0
+- **Example projects**: net10.0
 
 ---
 
@@ -101,7 +104,7 @@ export RUN_POOLS="errors,user"                                     # by tag
 | FluentAssertions | 7.2.0 | Assertions in unit tests |
 | JsonDiffPatch.Net | 2.5.0 | JSON structural diff in ResultMatcher |
 | Newtonsoft.Json | 13.0.4 | JSON parsing throughout |
-| WireMock.Net | 1.16.0 | HTTP mock server for component tests |
+| WireMock.Net | 2.8.0 | HTTP mock server for component tests |
 | Microsoft.AspNetCore.TestHost | framework-matched | In-process server for component tests |
 
 ---
@@ -112,13 +115,14 @@ export RUN_POOLS="errors,user"                                     # by tag
 
 **`BaseTest` (`src/ConfIT/BaseTest.cs`)**  
 Abstract base class. Orchestrates test execution via template method pattern:
-1. Filter check (`ShouldSkipTheTest`)
-2. Mock server setup (`HttpMockServer.Initialize`)
-3. `ITestProcessor.Before(testApi)` — pre-request hook
-4. HTTP call (`TestHttpClient.Execute`)
-5. `ITestProcessor.After(testApi, actualResponse)` — post-response hook
-6. Response body saved (`SaveApiResponse`)
+1. Skip checks: `depends:` prerequisites (`TestDependencyStore`), then the filter (`ShouldSkipTheTest`); a skipped test is recorded and stops here
+2. Variable injection (`VariableInjector.Inject`) and semantic-matcher spec validation
+3. Mock server setup (`HttpMockServer.Initialize`)
+4. `ITestProcessor.Before(testApi)` — pre-request hook
+5. HTTP call (`TestHttpClient.Execute`), then the response body is parsed
+6. `ITestProcessor.After(testApi, actualResponse)` — post-response hook
 7. Status code and body validation (`Verify`)
+8. Variable extraction (`VariableExtractor.Extract`), then the response body is saved (`SaveApiResponse`)
 
 **`SuiteConfig` (`src/ConfIT/Config/SuiteConfig.cs`)**  
 Configuration bag carried by `TestSuiteContext.Config` and passed to `BaseTest`:
@@ -247,7 +251,7 @@ Full structure reference:
 - **`override`** — deep-merges on top of whatever `bodyFromFile` loaded; allows per-test variation over shared fixture files
 - **`matcher.ignore`** — fields removed from both sides before comparison; use `__` as path separator for nesting (e.g., `address__city`)
 - **`matcher.pattern`** — field validated against regex, then excluded from structural diff; same `__` separator for nesting
-- **`tags`** — matched against `RUN_POOLS` env var; tests without matching tags are skipped
+- **`tags`** — matched against the env var named by `filter.envVariable` (`TEST_TAGS` in the examples); tests without matching tags are skipped
 
 ---
 
