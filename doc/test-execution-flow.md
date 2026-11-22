@@ -151,7 +151,8 @@ test case (name + body)
         │
         ▼
   HTTP request built
-  • method, path, query params, headers from test definition
+  • method, path, headers from test definition
+  • params URL-encoded and appended to path as the query string
   • body from inline body or bodyFromFile
   • {{injected}} variables substituted
   • ${ENV} variables substituted

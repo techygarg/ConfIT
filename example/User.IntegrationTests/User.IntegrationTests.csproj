@@ -54,6 +54,9 @@
       <None Update="TestCase\08-graphql.yaml">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
+      <None Update="TestCase\09-query-params.yaml">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
       <None Update="TestCase\json-format-reference.json">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>

@@ -36,7 +36,7 @@ public class TestHttpClient : IDisposable
             var m    => throw new NotSupportedException($"HTTP method '{m}' is not supported.")
         };
 
-        var request = new HttpRequestMessage(method, testApi.Request.Path);
+        var request = new HttpRequestMessage(method, BuildRequestUri(testApi.Request.Path, testApi.Request.Params));
         AddHeaders(request, testApi.Request.Headers);
 
         if (method != HttpMethod.Get && method != HttpMethod.Delete)
@@ -59,6 +59,39 @@ public class TestHttpClient : IDisposable
 
     private static StringContent RequestBody(JToken? body) =>
         new(body?.ToString() ?? string.Empty, Encoding.UTF8, "application/json");
+
+    #region Request URI
+
+    private static string BuildRequestUri(string path, Dictionary<string, string>? queryParams)
+    {
+        if (queryParams is not { Count: > 0 }) return path;
+
+        var (pathWithoutQuery, existingQuery) = SplitQuery(path);
+        var keptPairs  = existingQuery
+            .Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Where(pair => !queryParams.ContainsKey(DecodedKey(pair)));
+        var paramPairs = queryParams.Select(param => $"{Encode(param.Key)}={Encode(param.Value)}");
+
+        return $"{pathWithoutQuery}?{string.Join('&', keptPairs.Concat(paramPairs))}";
+    }
+
+    private static (string Path, string Query) SplitQuery(string path)
+    {
+        var queryStart = path.IndexOf('?');
+        return queryStart < 0 ? (path, string.Empty) : (path[..queryStart], path[(queryStart + 1)..]);
+    }
+
+    private static string DecodedKey(string queryPair)
+    {
+        var separator = queryPair.IndexOf('=');
+        return Uri.UnescapeDataString(separator < 0 ? queryPair : queryPair[..separator]);
+    }
+
+    // Params are data, never URL syntax: escaping every reserved character keeps an extracted
+    // value such as "a&admin=true" inside its own parameter instead of adding another one.
+    private static string Encode(string? component) => Uri.EscapeDataString(component ?? string.Empty);
+
+    #endregion
 
     public static TestHttpClient Create(string serverUrl, IAuthTokenProvider? authTokenProvider)
     {

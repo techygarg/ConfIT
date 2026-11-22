@@ -31,6 +31,7 @@ Two consequences:
 | `depends` | prerequisite test names — same file, defined earlier. Skips instead of failing when one did not pass |
 | `mock` | **not valid here** — an integration suite has no mock server |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
+| `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `headers`, `matcher`, `extract` |
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
@@ -92,6 +93,7 @@ environment.
 | deeply nested structures | `User.IntegrationTests/TestCase/06-nested-structures.yaml` |
 | cascading skips | `User.IntegrationTests/TestCase/07-depends.yaml` |
 | GraphQL query, mutation, error arrays | `User.IntegrationTests/TestCase/08-graphql.yaml` |
+| query string via `params`, merged with a query already in `path` | `User.IntegrationTests/TestCase/09-query-params.yaml` |
 | multi-environment config with per-environment auth | `User.IntegrationTests/suite.config.yaml` |
 
 ---

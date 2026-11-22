@@ -85,16 +85,18 @@ Reference a stored variable anywhere in a test using `{{varName}}`:
 
 | Location | Example |
 |----------|---------|
-| Request path | `"path": "/api/user/{{userId}}"` |
+| Request path | `"path": "/api/user/{{userId}}"` — inserted as written, not percent-encoded |
 | Request body | `"body": { "id": "{{userId}}" }` |
 | Request headers | `"headers": { "X-User-Id": "{{userId}}" }` |
-| Query params | `"params": { "filter": "{{userEmail}}" }` |
+| Query params | `"params": { "filter": "{{userEmail}}" }` — on `api.request` the value is URL-encoded when the request is sent; a mock interaction's `params` is matched, not sent, and is not encoded |
 | Mock response bodies | `"body": { "ownerId": "{{userId}}" }` |
 | Expected response body | `"body": { "email": "{{userEmail}}" }` |
 
 ### Type preservation
 
-Injection is JSON-aware. If the extracted value is a number and the injection target is a JSON body field, the value stays a number — not `"42"`. In string contexts (path, headers, params) all values are converted to string.
+Injection is JSON-aware. If the extracted value is a number and the injection target is a JSON body field, the value stays a number — not `"42"`. In string contexts (path, headers, params) all values are converted to string. Encoding is a separate step that applies only to `api.request.params`: such a value is URL-encoded as part of the query string, so an extracted value containing `&`, `=` or `#` stays inside its own parameter. A value injected into `path` is inserted as written — see [`params` and the query string](./test-file-format.md#params-and-the-query-string).
+
+📄 Live example: [`User.IntegrationTests/TestCase/09-query-params.yaml` — `SearchUser_ByInjectedEmail`](../example/User.IntegrationTests/TestCase/09-query-params.yaml)
 
 ---
 

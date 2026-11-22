@@ -28,6 +28,7 @@ Two consequences:
 | `depends` | prerequisite test names — same file, defined earlier. Skips instead of failing when one did not pass |
 | `mock.interactions` | component only — see `mock-discovery.md` |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
+| `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value. On a `mock` interaction `params` is matched against the service's outbound call instead — see `mock-discovery.md` |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `headers`, `matcher`, `extract` |
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
@@ -77,6 +78,7 @@ a paraphrase.
 | all three matcher types side by side | `User.ComponentTests/TestCase/03-response-matchers.yaml` |
 | cascading skips | `User.ComponentTests/TestCase/04-depends.yaml` |
 | GraphQL query, mutation, error arrays, wildcards | `User.ComponentTests/TestCase/05-graphql.yaml` |
+| the test's own query string via `params`, merged with a query already in `path` | `User.ComponentTests/TestCase/06-query-params.yaml` |
 | OAuth2 against a stubbed token endpoint | `User.ComponentTests.AppLauncher/TestCase/03-oauth2.yaml` |
 | `bodyFromFile` + `override` | `User.IntegrationTests/TestCase/04-body-fixtures.yaml` |
 | array responses | `User.IntegrationTests/TestCase/05-array-responses.yaml` |

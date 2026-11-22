@@ -144,7 +144,8 @@ Controls which tests run. Factory methods:
 
 **`TestHttpClient` (`src/ConfIT/Runner/Http/TestHttpClient.cs`)**  
 Executes HTTP calls. Static factory: `TestHttpClient.Create(serverUrl, IAuthTokenProvider)`.  
-Supports GET, POST, PUT, PATCH, DELETE. Injects auth header if provider returns a value.
+Supports GET, POST, PUT, PATCH, DELETE. Injects auth header if provider returns a value.  
+Sends `api.request.params` as a percent-encoded query string appended to `path` (a private URI builder in `Execute`): joined with `&` to any query already in `path`, and a key present in both is sent once with the `params` value.
 
 **`TestSuiteInitializer<TStartup>` (`src/ConfIT/Runner/Http/TestSuiteInitializer.cs`)**  
 Bootstraps an in-process `TestServer` from a `Startup` class. Use for component tests.  
@@ -249,6 +250,7 @@ Full structure reference:
 
 - **`bodyFromFile`** — loads JSON from `RequestBodyFolder` or `ResponseBodyFolder`; merged with `body` if both present
 - **`override`** — deep-merges on top of whatever `bodyFromFile` loaded; allows per-test variation over shared fixture files
+- **`params`** — on `api.request`, sent as the URL query string: keys and values are percent-encoded (write them plain) and appended to `path`, joined with `&` to a query already there; a key in both is sent once, with the `params` value. On a mock interaction `params` is *matched* against the service's outbound call instead
 - **`matcher.ignore`** — fields removed from both sides before comparison; use `__` as path separator for nesting (e.g., `address__city`)
 - **`matcher.pattern`** — field validated against regex, then excluded from structural diff; same `__` separator for nesting
 - **`tags`** — matched against the env var named by `filter.envVariable` (`TEST_TAGS` in the examples); tests without matching tags are skipped

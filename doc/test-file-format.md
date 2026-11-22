@@ -49,11 +49,11 @@ The core of every test: what request to send and what response to expect.
 | Field | Required | Description |
 |---|---|---|
 | `method` | ✅ | HTTP verb — `GET`, `POST`, `PUT`, `PATCH`, `DELETE` |
-| `path` | ✅ | Request path. Supports `{{varName}}` injection. |
+| `path` | ✅ | Request path. May carry its own query string. Supports `{{varName}}` injection. |
 | `body` | — | Inline JSON request body |
 | `bodyFromFile` | — | Load request body from a file in `RequestBodyFolder` |
 | `override` | — | Deep-merge on top of `bodyFromFile` (per-test variation) |
-| `params` | — | Query string parameters as a key/value map |
+| `params` | — | Query string parameters as a key/value map. Sent URL-encoded and appended to `path` — see [`params` and the query string](#params-and-the-query-string) |
 | `headers` | — | Additional request headers as a key/value map |
 | `graphql` | — | Compose a GraphQL request envelope instead of a plain body — see [GraphQL Support](./graphql-support.md) |
 
@@ -106,6 +106,34 @@ The core of every test: what request to send and what response to expect.
 ```
 
 📄 Live example: [`User.IntegrationTests/TestCase/04-body-fixtures.yaml` — `CreateUser_WithRequestBodyOverride`](../example/User.IntegrationTests/TestCase/04-body-fixtures.yaml)
+
+### `params` and the query string
+
+`params` is sent as the URL query string. ConfIT percent-encodes every key and value and appends them to `path` — after `?`, or after `&` when `path` already carries a query.
+
+```yaml
+SearchUser_ByQuery:
+  api:
+    request:
+      method: GET
+      path: /api/user/search
+      params:
+        email: alice@example.com
+        minAge: 18
+```
+
+The request goes to `/api/user/search?email=alice%40example.com&minAge=18`.
+
+- **Write values as plain text.** Do not encode them yourself: `a&b` is sent as `a%26b`, so a value — including one injected with `{{varName}}` — can never end its own parameter or add another.
+- **Only `params` is encoded.** A `{{varName}}` injected into `path` is inserted exactly as written, not percent-encoded, so a value containing `/`, `?` or `#` changes the request path itself.
+- **`params` wins over `path`.** A key that appears in both is sent once, with the `params` value. Keys are compared exactly — `Status` and `status` are different keys, so both are sent. Other keys in the `path` query are sent unchanged, ahead of the `params` ones.
+- **An empty or null value sends the key with no value** (`flag=`). An empty query value is meaningful in HTTP, and this lets a test send one deliberately. To leave a parameter out, leave the key out.
+- **A `#` in `path` ends the request target.** Everything after it is a URL fragment, which is never sent, so params appended after it are not sent either — keep `#` out of `path`.
+- Missing or empty `params` leave `path` exactly as written.
+
+On a mock interaction `params` does a different job: it is matched against the query string of the call the service makes, not sent, so ConfIT does not encode it — see [Mock Interactions](./mock-interactions.md).
+
+📄 Live example: [`User.IntegrationTests/TestCase/09-query-params.yaml` — `SearchUser_ByQuery`](../example/User.IntegrationTests/TestCase/09-query-params.yaml)
 
 ---
 
