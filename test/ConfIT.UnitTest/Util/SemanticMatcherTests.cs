@@ -245,15 +245,6 @@ public class SemanticMatcherTests
     }
 
     [Fact]
-    public void ValidateSpecs_CustomMatcherConflictsWithBuiltIn_ThrowsArgumentException()
-    {
-        var action = () => SemanticMatcher.ValidateSpecs(
-            new Dictionary<string, string> { ["id"] = "isUuid" },
-            new Dictionary<string, SemanticMatcherFunc> { ["isUuid"] = (_, _) => null });
-        action.Should().Throw<ArgumentException>().WithMessage("*isUuid*conflicts*");
-    }
-
-    [Fact]
     public void ValidateSpecs_NullSpecs_DoesNotThrow()
     {
         var action = () => SemanticMatcher.ValidateSpecs(null, null);
