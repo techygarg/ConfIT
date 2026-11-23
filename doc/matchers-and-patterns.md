@@ -20,7 +20,8 @@ The three matcher types are independent and can be combined in the same test. Th
 1. `semantic` — validate and remove named-matcher fields
 2. `pattern` — validate and remove regex-matched fields
 3. `ignore` — remove excluded fields
-4. Structural diff on whatever remains
+4. `mode` / `arrayOrder` — relax the comparison (optional, see [Relaxed matching](#relaxed-matching-mode-and-arrayorder))
+5. Structural diff on whatever remains
 
 ---
 
@@ -327,6 +328,39 @@ All three types can be used together in the same test. Each type handles a diffe
 ```
 
 Processing order: `semantic` fields are validated and removed first, then `pattern`, then `ignore`. The structural diff only sees fields not claimed by any matcher.
+
+---
+
+## Relaxed matching: `mode` and `arrayOrder`
+
+By default a response must equal the expectation: every field the service adds fails the test, and arrays are compared position by position. Two settings in `matcher` relax that — per test, or for a whole suite (see [`matcher` defaults](./suite-setup.md#matcher-defaults)):
+
+```yaml
+matcher:
+  mode: subset        # strict (default) | subset
+  arrayOrder: any     # ordered (default) | any
+```
+
+**`mode: subset`** ignores fields the response has and the expectation does not mention, at every depth, including inside array elements. Everything the expectation does name must be there with an equal value; an expected field the response lacks (even an expected `null`) fails. **Arrays keep their length**: an extra element is still a failure. An expected body of `{}` therefore matches any object — keep `strict` if you mean "an empty object".
+
+**`arrayOrder: any`** matches arrays as multisets, in both modes: order is ignored, duplicates are counted (`[1, 1, 2]` does not match `[1, 2, 2]`), and nested arrays and objects are handled the same way. With `subset`, an expected element is matched to an actual element under subset rules.
+
+```yaml
+# /api/examples/1 returns users 11..14. Ids and names only, in any order:
+body:
+  - { id: 14, name: Fourteen }
+  - { id: 11, name: Eleven }
+  - { id: 13, name: Thirteen }
+  - { id: 12, name: Twelve }
+matcher: { mode: subset, arrayOrder: any }
+```
+
+- `ignore`, `pattern` and `semantic` keep working in both modes, and run before the comparison.
+- **Failures stay field-level.** An expected element with no exact counterpart is paired with the response element that shares the most values, and the difference is shown field by field, after a line that names the element (`expected element {"id":1,"n":"a"} has no exact counterpart; its closest match in the response is {"id":1,"n":"X"}`, then `[0].n  expected "a"  actual "X"`). An element that has no similar counterpart is reported on its own: `Array 'items': expected element has no counterpart in the response: {"id":3}`, or `the response has an element that was not expected`.
+- **A moved element** in the default position-by-position comparison is named: `an element moved: response position 0, expected position 2`, so a reordered array is not reported as a cascade of changed ids. Set `arrayOrder: any` if the order does not matter.
+- An unknown value (`mode: loose`) fails when the file is loaded, naming the key and the allowed values.
+
+📄 Live example: [`User.IntegrationTests/TestCase/13-subset-and-array-order.yaml`](../example/User.IntegrationTests/TestCase/13-subset-and-array-order.yaml)
 
 ---
 

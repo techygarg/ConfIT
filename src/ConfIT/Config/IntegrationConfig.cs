@@ -11,4 +11,7 @@ public sealed class IntegrationConfig
 
     /// <summary>Header names a failure report masks, beyond the defaults. See <see cref="SuiteConfig.RedactHeaders" />.</summary>
     public List<string>? RedactHeaders { get; set; }
+
+    /// <summary>Suite-wide defaults for how response bodies are compared.</summary>
+    public MatcherConfig? Matcher { get; set; }
 }

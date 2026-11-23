@@ -536,4 +536,97 @@ public class VerificationPipelineTests
     }
 
     #endregion
+
+    #region Suite matcher defaults
+
+    private static PipelineHarness WithSuiteDefaults(string body, string? mode = null, string? arrayOrder = null) =>
+        new(new StubResponse(HttpStatusCode.OK, body), config =>
+        {
+            config.MatcherMode       = mode;
+            config.MatcherArrayOrder = arrayOrder;
+        });
+
+    [Fact]
+    public async Task Run_SuiteDefaultIsSubset_AppliesToATestThatSetsNoMode()
+    {
+        // Given
+        using var harness = WithSuiteDefaults("""{ "id": 7, "name": "alice" }""", mode: "subset");
+
+        // When
+        var outcome = await harness.Run(Definition(200, """{ "name": "alice" }"""));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_SuiteDefaultIsSubsetButTheTestSaysStrict_ComparesStrictly()
+    {
+        // Given
+        using var harness = WithSuiteDefaults("""{ "id": 7, "name": "alice" }""", mode: "subset");
+
+        // When
+        var outcome = await harness.Run(Definition(200, """{ "name": "alice" }""", """{ "mode": "strict" }"""));
+
+        // Then
+        outcome.Message.Should().Contain("id");
+    }
+
+    [Fact]
+    public async Task Run_SuiteDefaultIsAnyOrderButTheTestSaysOrdered_ComparesByPosition()
+    {
+        // Given
+        using var harness = WithSuiteDefaults("[1, 2]", arrayOrder: "any");
+
+        // When
+        var anyOrder = await harness.Run(Definition(200, "[2, 1]"));
+        var ordered  = await harness.Run(Definition(200, "[2, 1]", """{ "arrayOrder": "ordered" }"""));
+
+        // Then
+        anyOrder.Passed.Should().BeTrue(anyOrder.Message);
+        ordered.Passed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Run_NoSettingAnywhere_BehavesAsBefore()
+    {
+        // Given
+        using var harness = WithSuiteDefaults("""{ "id": 7, "name": "alice" }""");
+
+        // When
+        var outcome = await harness.Run(Definition(200, """{ "name": "alice" }"""));
+
+        // Then
+        outcome.Passed.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Run_UnknownMatcherModeOnAHandBuiltDefinition_FailsBeforeTheRequestNamingTheKey()
+    {
+        // Given — a definition that did not come through TestReader, which would have rejected it on load
+        using var harness = WithSuiteDefaults("{}");
+
+        // When
+        var outcome = await harness.Run(Definition(200, "{}", """{ "mode": "loose" }"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidDataException>();
+        outcome.Message.Should().Contain("'matcher.mode' must be one of [strict, subset]");
+        harness.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_SubsetStillReportsAWrongNamedField()
+    {
+        // Given
+        using var harness = WithSuiteDefaults("""{ "id": 7, "name": "alice" }""", mode: "subset");
+
+        // When
+        var outcome = await harness.Run(Definition(200, """{ "name": "bob" }"""));
+
+        // Then
+        outcome.Message.Should().Contain("name").And.Contain("alice").And.Contain("bob");
+    }
+
+    #endregion
 }

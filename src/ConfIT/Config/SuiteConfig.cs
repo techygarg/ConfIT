@@ -22,4 +22,10 @@ public class SuiteConfig
     ///     Cookie, Set-Cookie and the auth provider's own header).
     /// </summary>
     public List<string> RedactHeaders { get; set; } = new();
+
+    /// <summary>Default <c>matcher.mode</c> (<c>strict</c> or <c>subset</c>) for tests that set none; null means strict.</summary>
+    public string? MatcherMode { get; set; }
+
+    /// <summary>Default <c>matcher.arrayOrder</c> (<c>ordered</c> or <c>any</c>) for tests that set none; null means ordered.</summary>
+    public string? MatcherArrayOrder { get; set; }
 }

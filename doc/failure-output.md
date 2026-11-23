@@ -42,7 +42,7 @@ internalId
   actual:   "srv-9182"
 ```
 
-This usually means the API is returning extra fields your test didn't account for. Either add the field to `matcher.ignore` to suppress the check, or add it explicitly to your expected body. See [matchers-and-patterns.md](matchers-and-patterns.md) for matcher configuration.
+This usually means the API is returning extra fields your test didn't account for. Either add the field to `matcher.ignore` to suppress the check, set `matcher.mode: subset` to ignore every field the test does not mention, or add it explicitly to your expected body. See [matchers-and-patterns.md](matchers-and-patterns.md) for matcher configuration.
 
 The header line `Response body mismatch:` appears once above all the field blocks for a given test.
 
@@ -144,6 +144,7 @@ name
 - **Header failures** read `Header '<name>': expected '<value>', but the response had '<value>'`, or `... did not carry this header`, or `expected it to be absent, but the response had '<value>'`; a `Content-Type` without parameters reads `expected media type '<type>', but the response had '<type>'`; a rule failure reads `Header '<name>' [pattern <regex>]: value '<value>' does not match` or `Header '<name>' [<matcher>]: <reason>`. They come after the status code and before the body.
 - **`pattern` failures** read `field '<path>' [pattern <regex>]: value '<value>' does not match`, with the full path of the field (`address.city`, `errors[1].path`). A pattern that matches no field at all is not a failure, so `errors__*__path` over an empty `errors` array passes.
 - **Each wrong field is reported once.** A field handled by a `semantic` or `pattern` matcher is left out of the body diff whether it passed or failed.
+- **Array failures** (with `arrayOrder: any`, or when an element only moved) read `Array '<path>': expected element <element> has no exact counterpart; its closest match in the response is <element>` (followed by the field-level difference), `Array '<path>': expected element has no counterpart in the response: <element>`, `Array '<path>': the response has an element that was not expected: <element>`, or `Array '<path>': an element moved: response position 0, expected position 2`.
 - **Long text.** Two differing strings are shown in full as `expected` and `actual`, however long they are.
 
 The failure is a `ConfITAssertionException` (namespace `ConfIT`); its `Failures` property holds each entry. It derives from `Exception` and references no test framework, so your test runner reports it as an ordinary failed test.

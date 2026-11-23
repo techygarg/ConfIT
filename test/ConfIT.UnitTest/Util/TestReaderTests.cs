@@ -307,4 +307,54 @@ public class TestReaderTests : IDisposable
     }
 
     #endregion
+
+    #region Matcher settings
+
+    [Fact]
+    public void GetTestsForFile_TestWithAnUnknownMatcherMode_FailsNamingTheTestTheKeyAndTheAllowedValues()
+    {
+        // Given
+        const string fileName = "bad-mode.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            ShouldFail:
+              api:
+                request: { method: GET, path: /x }
+                response:
+                  statusCode: 200
+                  matcher:
+                    mode: loose
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>()
+            .WithMessage("'ShouldFail.api.response.matcher.mode' must be one of [strict, subset] in *bad-mode.yaml. Got: 'loose'");
+    }
+
+    [Fact]
+    public void GetTestsForFile_TestWithAllowedMatcherSettings_Loads()
+    {
+        // Given
+        const string fileName = "good-mode.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            Fine:
+              api:
+                request: { method: GET, path: /x }
+                response:
+                  statusCode: 200
+                  matcher:
+                    mode: subset
+                    arrayOrder: any
+            """);
+
+        // When
+        var tests = TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        tests.Should().ContainSingle();
+    }
+
+    #endregion
 }

@@ -86,6 +86,19 @@ integration:
       envVariable: TEST_TAGS
 ```
 
+#### `matcher` defaults
+
+How response bodies are compared can be set once for the suite, in the `component:` section or an integration environment, and any test can override it with its own `matcher.mode` / `matcher.arrayOrder`:
+
+```yaml
+component:
+  matcher:
+    mode: subset        # strict (default) | subset
+    arrayOrder: any     # ordered (default) | any
+```
+
+An unknown value fails when the config is loaded, naming the key and the allowed values. See [Relaxed matching](./matchers-and-patterns.md#relaxed-matching-mode-and-arrayorder). Turning `subset` on for a whole suite makes every test ignore extra response fields — do it only for a suite written that way.
+
 #### `redactHeaders`
 
 When a test fails, ConfIT prints the request it sent (see [The request that failed](./failure-output.md#the-request-that-failed)). Header values are masked in that output: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the header your `auth` block sets are always masked. List further header names under `redactHeaders`, in the `component:` section or in an integration environment block:
@@ -372,6 +385,7 @@ public class TestSuiteFixture : IDisposable
 | `RequestBodyFolder` | Folder to resolve `bodyFromFile` paths in request definitions. |
 | `ResponseBodyFolder` | Folder to resolve `bodyFromFile` paths in expected response definitions. |
 | `ApiResponseFolder` | Folder where actual responses are written after each test. An empty response (a `204`) writes no file. |
+| `MatcherMode` / `MatcherArrayOrder` | Suite defaults for `matcher.mode` and `matcher.arrayOrder`, from `matcher:` in the YAML. A test's own setting wins. |
 | `RedactHeaders` | Header names a failure report masks, beyond the always-masked set. Set from YAML with `redactHeaders` — see [`redactHeaders`](#redactheaders). |
 | `CustomMatchers` | Additional named matchers — see [Extending ConfIT](./extending-confit.md#domain-specific-matchers--custommatchers). |
 

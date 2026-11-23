@@ -122,6 +122,59 @@ public class SuiteConfigurationLoadComponentTests
     }
 
     [Fact]
+    public void LoadComponent_MatcherDefaults_ReachTheSuiteConfig()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                           matcher:
+                             mode: subset
+                             arrayOrder: any
+                         """);
+        try
+        {
+            var suite = SuiteConfiguration.LoadComponent(path).ToSuiteConfig();
+
+            Assert.Equal("subset", suite.MatcherMode);
+            Assert.Equal("any", suite.MatcherArrayOrder);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadComponent_UnknownMatcherMode_FailsNamingTheKeyTheAllowedValuesAndTheFile()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                           matcher:
+                             mode: loose
+                         """);
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => SuiteConfiguration.LoadComponent(path));
+
+            Assert.Contains("'component.matcher.mode' must be one of [strict, subset]", ex.Message);
+            Assert.Contains("Got: 'loose'", ex.Message);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void LoadComponent_MockWithoutEnableLogs_DefaultsToFalse()
     {
         var path = Write("""
@@ -358,6 +411,30 @@ public class SuiteConfigurationLoadIntegrationTests
         {
             Assert.Equal(new[] { "X-Qa-Secret" }, SuiteConfiguration.LoadIntegration(path, "qa").ToSuiteConfig().RedactHeaders);
             Assert.Empty(SuiteConfiguration.LoadIntegration(path, "local").ToSuiteConfig().RedactHeaders);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadIntegration_UnknownArrayOrderInAnEnvironment_FailsNamingThatEnvironmentsKey()
+    {
+        var path = Write("""
+                         integration:
+                           default: local
+                           local:
+                             api:
+                               url: http://localhost:5170
+                             matcher:
+                               arrayOrder: random
+                         """);
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => SuiteConfiguration.LoadIntegration(path, "local"));
+
+            Assert.Contains("'integration.local.matcher.arrayOrder' must be one of [ordered, any]", ex.Message);
         }
         finally
         {

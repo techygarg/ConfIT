@@ -125,6 +125,8 @@ public abstract class BaseTest : IDisposable
             var testProcessor = Factory?.GetTestProcessor(testName);
             var resolvedCase  = VariableInjector.Inject(testCase, VariableStore.Instance, testName);
 
+            ApplySuiteMatcherDefaults(resolvedCase.Api.Response);
+            MatchSettings.From(resolvedCase.Api.Response.Matcher);      // a bad value is a definition error: fail before the request
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
             HttpMockServer?.Initialize(resolvedCase.Mock);
@@ -160,6 +162,17 @@ public abstract class BaseTest : IDisposable
                 console.WriteLine(line);
             _consoleBuffer.Clear();
         }
+    }
+
+    // The suite's matcher defaults fill what the test did not set. This is the resolved copy of the test, so the
+    // definition itself is never changed.
+    private void ApplySuiteMatcherDefaults(HttpTestResponse response)
+    {
+        if (_config.MatcherMode is null && _config.MatcherArrayOrder is null) return;
+
+        response.Matcher ??= new Matcher();
+        response.Matcher.Mode       ??= _config.MatcherMode;
+        response.Matcher.ArrayOrder ??= _config.MatcherArrayOrder;
     }
 
     private void RecordStatus(string testName, TestRunStatus status, TimeSpan? duration = null,

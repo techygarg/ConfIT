@@ -111,3 +111,28 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** not changing CI output for passing runs.
 **Review if:** you want the default to change.
 **Undo:** n/a.
+
+## ASSERT-007 (subset matching and unordered arrays)
+
+**Decision:** array elements under `arrayOrder: any` are paired by an exact bipartite matching first, then leftovers by shared values (only above zero), and elements with no partner are reported on their own and removed from the comparison.
+**Options:** JsonDiffPatch's object-hash array matching; pairing leftovers by position.
+**Why:** the spec's defer trigger was "failure output cannot stay field-level under any-order matching"; the object-hash option reports whole-element add/remove, and first-fit pairing gives wrong answers under subset.
+**Review if:** a large-array suite is slow (matching is quadratic per nesting level; the spec assumed tens to a few hundred elements).
+**Undo:** `src/ConfIT/Matching/BodyAligner.cs`; the settings stay.
+
+**Decision:** an expected `{}` under `subset` matches any object (documented).
+**Options:** special-case an empty expectation as "empty object".
+**Why:** it is the direct consequence of "extra fields are ignored", and authors wanting an empty object keep `strict`.
+**Review if:** you would rather forbid `body: {}` in subset mode.
+
+**Decision:** moved elements in the default (ordered) comparison are detected from the bodies on the failure path (`an element moved: response position N, expected position M`); `DeltaFormatter` is unchanged.
+**Options:** teach `DeltaFormatter` to render moves (the plan's wording).
+**Why:** JsonDiffPatch never emits a move operation for these arrays, so the formatter has nothing to render.
+**Review if:** you want moves detected even when the diff passes (it never does: equal arrays pass).
+**Undo:** `BodyAligner.DetectMoves` and its call in `ResultMatcher`.
+
+**Decision:** a test-level invalid `matcher.mode` / `arrayOrder` fails the whole file when `TestReader` loads it (as a bad `depends` does), as the spec says.
+**Options:** fail only the test that sets it.
+**Why:** the spec says "loading fails"; `DependencyValidator` is the precedent.
+**Review if:** a single typo failing every test of a file is too harsh for your suites.
+**Undo:** the `MatcherSettingsValidator.Validate` call in `src/ConfIT/Reader/TestReader.cs` (execution-time validation remains).

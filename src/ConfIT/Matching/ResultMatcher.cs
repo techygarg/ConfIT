@@ -17,8 +17,9 @@ public static class ResultMatcher
 
     /// <summary>
     ///     Compares a response body with the expected one. Neither argument is changed: every step works on copies.
-    ///     Every failure is collected, in this order: each semantic matcher, each pattern, then the structural diff
-    ///     of what is left. A field a matcher or pattern handled, and every ignored field, is not part of that
+    ///     Every failure is collected, in this order: each semantic matcher, each pattern, each array element with no
+    ///     counterpart (<c>arrayOrder: any</c>), then the structural diff of what is left. <c>matcher.mode: subset</c>
+    ///     drops the response properties the expectation lacks first, <c>matcher.arrayOrder: any</c> lines arrays up. A field a matcher or pattern handled, and every ignored field, is not part of that
     ///     diff, so a wrong field is reported once.
     /// </summary>
     public static MatchResult MatchResponseBody(
@@ -42,9 +43,27 @@ public static class ResultMatcher
         ApplyIgnoreMatcher(actual, matcher?.Ignore);
         ApplyIgnoreMatcher(expected, matcher?.Ignore);
 
+        var settings = MatchSettings.From(matcher);
+        if (!settings.IsDefault && expected is not null)
+            failures.AddRange(BodyAligner.Align(actual, expected, settings));
+
         // A direct caller can pass an omitted body as C# null: JsonDiffPatch reads that as an empty string, which
         // differs from a null token. The pipeline always passes a null token (JSON round-trip).
-        var diff = new JsonDiffPatch(DiffOptions).Diff(actual, expected ?? JValue.CreateNull());
+        var differ = new JsonDiffPatch(DiffOptions);
+        var diff   = differ.Diff(actual, expected ?? JValue.CreateNull());
+
+        // Only when something already differs: elements that are in the response but at another position are
+        // reported as moved, so the diff below shows what really differs instead of a cascade of position changes.
+        if (diff is not null && !settings.AnyOrder && expected is not null)
+        {
+            var moves = BodyAligner.DetectMoves(actual, expected);
+            if (moves.Count > 0)
+            {
+                failures.AddRange(moves);
+                diff = differ.Diff(actual, expected);
+            }
+        }
+
         if (diff is not null)
             failures.Add(DeltaFormatter.Format(diff));
 

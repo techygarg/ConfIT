@@ -551,6 +551,31 @@ def check_fixture_files(path, name, case, folders, root, report):
             check(interaction.get("response"), response_dir, "mock.response")
 
 
+# The allowed values of matcher.mode and matcher.arrayOrder are the dictionaries in MatchSettings.cs, read here for
+# the same reason as the generator and matcher names: a value added upstream never leaves this checker rejecting it.
+MATCH_SETTINGS_SOURCE = "src/ConfIT/Matching/MatchSettings.cs"
+
+
+def allowed_setting_values(dictionary):
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, MATCH_SETTINGS_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    block = re.search(dictionary + r"\s*=\s*new[^{]*\{(.*?)\};", open(path, encoding="utf-8-sig").read(), re.S)
+    names = re.findall(r'\["([A-Za-z]+)"\]', block.group(1)) if block else []
+    return [name.lower() for name in names] or None
+
+
+def check_match_settings(path, name, matcher, report):
+    for key, dictionary in (("mode", "Modes"), ("arrayOrder", "ArrayOrders")):
+        if key not in matcher:
+            continue
+        allowed = allowed_setting_values(dictionary)
+        value = matcher[key]
+        if allowed is not None and (not isinstance(value, str) or value.lower() not in allowed):
+            report.error(path, name, "matcher.%s: '%s' is not one of [%s]" % (key, value, ", ".join(allowed)))
+
+
 def check_header_rules(path, name, headers, known, report):
     """matcher.headers: header name -> regular expression (pattern) or matcher spec (semantic)."""
     if headers is None:
@@ -625,6 +650,7 @@ def check_matchers(path, name, case, known, report):
                                          "paths — assert the element literally, or use pattern/ignore" % field)
 
     check_header_rules(path, name, matcher.get("headers"), known, report)
+    check_match_settings(path, name, matcher, report)
 
     for kind in ("ignore", "pattern"):
         block = matcher.get(kind)

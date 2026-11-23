@@ -36,6 +36,7 @@ public static class TestReader
             .ToList();
 
         DependencyValidator.Validate(tests, filePath);
+        MatcherSettingsValidator.Validate(tests, filePath);
 
         foreach (var (name, token) in tests)
             yield return [name, token, fileName];
