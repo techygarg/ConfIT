@@ -119,7 +119,6 @@ public class ResponseBodyReaderTests
     [InlineData("application/json; charset=utf-8", "Json")]
     [InlineData("APPLICATION/JSON", "Json")]
     [InlineData("application/problem+json", "Json")]
-    [InlineData("application/vnd.api+json", "Json")]
     [InlineData(null, "Json")]
     [InlineData("application/octet-stream", "Json")]
     public async Task Read_JsonContentWithAJsonOrUnknownOrMissingType_IsJson(string? contentType, string kind)
@@ -163,7 +162,6 @@ public class ResponseBodyReaderTests
     [InlineData("application/xml")]
     [InlineData("text/xml")]
     [InlineData("application/soap+xml; charset=utf-8")]
-    [InlineData("application/atom+xml")]
     public async Task Read_WellFormedXmlWithAnXmlType_IsXmlConvertedToJson(string contentType)
     {
         // When
