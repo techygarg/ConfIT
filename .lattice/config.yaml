@@ -5,13 +5,3 @@ version: 1
 language: csharp
 paths:
   knowledge_base: .lattice/standards/knowledge-base.md
-
-# Must-have run policy — temporary; removed in the run's closing commit (C15).
-# See .lattice/insights/must-have-roadmap.md §6.
-additional_instructions:
-  requirement_forge: "Must-have run (.lattice/insights/must-have-roadmap.md): Autonomous mode; the roadmap §4 ACs are the intake and stand in for the review. Skip Step 6 (no epics/index regeneration). Report learning candidates; never write .lattice/learnings/operational-learnings.md during this run."
-  design_blueprint: "Must-have run: the approved roadmap plus the orchestrator's checkpoint reply stand in for the user at every gate. Use .lattice/insights/architecture.md 'Recommended Direction' as the architecture rules. A judgment the roadmap does not settle, or any public API/DSL/compatibility call outside it: stop and defer. Report learning candidates; never write .lattice/learnings/operational-learnings.md during this run."
-  code_forge: "Must-have run: the roadmap section is the approved plan; Full autonomy. A significant deviation: defer instead of asking. Report learning candidates; never write .lattice/learnings/operational-learnings.md during this run."
-  bug_fix: "Must-have run: persistence on; proceed without waiting. Report learning candidates; never write .lattice/learnings/operational-learnings.md during this run."
-  refactor_safely: "Must-have run: the FIX-003 section is the approved refactor plan; proceed without waiting. Report learning candidates; never write .lattice/learnings/operational-learnings.md during this run."
-  review: "Must-have run: write the review-log entry. Report learning candidates; never write .lattice/learnings/operational-learnings.md during this run."

@@ -1,5 +1,7 @@
 # ConfIT must-haves (all but the CLI): implementation plan
 
+> **Run status:** delivered — see [must-have-run-ledger.md](./must-have-run-ledger.md) (commits, counts), [decisions-for-review.md](./decisions-for-review.md) and [deferred-must-haves.md](./deferred-must-haves.md).
+
 ## Context
 
 The ConfIT roadmap built in this session ranks 15 must-haves. It comes from `.lattice/insights/competitive-analysis.md` and was published as the "ConfIT Roadmap" artifact. The 15th, TOOL-003 Standalone CLI, is **excluded**.
