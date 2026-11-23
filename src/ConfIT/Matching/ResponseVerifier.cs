@@ -6,7 +6,7 @@ namespace ConfIT.Matching;
 /// <summary>
 ///     Runs every check one test makes on a response and returns what failed, so a single run reports everything
 ///     that is wrong instead of the first thing. The status code is checked first but never stops the checks that
-///     follow: then the headers, then the body. Later checks (assertions, call verification) are added here, in
+///     follow: then the headers, the assertions, then the body. Later checks (call verification) are added here, in
 ///     report order.
 /// </summary>
 internal static class ResponseVerifier
@@ -31,6 +31,10 @@ internal static class ResponseVerifier
                          $"but the response was {Describe(actual.StatusCode)}");
 
         failures.AddRange(HeaderVerifier.Verify(expected.Headers, expected.Matcher?.Headers, actual.Headers, customMatchers));
+
+        if (expected.Matcher?.Assert is { Count: > 0 } rules)
+            failures.AddRange(AssertionEvaluator.Evaluate(
+                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers)));
 
         var body = ResultMatcher.MatchResponseBody(actual.Body, expectedBody, expected.Matcher, customMatchers);
         failures.AddRange(body.Failures);

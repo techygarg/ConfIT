@@ -136,3 +136,28 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** the spec says "loading fails"; `DependencyValidator` is the precedent.
 **Review if:** a single typo failing every test of a file is too harsh for your suites.
 **Undo:** the `MatcherSettingsValidator.Validate` call in `src/ConfIT/Reader/TestReader.cs` (execution-time validation remains).
+
+## ASSERT-008 (assertion expressions and more matchers)
+
+**Decision:** an assertion entry is `{ path, each?, <operator>: <operand>... }` with operators as sibling keys; `exists` takes `true`/`false`; `each: true` is a flag. Resolves the spec's open question on the YAML spelling.
+**Options:** operators nested under an `operators:` key; `each` as an operator.
+**Why:** it reads as "this path, these checks" and needs no extra nesting; `[JsonExtensionData]` captures the operators so the model carries no property per operator.
+**Review if:** you prefer the nested form; it changes only the model and the checker.
+**Undo:** `src/ConfIT/Model/AssertRule.cs`, `tools/check-testcases.py`.
+
+**Decision:** a body value an assertion judges leaves the exact comparison on both sides ("claiming"), for `$.body...` paths that select object properties; array elements selected directly and the bare `$.body` claim nothing.
+**Options:** claim nothing and require `ignore` as well (the spec rules this out); remove array elements (shifts later positions).
+**Why:** the spec's claiming rule; removing array elements would break position-based comparison of the rest.
+**Review if:** you want `$.body.items[0]` claimed too (it would need element placeholders).
+**Undo:** `ClaimAssertedValues` in `src/ConfIT/Matching/ResultMatcher.cs`.
+
+**Decision:** `oneOf(a,b)` compares the value's text; `in` compares JSON type and value.
+**Options:** typed `oneOf`.
+**Why:** a semantic-matcher parameter is text; `in` has typed YAML operands.
+**Review if:** you need `oneOf(1,2)` to reject the text `"1"`.
+
+**Decision:** date-like JSON strings arrive as dates (Newtonsoft default), so text operators fail on them; documented, and `isIsoDateTime`/`pattern` remain the tools.
+**Options:** re-read response bodies without date parsing (touches `ResponseBodyReader` for everything).
+**Why:** out of scope and risky for the other features.
+**Review if:** assertions on timestamps matter to your suites.
+**Undo:** n/a.

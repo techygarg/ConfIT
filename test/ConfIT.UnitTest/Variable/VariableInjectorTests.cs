@@ -549,4 +549,47 @@ public class VariableInjectorTests
     }
 
     #endregion
+
+    #region Assertion operands
+
+    [Fact]
+    public void Inject_AssertOperandReferencingAVariable_KeepsTheJsonType()
+    {
+        // Given
+        var store = new VariableStore();
+        store.Set("Create", "assertUserId", new JValue(42));
+        var testCase = new TestCase
+        {
+            Api = new TestApi
+            {
+                Request  = new HttpTestRequest { Method = "GET", Path = "/x" },
+                Response = new HttpTestResponse
+                {
+                    StatusCode = 200,
+                    Matcher = new Matcher
+                    {
+                        Assert =
+                        [
+                            new AssertRule
+                            {
+                                Path = "$.body.id",
+                                Operators = new Dictionary<string, JToken> { ["eq"] = "{{assertUserId}}", ["startsWith"] = "id-{{assertUserId}}" }
+                            }
+                        ]
+                    }
+                }
+            }
+        };
+
+        // When
+        var resolved = VariableInjector.Inject(testCase, store);
+
+        // Then
+        var operators = resolved.Api.Response.Matcher!.Assert![0].Operators;
+        operators["eq"].Type.Should().Be(JTokenType.Integer);
+        operators["eq"].Value<int>().Should().Be(42);
+        operators["startsWith"].Value<string>().Should().Be("id-42");
+    }
+
+    #endregion
 }

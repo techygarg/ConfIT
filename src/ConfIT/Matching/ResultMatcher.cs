@@ -42,6 +42,7 @@ public static class ResultMatcher
         failures.AddRange(ApplyPatternMatcher(actual, matcher?.Pattern));
         ApplyIgnoreMatcher(actual, matcher?.Ignore);
         ApplyIgnoreMatcher(expected, matcher?.Ignore);
+        ClaimAssertedValues(actual, expected, AssertionEvaluator.BodyPaths(matcher?.Assert));
 
         var settings = MatchSettings.From(matcher);
         if (!settings.IsDefault && expected is not null)
@@ -95,6 +96,17 @@ public static class ResultMatcher
 
     private static string Display(JToken value, string text) =>
         value is JValue ? text : value.ToString(Formatting.None);
+
+    // A body value a matcher.assert entry judges leaves the exact comparison, on both sides, so it is never judged
+    // twice and an expected placeholder for it is not compared with the real value.
+    private static void ClaimAssertedValues(JToken actual, JToken? expected, IEnumerable<string> bodyPaths)
+    {
+        foreach (var path in bodyPaths)
+            foreach (var body in new[] { actual, expected })
+                if (body is not null)
+                    foreach (var property in body.SelectTokens(path).Select(value => value.Parent).OfType<JProperty>().ToList())
+                        property.Remove();
+    }
 
     private static void ApplyIgnoreMatcher(JToken? token, List<string>? ignore)
     {

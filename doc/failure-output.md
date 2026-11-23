@@ -122,7 +122,7 @@ curl:
 
 ## Several failures in one run
 
-A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each `semantic` matcher, each `pattern`, then the body diff.
+A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each [assertion](./matchers-and-patterns.md#assertions-assert), each `semantic` matcher, each `pattern`, then the body diff.
 
 ```
 4 verification failures:
@@ -141,6 +141,7 @@ name
 ```
 
 - **`semantic` failures** read `field '<path>' [<matcher>]: <reason>`. A matcher on a field the response does not have reads `Semantic matcher '<matcher>': field '<path>' was absent from the response`.
+- **Assertion failures** read `Assert <path> <operator> <operand>: <reason>` — `Assert $.body.items count 3: expected 3, actual 2`, or `Assert $.body.age gt 5: the value is a string, not a number (actual "abc")`; under `each` they add `(at $.body.items[1].age)`. They come after the headers and before the body.
 - **Header failures** read `Header '<name>': expected '<value>', but the response had '<value>'`, or `... did not carry this header`, or `expected it to be absent, but the response had '<value>'`; a `Content-Type` without parameters reads `expected media type '<type>', but the response had '<type>'`; a rule failure reads `Header '<name>' [pattern <regex>]: value '<value>' does not match` or `Header '<name>' [<matcher>]: <reason>`. They come after the status code and before the body.
 - **`pattern` failures** read `field '<path>' [pattern <regex>]: value '<value>' does not match`, with the full path of the field (`address.city`, `errors[1].path`). A pattern that matches no field at all is not a failure, so `errors__*__path` over an empty `errors` array passes.
 - **Each wrong field is reported once.** A field handled by a `semantic` or `pattern` matcher is left out of the body diff whether it passed or failed.

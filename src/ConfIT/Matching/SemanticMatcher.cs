@@ -18,7 +18,12 @@ public static class SemanticMatcher
             ["isNotEmpty"]    = (v, _) => CheckIsNotEmpty(v),
             ["greaterThan"]   = CheckGreaterThan,
             ["lessThan"]      = CheckLessThan,
-            ["hasLength"]     = CheckHasLength
+            ["hasLength"]     = CheckHasLength,
+            ["contains"]      = (v, p) => CheckWithOperator("contains", v, p),
+            ["startsWith"]    = (v, p) => CheckWithOperator("startsWith", v, p),
+            ["oneOf"]         = CheckOneOf,
+            ["isUrl"]         = (v, _) => CheckIsUrl(v),
+            ["isBoolean"]     = (v, _) => CheckIsBoolean(v)
         };
 
     public static void ValidateSpecs(
@@ -170,6 +175,38 @@ public static class SemanticMatcher
             ? null
             : $"expected ISO datetime but got '{s}'";
     }
+
+    // contains(x) and startsWith(x) are the assertion operators with the parameter as a text operand.
+    private static string? CheckWithOperator(string operatorName, JToken value, string? param) =>
+        param is null
+            ? $"{operatorName} requires a parameter, for example {operatorName}(text)"
+            : AssertionOperators.Evaluate(operatorName, value, new JValue(param));
+
+    // oneOf(a,b,c) compares the value's text, since the parameter is text.
+    private static string? CheckOneOf(JToken value, string? param)
+    {
+        if (param is null) return "oneOf requires a list, for example oneOf(done,failed)";
+
+        var options = param.Split(',').Select(option => option.Trim()).ToList();
+        var text    = value.Type == JTokenType.Boolean ? value.Value<bool>().ToString().ToLowerInvariant() : value.ToString();
+        return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(text, StringComparer.Ordinal)
+            ? $"expected one of [{string.Join(", ", options)}] but got {AssertionOperators.Show(value)}"
+            : null;
+    }
+
+    private static string? CheckIsUrl(JToken value)
+    {
+        if (value.Type != JTokenType.String)
+            return $"expected a string but got {value.Type}";
+
+        var text = value.Value<string>()!;
+        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+            ? null
+            : $"expected an absolute http or https URL but got '{text}'";
+    }
+
+    private static string? CheckIsBoolean(JToken value) =>
+        value.Type == JTokenType.Boolean ? null : $"expected a boolean but got {value.Type}";
 
     private static string? CheckIsEmail(JToken value)
     {

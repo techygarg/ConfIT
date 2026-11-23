@@ -20,8 +20,9 @@ The three matcher types are independent and can be combined in the same test. Th
 1. `semantic` — validate and remove named-matcher fields
 2. `pattern` — validate and remove regex-matched fields
 3. `ignore` — remove excluded fields
-4. `mode` / `arrayOrder` — relax the comparison (optional, see [Relaxed matching](#relaxed-matching-mode-and-arrayorder))
-5. Structural diff on whatever remains
+4. `assert` — body values the assertions select are removed too (see [Assertions](#assertions-assert))
+5. `mode` / `arrayOrder` — relax the comparison (optional, see [Relaxed matching](#relaxed-matching-mode-and-arrayorder))
+6. Structural diff on whatever remains
 
 ---
 
@@ -206,6 +207,18 @@ The field must be a JSON number. Applying a numeric matcher to a string fails wi
 }
 ```
 
+### Text and choice matchers
+
+| Matcher | Validates |
+|---|---|
+| `contains(x)` | A text contains `x`, or an array has `x` as an element |
+| `startsWith(x)` | A text starts with `x` (case-sensitive) |
+| `oneOf(a,b,c)` | The value's text is one of the listed values |
+| `isUrl` | An absolute `http` or `https` URL |
+| `isBoolean` | A JSON boolean (the text `"true"` fails) |
+
+These behave like the matching [`assert`](#assertions-assert) operators. A custom matcher registered under one of these names is rejected with the "conflicts with a built-in matcher name" error.
+
 ### Size matchers
 
 | Matcher | Validates |
@@ -331,6 +344,53 @@ Processing order: `semantic` fields are validated and removed first, then `patte
 
 ---
 
+## Assertions: `assert`
+
+`matcher.assert` states facts about the response that exact values, `pattern` and the named matchers cannot: that a `Location` starts with `/api/user/`, that a status is one of two values, that a list has exactly 3 items, that every item's age is above 18, that an id equals a value an earlier test extracted. Each entry is a JSONPath over the response as one document — `$.body...`, `$.headers.<lower-case name>`, `$.statusCode`, the same paths `extract` uses — and one or more operators written as sibling keys:
+
+```yaml
+matcher:
+  mode: subset
+  assert:
+    - path: $.headers.location
+      startsWith: /api/user/
+    - path: $.body.age
+      gte: 1
+      lt: 100                     # several operators in one entry must all hold
+    - path: $.body.id
+      eq: "{{userId}}"            # a variable keeps its type: the number 42 is compared with the number 42
+    - path: $.body.status
+      in: [done, failed]
+    - path: $.body.items
+      count: 3
+    - path: $.body.items[*].age
+      each: true                  # the path selects several values; every one must satisfy the operators
+      gt: 18
+    - path: $.body.deletedAt
+      exists: false
+```
+
+| Operator | Holds when | Operand |
+|---|---|---|
+| `exists` | the path selects a value (`true`, default) or none (`false`) | `true` / `false` |
+| `eq`, `ne` | the value equals / differs from the operand — JSON type and value, so `42` is not `"42"` | any |
+| `gt`, `gte`, `lt`, `lte` | the number compares as stated; any other type fails naming the type | number |
+| `contains` | a text contains the operand, or an array has it as an element | text, number or boolean |
+| `in` | the value equals one of the operands | list |
+| `matches` | the value's text matches the regular expression | text |
+| `startsWith`, `endsWith` | the text starts / ends with the operand (ordinal, case-sensitive) | text |
+| `count` | the array has this many elements | whole number |
+
+- **A path that selects several values** (`[*]`, `..`, a filter) needs `each: true`; without it the test fails with an error naming the path and the number of values. With `each`, zero selected values pass — use `count` or `exists` when something must be there.
+- **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`. Header and status assertions never touch the body comparison.
+- **Operators are checked before the request**: an unknown one (`startWith`) fails naming it and listing the valid ones; so does a wrong operand (`gt: many`), a missing `path` or an entry with no operator.
+- **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
+- A date-like text in a JSON body arrives as a date; assert it with the `isIsoDateTime` matcher or a `pattern`, not with the text operators.
+
+📄 Live example: [`User.IntegrationTests/TestCase/14-assertions.yaml`](../example/User.IntegrationTests/TestCase/14-assertions.yaml)
+
+---
+
 ## Relaxed matching: `mode` and `arrayOrder`
 
 By default a response must equal the expectation: every field the service adds fails the test, and arrays are compared position by position. Two settings in `matcher` relax that — per test, or for a whole suite (see [`matcher` defaults](./suite-setup.md#matcher-defaults)):
@@ -442,4 +502,7 @@ _suite = SuiteBootstrapper.ForIntegration("suite.config.yaml",
 | `lessThan(n)` | Numeric < n | `"age": "lessThan(150)"` |
 | `hasLength(n)` | Exact length | `"zip": "hasLength(5)"` |
 | `hasLength(min,max)` | Length within range (inclusive) | `"name": "hasLength(1,100)"` |
+| `contains(x)`, `startsWith(x)`, `oneOf(a,b)` | Text or choice checks | `"role": "oneOf(admin,user)"` |
+| `isUrl`, `isBoolean` | URL / boolean type | `"site": "isUrl"` |
+| `assert` | JSONPath + operators over body, headers, status | `"assert": [{ "path": "$.body.age", "gt": 18 }]` |
 | Custom | Domain-specific | `"ref": "isDomainId"` |

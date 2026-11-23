@@ -576,6 +576,75 @@ def check_match_settings(path, name, matcher, report):
             report.error(path, name, "matcher.%s: '%s' is not one of [%s]" % (key, value, ", ".join(allowed)))
 
 
+# The assertion operators are the dictionary in AssertionOperators.cs, read like the matcher and generator names.
+ASSERT_OPERATORS_SOURCE = "src/ConfIT/Matching/AssertionOperators.cs"
+ASSERT_PATH_ROOTS = ("$.body", "$.headers", "$.statusCode")
+VARIABLE_ONLY = re.compile(r"^\{\{[^}]+\}\}$")
+
+
+def assertion_operators():
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, ASSERT_OPERATORS_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    block = re.search(r"Operators\s*=\s*new\(\)\s*\{(.*?)\n    \};", open(path, encoding="utf-8-sig").read(), re.S)
+    return re.findall(r'\["([A-Za-z]+)"\]\s*=', block.group(1)) if block else None
+
+
+def check_assertions(path, name, assertions, report):
+    """matcher.assert: a list of {path, each?, <operator>: <operand>...} entries."""
+    if assertions is None:
+        return
+    if not isinstance(assertions, list):
+        report.error(path, name, "matcher.assert must be a list of entries")
+        return
+    operators = assertion_operators()
+    for index, entry in enumerate(assertions):
+        where = "matcher.assert[%d]" % index
+        if not isinstance(entry, dict):
+            report.error(path, name, "%s must be a mapping with a 'path' and operators" % where)
+            continue
+        target = entry.get("path")
+        if not isinstance(target, str) or not target.startswith(ASSERT_PATH_ROOTS):
+            report.error(path, name, "%s.path must start with $.body, $.headers or $.statusCode (got '%s')"
+                         % (where, target))
+        elif ("[*]" in target or ".." in target or "?(" in target) and entry.get("each") is not True:
+            report.error(path, name, "%s: '%s' can select several values — add 'each: true' so every one is checked"
+                         % (where, target))
+        if "each" in entry and not isinstance(entry["each"], bool):
+            report.error(path, name, "%s.each must be true or false" % where)
+        used = [key for key in entry if key not in ("path", "each")]
+        if not used:
+            report.error(path, name, "%s has no operator%s" % (where, " (valid: %s)" % ", ".join(operators) if operators else ""))
+        for key in used:
+            if operators is not None and key not in operators:
+                report.error(path, name, "%s: '%s' is not an assertion operator (valid: %s)"
+                             % (where, key, ", ".join(operators)))
+                continue
+            check_assertion_operand(path, name, "%s.%s" % (where, key), key, entry[key], report)
+
+
+def check_assertion_operand(path, name, where, operator, operand, report):
+    if isinstance(operand, str) and VARIABLE_ONLY.match(operand):
+        return                                                  # a variable: its type is known only at run time
+    numeric = isinstance(operand, (int, float)) and not isinstance(operand, bool)
+    if operator in ("gt", "gte", "lt", "lte") and not numeric:
+        report.error(path, name, "%s takes a number (got %r)" % (where, operand))
+    elif operator == "count" and not (isinstance(operand, int) and not isinstance(operand, bool) and operand >= 0):
+        report.error(path, name, "%s takes a whole number of zero or more (got %r)" % (where, operand))
+    elif operator == "exists" and not isinstance(operand, bool):
+        report.error(path, name, "%s takes true or false (got %r)" % (where, operand))
+    elif operator == "in" and not isinstance(operand, list):
+        report.error(path, name, "%s takes a list (got %r)" % (where, operand))
+    elif operator in ("startsWith", "endsWith") and not isinstance(operand, str):
+        report.error(path, name, "%s takes text (got %r) — quote it" % (where, operand))
+    elif operator == "matches":
+        try:
+            re.compile(str(operand))
+        except re.error as error:
+            report.error(path, name, "%s: '%s' is not a valid regular expression (%s)" % (where, operand, error))
+
+
 def check_header_rules(path, name, headers, known, report):
     """matcher.headers: header name -> regular expression (pattern) or matcher spec (semantic)."""
     if headers is None:
@@ -651,6 +720,7 @@ def check_matchers(path, name, case, known, report):
 
     check_header_rules(path, name, matcher.get("headers"), known, report)
     check_match_settings(path, name, matcher, report)
+    check_assertions(path, name, matcher.get("assert"), report)
 
     for kind in ("ignore", "pattern"):
         block = matcher.get(kind)

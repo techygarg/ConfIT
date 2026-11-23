@@ -129,6 +129,7 @@ public abstract class BaseTest : IDisposable
             MatchSettings.From(resolvedCase.Api.Response.Matcher);      // a bad value is a definition error: fail before the request
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
+            AssertionEvaluator.Validate(resolvedCase.Api.Response.Matcher?.Assert);
             HttpMockServer?.Initialize(resolvedCase.Mock);
             testProcessor?.Before(resolvedCase.Api);
 

@@ -629,4 +629,233 @@ public class VerificationPipelineTests
     }
 
     #endregion
+
+    #region Assertions
+
+    private static string Asserting(string assertions, string expectedBody = "{}", string mode = "subset", int status = 200) =>
+        Definition(status, expectedBody, $$"""{ "mode": "{{mode}}", "assert": {{assertions}} }""");
+
+    private static PipelineHarness Answering(string body, params (string Name, string Value)[] headers) =>
+        new(new StubResponse(HttpStatusCode.OK, body, Headers: headers.ToDictionary(h => h.Name, h => h.Value)));
+
+    [Fact]
+    public async Task Run_StartsWithOnABodyValueAndOnAHeader_Passes()
+    {
+        // Given
+        using var harness = Answering("""{ "name": "Alice" }""", ("Location", "/api/user/42"));
+
+        // When
+        var outcome = await harness.Run(Asserting("""
+            [ { "path": "$.body.name", "startsWith": "Al" },
+              { "path": "$.headers.location", "startsWith": "/api/user/" } ]
+            """));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_EqWithAnExtractedNumber_ComparesWithTheNumberNotItsText()
+    {
+        // Given
+        using var harness = Answering("""{ "id": 42 }""");
+        const string definition = """
+            Verify:
+              vars:
+                wanted: "{{$randomInt(42,42)}}"
+              api:
+                request: { method: GET, path: /api/thing }
+                response:
+                  statusCode: 200
+                  body: {}
+                  matcher:
+                    mode: subset
+                    assert:
+                      - path: $.body.id
+                        eq: "{{wanted}}"
+            """;
+
+        // When
+        var outcome = await harness.Run(definition);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_TwoOperatorsAndTheSecondFails_NamesThatOperatorOnly()
+    {
+        // Given
+        using var harness = Answering("""{ "age": 150 }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.age", "gte": 1, "lt": 100 } ]"""));
+
+        // Then
+        outcome.Message.Should().Contain("Assert $.body.age lt 100").And.NotContain(" gte ");
+    }
+
+    [Fact]
+    public async Task Run_InAndCountAndContains_Pass()
+    {
+        // Given
+        using var harness = Answering("""{ "status": "done", "items": [1, 2, 3], "tags": ["user", "admin"] }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""
+            [ { "path": "$.body.status", "in": ["done", "failed"] },
+              { "path": "$.body.items", "count": 3 },
+              { "path": "$.body.tags", "contains": "admin" } ]
+            """));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_EachItemOlderThan18AndOneIsNot_IdentifiesTheItemAndTheValue()
+    {
+        // Given
+        using var harness = Answering("""{ "items": [ { "age": 30 }, { "age": 17 } ] }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.items[*].age", "each": true, "gt": 18 } ]"""));
+
+        // Then
+        outcome.Message.Should().Contain("(at $.body.items[1].age)").And.Contain("actual 17");
+    }
+
+    [Fact]
+    public async Task Run_AssertedFieldIsClaimed_StrictModeDoesNotReportItAsUnexpected()
+    {
+        // Given
+        using var harness = Answering("""{ "id": 42, "name": "Alice" }""");
+
+        // When — strict, expected body without id
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.id", "gt": 0 } ]""", """{ "name": "Alice" }""", mode: "strict"));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_PlaceholderForAnAssertedField_IsNotComparedWithTheRealValue()
+    {
+        // Given
+        using var harness = Answering("""{ "id": 42, "name": "Alice" }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.id", "gt": 0 } ]""", """{ "id": 0, "name": "Alice" }""", mode: "strict"));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_FailingAssertionOnAClaimedField_IsListedOnceAndTheFieldIsNotAlsoUnexpected()
+    {
+        // Given
+        using var harness = Answering("""{ "id": 42, "name": "Alice" }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.id", "gt": 100 } ]""", """{ "name": "Alice" }""", mode: "strict"));
+
+        // Then
+        var failures = outcome.Exception.Should().BeOfType<ConfITAssertionException>().Subject.Failures;
+        failures.Should().ContainSingle().Which.Should().Contain("Assert $.body.id gt 100");
+    }
+
+    [Fact]
+    public async Task Run_AssertionAndIgnoreOnTheSameField_PassesWithoutError()
+    {
+        // Given
+        using var harness = Answering("""{ "id": 42, "name": "Alice" }""");
+        var definition = Definition(200, """{ "name": "Alice" }""",
+            """{ "ignore": ["id"], "assert": [ { "path": "$.body.id", "gt": 0 } ] }""");
+
+        // When
+        var outcome = await harness.Run(definition);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_HeaderAssertion_LeavesTheBodyComparisonAlone()
+    {
+        // Given
+        using var harness = Answering("""{ "name": "Alice", "extra": 1 }""", ("Location", "/api/user/42"));
+
+        // When — strict: the extra field must still fail
+        var outcome = await harness.Run(Asserting(
+            """[ { "path": "$.headers.location", "startsWith": "/api/" } ]""", """{ "name": "Alice" }""", mode: "strict"));
+
+        // Then
+        outcome.Message.Should().Contain("extra");
+    }
+
+    [Fact]
+    public async Task Run_NumericOperatorOnText_FailsNamingTheTypeWithoutAnException()
+    {
+        // Given
+        using var harness = Answering("""{ "name": "abc" }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.name", "gt": 5 } ]"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<ConfITAssertionException>();
+        outcome.Message.Should().Contain("the value is a string, not a number");
+    }
+
+    [Fact]
+    public async Task Run_PathSelectingSeveralValuesWithoutEach_FailsWithAnErrorNamingPathAndCount()
+    {
+        // Given
+        using var harness = Answering("""{ "items": [ { "age": 1 }, { "age": 2 } ] }""");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.items[*].age", "gt": 0 } ]"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidOperationException>();
+        outcome.Message.Should().Contain("'$.body.items[*].age' selected 2 values").And.Contain("each: true");
+    }
+
+    [Fact]
+    public async Task Run_UnknownOperator_FailsBeforeTheRequestNamingItAndTheValidOnes()
+    {
+        // Given
+        using var harness = Answering("{}");
+
+        // When
+        var outcome = await harness.Run(Asserting("""[ { "path": "$.body.name", "startWith": "A" } ]"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<ArgumentException>();
+        outcome.Message.Should().Contain("Unknown assertion operator 'startWith'").And.Contain("startsWith");
+        harness.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_StatusAssertionBodyAndHeader_AllReportedTogetherInOrder()
+    {
+        // Given
+        using var harness = new PipelineHarness(new StubResponse(HttpStatusCode.OK, """{ "id": 1, "name": "Alice" }""",
+            Headers: new Dictionary<string, string> { ["Location"] = "/other" }));
+        var definition = Definition(201, """{ "name": "Bob" }""",
+            """{ "assert": [ { "path": "$.body.id", "eq": 2 } ] }""", """{ "Location": "/api/user/1" }""");
+
+        // When
+        var failures = (await harness.Run(definition)).Exception.Should().BeOfType<ConfITAssertionException>().Subject.Failures;
+
+        // Then
+        failures.Should().HaveCount(4);
+        failures[0].Should().StartWith("Status code:");
+        failures[1].Should().StartWith("Header 'Location'");
+        failures[2].Should().StartWith("Assert $.body.id eq");
+        failures[3].Should().Contain("Response body mismatch");
+    }
+
+    #endregion
 }

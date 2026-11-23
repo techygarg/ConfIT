@@ -148,9 +148,9 @@ Five named matchers are added beside the 11 existing ones, with the same pass/fa
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [assert-008-assertion-expressions.md](../../context/assert-008-assertion-expressions.md)
+- Design override: none — the L4 contracts match this spec; the open question on the YAML spelling is resolved in the design (operators as sibling keys of `path`, `each: true`, `exists: true|false`)
+- Design alignment: L4 consistent with requirement spec — no overrides.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 7 (ASSERT-008); response document in section 3.3
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 3 (relaxed matching and richer assertions)
 - Depends on: [ASSERT-007 Subset Matching and Unordered Arrays](assert-007-subset-matching-array-order.md); also FIX-003 (no spec file) through ASSERT-007

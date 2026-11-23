@@ -1,0 +1,120 @@
+# Assertions — `matcher.assert` states facts about a response with a JSONPath and operators.
+#
+# Each entry names a `path` over the response document (`$.body...`, `$.headers.<lower-case name>`,
+# `$.statusCode`) and one or more operators as sibling keys: exists, eq, ne, gt, gte, lt, lte, contains, in,
+# matches, startsWith, endsWith, count. Several operators in one entry must all hold. `each: true` is for a path that
+# selects several values (`$.body.items[*].age`): every one must satisfy the operators.
+#
+# A body value an assertion judges leaves the exact comparison, so the tests below say `body: {}` (or a list of
+# empty objects) with `mode: subset` and let the assertions carry the check.
+
+CreateUser_AssertLocationAndId:
+  tags:
+    - assertions
+    - rerunnable
+    - user
+  vars:
+    email: "{{$randomEmail}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: assert-user
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        assertUserId: $.body.id
+      matcher:
+        mode: subset
+        assert:
+          - path: $.headers.location
+            startsWith: /api/user/
+          - path: $.body.id
+            gt: 0
+
+GetUser_IdEqualsTheExtractedId:
+  tags:
+    - assertions
+    - rerunnable
+    - user
+  depends:
+    - CreateUser_AssertLocationAndId
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{assertUserId}}"
+    response:
+      statusCode: 200
+      body: {}
+      matcher:
+        mode: subset
+        assert:
+          - path: $.body.id
+            eq: "{{assertUserId}}"
+          - path: $.body.name
+            in: [assert-user, someone-else]
+          - path: $.body.age
+            gte: 1
+            lt: 100
+          - path: $.body.deletedAt
+            exists: false
+
+GetExamples_AssertionsOverACollection:
+  # /api/examples/1 returns four users. Four empty objects state the length; the assertions state the rest.
+  tags:
+    - assertions
+  api:
+    request:
+      method: GET
+      path: /api/examples/1
+    response:
+      statusCode: 200
+      body:
+        - {}
+        - {}
+        - {}
+        - {}
+      matcher:
+        mode: subset
+        assert:
+          - path: $.body
+            count: 4
+          - path: $.body[*].age
+            each: true
+            gt: 10
+          - path: $.body[*].email
+            each: true
+            matches: '@gmail\.com$'
+          - path: $.body[0].name
+            eq: Eleven
+          - path: $.body[3].name
+            startsWith: Four
+            endsWith: teen
+
+GetExamples_AssertionsOverANestedObject:
+  # /api/examples/3 is three levels deep; paths reach any of them.
+  tags:
+    - assertions
+  api:
+    request:
+      method: GET
+      path: /api/examples/3
+    response:
+      statusCode: 200
+      body:
+        id: 1
+      matcher:
+        mode: subset
+        assert:
+          - path: $.body.child1.age
+            eq: 20
+          - path: $.body.child3.child4.name
+            startsWith: test-
+          - path: $.body.child5.email
+            contains: child5
+          - path: $.body.child1.child2.pincode
+            ne: 0

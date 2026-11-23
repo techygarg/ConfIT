@@ -64,6 +64,21 @@ public static class VariableInjector
         api.Request.Body = InjectIntoJToken(api.Request.Body, scope);
         api.Response.Body = InjectIntoJToken(api.Response.Body, scope);
         api.Response.Headers = InjectIntoDictionary(api.Response.Headers, scope);
+        InjectIntoAssertions(api.Response.Matcher?.Assert, scope);
+    }
+
+    // An assertion's operands may be {{variables}}: a whole-value reference keeps its JSON type, so `eq: "{{userId}}"`
+    // compares with the number that was extracted.
+    private static void InjectIntoAssertions(List<AssertRule>? rules, Scope scope)
+    {
+        foreach (var rule in rules ?? new List<AssertRule>())
+        {
+            rule.Path = InjectIntoString(rule.Path, scope) ?? rule.Path;
+
+            var operands = new JObject(rule.Operators.Select(operand => new JProperty(operand.Key, operand.Value)));
+            InjectIntoJTokenInPlace(operands, scope);
+            rule.Operators = operands.Properties().ToDictionary(operand => operand.Name, operand => operand.Value);
+        }
     }
 
     private static void InjectIntoInteraction(MockInteraction interaction, Scope scope)

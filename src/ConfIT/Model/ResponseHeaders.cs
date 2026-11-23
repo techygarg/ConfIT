@@ -28,6 +28,16 @@ internal sealed class ResponseHeaders
         return new ResponseHeaders(values);
     }
 
+    /// <summary>The headers as the response document holds them: lower-cased names, the first value of each.</summary>
+    internal JObject ToDocument()
+    {
+        var headers = new JObject();
+        foreach (var (name, values) in _values)
+            headers[name.ToLowerInvariant()] = values.FirstOrDefault();
+
+        return headers;
+    }
+
     /// <summary>The header's values joined with <c>", "</c>, or false when the response does not carry it.</summary>
     internal bool TryGetJoined(string name, out string value)
     {
