@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using ConfIT.Contract;
 using ConfIT.Model;
@@ -26,23 +27,36 @@ public class TestHttpClient : IDisposable
     /// <summary>The header the configured auth provider sets (for masking), or null without a provider.</summary>
     internal string? AuthHeaderName => _tokenProvider?.HeaderKey();
 
+    /// <summary>The wrapped client's own timeout, the upper limit for <c>api.request.timeoutMs</c>.</summary>
+    internal TimeSpan Timeout => _client.Timeout;
+
     public Task<HttpResponseMessage> Execute(TestApi testApi) =>
         Execute(testApi, new HttpExchange(new HeaderRedactor(null, AuthHeaderName)));
 
-    /// <summary>Sends the request and records it, and the response, into <paramref name="exchange" />.</summary>
-    internal async Task<HttpResponseMessage> Execute(TestApi testApi, HttpExchange exchange)
+    internal Task<HttpResponseMessage> Execute(TestApi testApi, HttpExchange exchange) =>
+        Execute(testApi, exchange, timeout: null);
+
+    /// <summary>The HTTP method a test names; the same error as <see cref="Execute(TestApi)" /> gives for an unsupported one.</summary>
+    internal static HttpMethod HttpMethodOf(string method) => method.ToUpper() switch
+    {
+        "GET"    => HttpMethod.Get,
+        "PUT"    => HttpMethod.Put,
+        "PATCH"  => HttpMethod.Patch,
+        "POST"   => HttpMethod.Post,
+        "DELETE" => HttpMethod.Delete,
+        var m    => throw new NotSupportedException($"HTTP method '{m}' is not supported.")
+    };
+
+    /// <summary>
+    ///     Sends the request and records it, and the response, into <paramref name="exchange" />. A
+    ///     <paramref name="timeout" /> gives up on this one send after that long with a <see cref="TimeoutException" />
+    ///     naming it; without one only the wrapped client's own timeout applies, as before.
+    /// </summary>
+    internal async Task<HttpResponseMessage> Execute(TestApi testApi, HttpExchange exchange, TimeSpan? timeout)
     {
         if (testApi == null) throw new ArgumentNullException(nameof(testApi));
 
-        var method = testApi.Request.Method.ToUpper() switch
-        {
-            "GET"    => HttpMethod.Get,
-            "PUT"    => HttpMethod.Put,
-            "PATCH"  => HttpMethod.Patch,
-            "POST"   => HttpMethod.Post,
-            "DELETE" => HttpMethod.Delete,
-            var m    => throw new NotSupportedException($"HTTP method '{m}' is not supported.")
-        };
+        var method = HttpMethodOf(testApi.Request.Method);
 
         var request = new HttpRequestMessage(method, BuildRequestUri(testApi.Request.Path, testApi.Request.Params));
         AddHeaders(request, testApi.Request.Headers);
@@ -53,12 +67,18 @@ public class TestHttpClient : IDisposable
         // The body is read from the test definition, not from the content: the content may be disposed once sent.
         exchange.BeginRequest(method.Method, AbsoluteUrl(request), BodyText(request, testApi.Request.Body));
 
+        using var limit = timeout is { } span ? new CancellationTokenSource(span) : null;
         var timer = Stopwatch.StartNew();
         try
         {
-            var response = await _client.SendAsync(request);
+            var response = await _client.SendAsync(request, limit?.Token ?? CancellationToken.None);
             exchange.RecordResponse(response);
             return response;
+        }
+        catch (OperationCanceledException exception) when (limit is { IsCancellationRequested: true })
+        {
+            throw new TimeoutException(
+                $"The request did not complete within {timeout!.Value.TotalMilliseconds:0} ms (api.request.timeoutMs)", exception);
         }
         finally
         {

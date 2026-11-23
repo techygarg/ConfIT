@@ -21,6 +21,9 @@ A test file at the top level is a mapping of test names to test case objects. Ea
 | `tags` | — | Strings used to filter which tests run — see [Test Filtering](./test-filtering.md) |
 | `mock` | — | WireMock stubs registered before the request fires — component tests only |
 | `depends` | — | Prerequisite test names — test is skipped if any prerequisite did not pass |
+| `api.retry` | — | Send again and verify again until the test passes — see [Retry, delays and timeouts](#retry-delays-and-timeouts) |
+| `api.delayBeforeMs` / `api.delayAfterMs` | — | Pause before the first attempt / after the test |
+| `api.request.timeoutMs` | — | Give up on one attempt after this long |
 | `teardown` | — | *(a top-level key of the file, not of a test)* Cleanup steps that run after the file's tests — see [`teardown`](#teardown) |
 | `vars` | — | Named values declared once for this test, such as a generated email — see [`vars`](#vars) |
 
@@ -392,6 +395,39 @@ teardown:
 - For suite-wide setup and teardown see [suite hooks](./suite-setup.md#suite-hooks).
 
 📄 Live example: [`User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml`](../example/User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml)
+
+---
+
+## Retry, delays and timeouts
+
+For work that settles after the call returns (an asynchronous job, a lagging replica), the test's own expectation is the poll condition:
+
+```yaml
+PollJob_UntilDone:
+  api:
+    retry:
+      attempts: 5          # total sends, the first included; 1 means no retry
+      intervalMs: 100      # wait between a failure and the next send; default 0
+    request:
+      method: GET
+      path: "/api/jobs/{{jobId}}"
+      timeoutMs: 2000      # give up on ONE attempt after this long
+    response:
+      statusCode: 200
+      body:
+        status: done       # the poll condition: any body, matcher or `assert` expectation works
+```
+
+- **What is retried:** a failed verification (status, headers, body, assertions), a transport error, a timeout. Everything the definition alone can get wrong — an undefined `{{variable}}`, an unknown matcher or operator, an invalid setting, an unsupported HTTP method — fails once, before the first request, and is never retried.
+- **What happens once:** variable injection, `vars`, mock registration, `ITestProcessor.Before`, `extract`, the saved response, and the result row. `ITestProcessor.After` and the comparison output run once, for the attempt that ended the loop. A test that depends on a retried test sees only its final result.
+- **When the attempts run out** the test fails with `Failed after N attempts` and the *last* attempt's failures; a transport error or timeout keeps its own exception type, with the attempt count in the printed output. The request block printed on failure describes the last attempt.
+- **`delayBeforeMs`** pauses once, after `Before` and before the first attempt (not before each retry). **`delayAfterMs`** pauses once after the test has finished, passed or failed, so asynchronous work it started can settle before the next test (not for a skipped test or one whose settings were rejected, and not part of the test's reported duration).
+- **`timeoutMs`** applies to each attempt on its own; a timed-out attempt counts as an attempt. It may not exceed the HTTP client's own timeout (100 seconds unless you changed `HttpClient.Timeout`): a larger value is a definition error naming both numbers. Without it the client's own timeout applies, as before.
+- **Values** are whole numbers: `attempts` ≥ 1, `intervalMs` and the delays ≥ 0, `timeoutMs` ≥ 1. A missing `attempts` under `retry`, or any bad value, fails the test naming its key before a request is sent. `tools/check-testcases.py` reports the same mistakes before the suite runs.
+- **One difference from a test without retry:** `After` normally runs before the verification, so a processor that edits the body can change the outcome. In a retried test that passes before its last attempt, `After` runs after the verification that passed it; the last attempt, and every test without `retry`, keep the original order.
+- **The total time is yours to bound:** at most `attempts` × (`timeoutMs` + `intervalMs`), plus the delays; ConfIT adds no cap of its own. A mock stub with sequenced responses advances from one attempt to the next.
+
+📄 Live example: [`User.IntegrationTests/TestCase/17-retry-and-timeout.yaml`](../example/User.IntegrationTests/TestCase/17-retry-and-timeout.yaml)
 
 ---
 

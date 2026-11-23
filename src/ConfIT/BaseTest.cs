@@ -8,6 +8,7 @@ using ConfIT.Extension;
 using ConfIT.Matching;
 using ConfIT.Model;
 using ConfIT.Reporting;
+using ConfIT.Runner;
 using ConfIT.Runner.Http;
 using ConfIT.Runner.Mock;
 using ConfIT.Variable;
@@ -130,7 +131,8 @@ public abstract class BaseTest : IDisposable
     private async Task RunTest(string testName, TestCase testCase, string? sourceFile)
     {
         var sw       = Stopwatch.StartNew();
-        var exchange = new HttpExchange(new HeaderRedactor(_config.RedactHeaders, HttpClient.AuthHeaderName));
+        var exchange   = new HttpExchange(new HeaderRedactor(_config.RedactHeaders, HttpClient.AuthHeaderName));
+        var delayAfter = TimeSpan.Zero;
         try
         {
             LogHeader(testName);
@@ -153,16 +155,13 @@ public abstract class BaseTest : IDisposable
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
             AssertionEvaluator.Validate(resolvedCase.Api.Response.Matcher?.Assert);
+            var plan = ExecutionPlan.From(resolvedCase.Api, HttpClient.Timeout);
+            delayAfter = plan.DelayAfter;
             HttpMockServer?.Initialize(resolvedCase.Mock);
             testProcessor?.Before(resolvedCase.Api);
 
-            var response     = await HttpClient.Execute(resolvedCase.Api, exchange);
-            var actualBody   = await ResponseBodyReader.Read(response);
-            var expectedBody = resolvedCase.Api.Response.Body;
-
-            Log(actualBody, expectedBody, resolvedCase);
-            testProcessor?.After(resolvedCase.Api, actualBody);
-            Verify(response, actualBody, expectedBody, resolvedCase.Api);
+            await Task.Delay(plan.DelayBefore);
+            var (response, actualBody) = await SendUntilVerified(resolvedCase, testProcessor, plan, exchange);
 
             VariableExtractor.Extract(testName, response, actualBody,
                 resolvedCase.Api.Response.Extract, VariableStore.Instance);
@@ -185,6 +184,59 @@ public abstract class BaseTest : IDisposable
             foreach (var line in _consoleBuffer)
                 console.WriteLine(line);
             _consoleBuffer.Clear();
+
+            await Task.Delay(delayAfter);
+        }
+    }
+
+    // Sends the request and verifies the response, again and again up to the plan's attempts. Anything that goes wrong
+    // in an attempt that is not the last (a failed verification, a transport error, a timeout, whatever an overridden
+    // Verify throws) ends it quietly and the next one starts after the interval. The last attempt keeps the order
+    // every test had before retries existed: Log, After, then Verify, so a test without retry is unchanged. After runs
+    // once, for the attempt that ended the loop.
+    private async Task<(HttpResponseMessage Response, JToken Body)> SendUntilVerified(
+        TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
+    {
+        var api          = testCase.Api;
+        var expectedBody = api.Response.Body;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var isLast = attempt == plan.Attempts;
+            exchange.Reset();
+            try
+            {
+                var response   = await HttpClient.Execute(api, exchange, plan.Timeout);
+                var actualBody = await ResponseBodyReader.Read(response);
+
+                if (isLast)
+                {
+                    Log(actualBody, expectedBody, testCase);
+                    testProcessor?.After(api, actualBody);
+                    Verify(response, actualBody, expectedBody, api);
+                }
+                else
+                {
+                    Verify(response, actualBody, expectedBody, api);
+                    Log(actualBody, expectedBody, testCase);
+                    testProcessor?.After(api, actualBody);
+                }
+
+                return (response, actualBody);
+            }
+            catch (Exception) when (!isLast)
+            {
+                await Task.Delay(plan.Interval);
+            }
+            catch (ConfITAssertionException exception) when (plan.Attempts > 1)
+            {
+                throw new ConfITAssertionException(exception.Failures, plan.Attempts, exception);
+            }
+            catch (Exception) when (plan.Attempts > 1)
+            {
+                _consoleBuffer.Add(TestColor.Error($"Failed after {plan.Attempts} attempts; the last attempt's error follows"));
+                throw;
+            }
         }
     }
 

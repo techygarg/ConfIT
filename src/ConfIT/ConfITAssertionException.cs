@@ -12,6 +12,11 @@ public sealed class ConfITAssertionException : Exception
         : base(Render(failures)) =>
         Failures = failures.ToArray();
 
+    /// <summary>A retried test that used up its attempts: the last attempt's failures, led by the attempt count.</summary>
+    internal ConfITAssertionException(IReadOnlyList<string> failures, int attempts, Exception lastAttempt)
+        : base($"Failed after {attempts} attempts. The last attempt:\n\n{Render(failures)}", lastAttempt) =>
+        Failures = failures.ToArray();
+
     public IReadOnlyList<string> Failures { get; }
 
     // One failure is the message on its own; several get a count and numbered entries.

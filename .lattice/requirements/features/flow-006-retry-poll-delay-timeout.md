@@ -144,9 +144,8 @@ A fixed pause gives an asynchronous system time to settle before or after a step
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [flow-006-retry-poll-delay-timeout.md](../../context/flow-006-retry-poll-delay-timeout.md)
+- Design alignment: L4 consistent with this spec, no overrides. One clarification: on a passing non-final attempt `After` runs after the verification that proved the attempt final (the loop cannot know before verifying); a failing final attempt and every non-retried test keep today's order.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 12 (FLOW-006)
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 6 (retry or poll-until, delays, per-request timeout)
 - Depends on: [ASSERT-008 Assertion Expressions and More Matchers](assert-008-assertion-expressions.md); FIX-003 Drop FluentAssertions 8; report every failure (no spec file)

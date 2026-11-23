@@ -485,6 +485,38 @@ def usually_has_body(status):
     return 200 <= code < 300 and code != 204
 
 
+def whole_milliseconds(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def check_pacing(path, name, api, request, report):
+    """api.retry, api.delayBeforeMs / delayAfterMs and api.request.timeoutMs: whole numbers in range, the
+    rules of ExecutionPlan.From (src/ConfIT/Runner/ExecutionPlan.cs), reported before the suite runs."""
+
+    def check(key, value, minimum):
+        if not whole_milliseconds(value):
+            report.error(path, name, "%s must be a whole number, got '%s'" % (key, value))
+        elif value < minimum:
+            report.error(path, name, "%s must be %d or more, got %s" % (key, minimum, value))
+
+    retry = api.get("retry")
+    if retry is not None:
+        if not isinstance(retry, dict):
+            report.error(path, name, "api.retry must be a mapping with 'attempts' and 'intervalMs'")
+        else:
+            if "attempts" not in retry:
+                report.error(path, name, "api.retry.attempts is required when api.retry is set")
+            else:
+                check("api.retry.attempts", retry["attempts"], 1)
+            if "intervalMs" in retry:
+                check("api.retry.intervalMs", retry["intervalMs"], 0)
+    for key in ("delayBeforeMs", "delayAfterMs"):
+        if key in api:
+            check("api." + key, api[key], 0)
+    if request.get("timeoutMs") is not None:
+        check("api.request.timeoutMs", request["timeoutMs"], 1)
+
+
 def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, root, report):
     api = case.get("api")
     if not isinstance(api, dict):
@@ -505,6 +537,8 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
             report.error(path, name, "api.request.method is missing")
         if not request.get("path"):
             report.error(path, name, "api.request.path is missing")
+
+    check_pacing(path, name, api, request if isinstance(request, dict) else {}, report)
 
     response = api.get("response")
     if not isinstance(response, dict):

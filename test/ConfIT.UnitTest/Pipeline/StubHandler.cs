@@ -49,7 +49,8 @@ internal sealed class StubHandler : HttpMessageHandler
     {
         var captured = await Capture(request, cancellationToken);
         _requests.Enqueue(captured);
-        return Build(await _respond(captured));
+        // A real handler stops waiting when the request is cancelled; so does the stub, or a timeout test would hang.
+        return Build(await _respond(captured).WaitAsync(cancellationToken));
     }
 
     private static async Task<CapturedRequest> Capture(HttpRequestMessage request, CancellationToken cancellationToken)

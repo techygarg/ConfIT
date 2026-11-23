@@ -35,6 +35,20 @@ internal sealed class HttpExchange
     internal IReadOnlyList<(string Name, string Value)> RequestHeaders  => _requestHeaders;
     internal IReadOnlyList<(string Name, string Value)> ResponseHeaders => _responseHeaders;
 
+    /// <summary>Forgets the previous attempt, so the report describes the one that ended the test.</summary>
+    internal void Reset()
+    {
+        _requestHeaders.Clear();
+        _responseHeaders.Clear();
+        Method           = null;
+        Url              = null;
+        RequestBody      = null;
+        Elapsed          = TimeSpan.Zero;
+        ResponseStatus   = null;
+        ResponseReason   = null;
+        RequestAttempted = false;
+    }
+
     internal void BeginRequest(string method, string url, string? body)
     {
         Method           = method;

@@ -139,6 +139,27 @@ loosened where values are volatile.
 
 ---
 
+## Eventual consistency — poll with `api.retry`
+
+When the state you assert on settles after the call (an asynchronous job, a replica that lags the write), let the test poll instead of adding a sleep: its own expectation is the condition.
+
+```yaml
+WaitForJob:
+  api:
+    retry:
+      attempts: 10        # total sends
+      intervalMs: 500
+    request:
+      method: GET
+      path: "/api/jobs/{{jobId}}"
+      timeoutMs: 3000     # per attempt
+    response:
+      statusCode: 200
+      body: { status: done }
+```
+
+A failed verification, a transport error and a timeout are retried; a mistake in the definition is not. When the attempts run out the failure says `Failed after N attempts` and shows the last one. `delayBeforeMs` / `delayAfterMs` on `api` are for the rare fixed pause. Keep `attempts` × (`timeoutMs` + `intervalMs`) well under the pipeline's own time limit; ConfIT sets no overall cap. See `User.IntegrationTests/TestCase/17-retry-and-timeout.yaml`.
+
 ## What ConfIT does not support
 
 Verified against the library. Do not design a suite around any of these.
@@ -146,8 +167,7 @@ Verified against the library. Do not design a suite around any of these.
 | Capability | Supported | What to do instead |
 |---|---|---|
 | per-test teardown | **no** | a file's `teardown:` runs after the file, above |
-| retry / polling for eventual consistency | **no** | no honest workaround — say so; do not add sleeps to the DSL, there is nowhere to put them |
-| per-request timeout config | **no** | inherits `HttpClient`'s 100-second default |
+| per-attempt retry on a chosen status | **no** | `api.retry` re-sends until the whole verification passes; there is no status-only filter |
 | read-only guard | **no** | tag-based separation, above |
 | latency assertions | **no** | durations appear in the summary but cannot be asserted |
 | parallel execution controls | **no** | only "sequential within a file" is guaranteed |

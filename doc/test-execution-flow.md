@@ -147,12 +147,21 @@ test case (name + body)
   ITestProcessor.Before()   (if registered — legacy, optional)
         │
         ▼
+  Pacing settings checked (before anything is sent)
+  api.retry, api.delayBeforeMs / delayAfterMs, api.request.timeoutMs:
+  a bad value fails the test here, naming the key; nothing is retried that the definition alone got wrong
+        │
+        ▼
   Mock setup
   HttpMockServer.Initialize() registers WireMock stubs
   from mock.interactions in the test definition
         │
         ▼
-  HTTP request built
+  delayBeforeMs   (once; not before each retry)
+        │
+        ▼
+  ┌─── attempt loop — one pass unless `api.retry` is set ─────────────────────────────┐
+  │ HTTP request built
   • method, path, headers from test definition
   • params URL-encoded and appended to path as the query string
   • body from inline body or bodyFromFile
@@ -176,7 +185,8 @@ test case (name + body)
   ITestProcessor.After()    (if registered — legacy, optional)
         │
         ▼
-  Response validation
+  Response validation   (an attempt that is not the last and fails here — or in the send or the read —
+  │                     waits `intervalMs` and starts over; the last attempt's failure is the test's)
   ├── status code: exact match — checked first, and it never stops the checks below
   ├── headers: each header listed in `response.headers` / `matcher.headers`
   ├── empty body: an omitted `body` expects an empty response;
@@ -186,13 +196,19 @@ test case (name + body)
   ├── ignore: fields stripped from both sides before diff
   └── body diff: JsonDiffPatch field-level comparison
       Every failure is collected and thrown together as one ConfITAssertionException
+  └─────────────────────────────────────────────────────────────────────────────────────┘
         │
-        ├── pass ──→ TestResultCollector.Record(Passed)
+        ├── pass ──→ extract, save the response, TestResultCollector.Record(Passed)
         │
         └── fail ──→ field-level error output printed
                      TestResultCollector.Record(Failed)
                      test marked failed in xUnit
+        │
+        ▼
+  delayAfterMs   (once, after the result is recorded and the output printed — passed or failed)
 ```
+
+Inside the loop, `ITestProcessor.After` and the comparison output run **once**, for the attempt that ended the loop; `Before`, mocks, `vars`, `extract` and the saved response also happen once. Each attempt is its own request, so the failure report shows the last one. See [`api.retry`](./test-file-format.md#retry-delays-and-timeouts).
 
 ---
 

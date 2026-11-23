@@ -209,6 +209,35 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** it would commit the library to a public surface for a use that has a documented alternative (a `BaseTest` subclass in the fixture).
 **Review if:** consumers who wire suites by hand need hooks.
 
+## FLOW-006 (retry, poll-until, delay and timeout)
+
+**Decision:** in a retried test that passes before its last attempt, `ITestProcessor.After` runs after the verification that passed it; the last attempt, and every test without `retry`, keep `Log`, `After`, then `Verify`.
+**Options:** call `After` for every attempt (the spec says once); verify a clone and then re-verify the real body after `After` (double work, and the loop still cannot know an attempt is final before verifying it).
+**Why:** the loop only learns an attempt was the last one by verifying it. The one casualty is a processor that edits the actual body in `After` to change the outcome; it still can on the last attempt and in every non-retried test. Documented in the CHANGELOG and `test-file-format.md`.
+**Review if:** you have processors that depend on editing the body in `After` and also want retry.
+
+**Decision:** `timeoutMs` must be at least 1; the spec only rejects negative values.
+**Options:** treat 0 as "no limit"; allow 0 (cancels every request before it is sent).
+**Why:** a 0 that means something different from every other number is a trap, and a 0 that fails every request is a typo. Naming the key and the minimum is the clearer error.
+
+**Decision:** an unsupported HTTP method now fails before mock setup and `ITestProcessor.Before` (it was raised inside the request); `NotSupportedException` and its message are unchanged.
+**Options:** leave it in `Execute`, where retry would repeat it N times before reporting it.
+**Why:** it is decidable from the definition alone, which the spec says is never retried.
+
+**Decision:** any exception from the send, the read or `Verify` on a non-final attempt is retried, including whatever a consumer's overridden `Verify` throws; nothing is retried that the definition alone decides.
+**Options:** an allow-list of exception types (an overridden `Verify` with xUnit's own assertions would never retry).
+**Why:** `Verify` is a protected virtual precisely so consumers can plug their own assertions in.
+
+**Decision:** `delayAfterMs` is awaited in `RunTest`'s `finally`, after the result is recorded and the console is flushed, so it is not part of the reported duration; it applies to passed and failed tests, never to skipped tests or tests whose settings were rejected. Hook steps (FLOW-003) get retry, timeouts and delays too, through the same pipeline.
+**Options:** await before recording (inflates the duration); apply to every outcome.
+
+**Decision:** values are plain integers; no `{{variable}}` is injected into them, and there is no suite-wide default retry.
+**Options:** accept numeric strings (a second parse path); suite default (out of scope in the spec).
+**Review if:** you want `attempts: "{{retries}}"` or a per-environment default (QA slower than local).
+
+**Decision:** the unit-test stub (`StubHandler`) now stops waiting when the request is cancelled, like a real handler; no other test changed.
+**Why:** otherwise a timeout test would wait out the stub's delay instead of the limit under test.
+
 ## Update: the readiness-probe flake is fixed (supersedes "Known flaky unit test")
 
 `HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.
