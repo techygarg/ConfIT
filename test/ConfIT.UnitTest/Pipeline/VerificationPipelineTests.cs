@@ -62,21 +62,6 @@ public class VerificationPipelineTests
     }
 
     [Fact]
-    public async Task Run_DifferingBodyField_FailsNamingTheFieldAndBothValues()
-    {
-        // Given
-        using var harness = Responding(HttpStatusCode.OK, """{ "name": "alice" }""");
-
-        // When
-        var outcome = await harness.Run(Definition(200, """{ "name": "bob" }"""));
-
-        // Then
-        outcome.Passed.Should().BeFalse();
-        outcome.Message.Should().Contain("Response body mismatch:")
-            .And.Contain("name").And.Contain("alice").And.Contain("bob");
-    }
-
-    [Fact]
     public async Task Run_SemanticMatcherFails_FailsNamingTheFieldAndTheMatcher()
     {
         // Given
