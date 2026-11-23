@@ -174,6 +174,7 @@ test case (name + body)
         ▼
   Response validation
   ├── status code: exact match — checked first, and it never stops the checks below
+  ├── headers: each header listed in `response.headers` / `matcher.headers`
   ├── empty body: an omitted `body` expects an empty response;
   │   an empty or non-JSON response against a `body` fails
   ├── semantic matchers: isUuid, isIsoDate, greaterThan, …

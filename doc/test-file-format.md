@@ -75,7 +75,7 @@ The core of every test: what request to send and what response to expect.
 | `body` | — | Inline expected response body. Omit it (or write `body: ~`) to expect an **empty** body — see [Empty responses](#empty-responses) |
 | `bodyFromFile` | — | Load expected body from a file in `ResponseBodyFolder` |
 | `override` | — | Deep-merge on top of `bodyFromFile` |
-| `headers` | — | Expected response headers as a key/value map |
+| `headers` | — | Expected response headers, **compared with the response** — see [Response headers](#response-headers) |
 | `matcher` | — | Dynamic field handling — see [Matchers and Patterns](./matchers-and-patterns.md) |
 | `extract` | — | Capture values for use in later tests — see [Variable Extraction + Injection](./variable-extraction-and-injection.md) |
 
@@ -92,6 +92,36 @@ The core of every test: what request to send and what response to expect.
   }
 }
 ```
+
+### Response headers
+
+Every header listed under `api.response.headers` is compared with the response (the status code, headers and body are all checked, and failures are reported together):
+
+```yaml
+response:
+  statusCode: 201
+  headers:
+    Location: "/api/user/{{userId}}"      # exact value, after variable injection
+    Content-Type: application/json         # no parameters: compared by media type
+    X-Powered-By: ~                        # null: the header must be absent
+  matcher:
+    headers:
+      pattern:
+        Location: '^/api/user/\d+$'        # validate by shape; replaces the exact comparison for this header
+      semantic:
+        X-Request-Id: isUuid               # any built-in or registered matcher that works on text
+```
+
+- **Names ignore case**, and content headers (`Content-Type`, `Content-Length`) are found like any other header.
+- **Several values** are compared joined with `", "`, in the order received. Values are compared exactly as received.
+- **`Content-Type`**: an expectation without parameters (`application/json`) matches the media type of `application/json; charset=utf-8`; one with parameters must match in full.
+- **A header you do not list is never checked**: `Date`, `Server` and the like cannot fail a test that does not mention them.
+- **`matcher.headers.pattern` and `.semantic`** validate a header by shape; a header named there is checked by that rule alone, even if `headers:` also lists it. A rule for a header the response lacks fails as missing. Header values are text, so numeric matchers (`greaterThan`) do not apply.
+- `extract` of `$.headers.*` is unchanged: names lower-cased, the first value.
+
+> **Upgrading:** `api.response.headers` was accepted but never compared before. A suite that lists headers it never verified will now fail where those headers differ.
+
+📄 Live example: [`User.IntegrationTests/TestCase/12-response-headers.yaml`](../example/User.IntegrationTests/TestCase/12-response-headers.yaml)
 
 ### `bodyFromFile` and `override`
 

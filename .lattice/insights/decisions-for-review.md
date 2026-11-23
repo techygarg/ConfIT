@@ -65,3 +65,29 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** the verdict must not depend on the network or on which SDKs a machine has. ConfIT's own dependencies are already cached by the build that precedes the pack.
 **Review if:** the check fails on a clean machine with an empty NuGet cache (run `make build` first).
 **Undo:** `tools/pack-check.sh`.
+
+## ASSERT-006 (response header assertions)
+
+**Decision:** failures are reported in the order status → headers → body.
+**Options:** headers after the body; headers before the status.
+**Why:** header failures are one line each and describe the response envelope; a body diff can be long, so headers placed before it stay visible.
+**Review if:** you prefer the body first, as the spec's scenario order implies.
+**Undo:** the order of two calls in `src/ConfIT/Matching/ResponseVerifier.cs`.
+
+**Decision:** `Content-Type` media types compare case-insensitively; every other header value compares exactly (ordinal), as the spec says.
+**Options:** exact for `Content-Type` too.
+**Why:** media types are case-insensitive by definition, so `Application/JSON` is a correct response.
+**Review if:** you want strictly exact comparison everywhere.
+**Undo:** one comparer in `src/ConfIT/Matching/HeaderVerifier.cs`.
+
+**Decision:** the roadmap's "response document" (RD) is not built here; ASSERT-006 adds an internal `ResponseHeaders` view that RD's `headers` member can be built from.
+**Options:** extract RD from `VariableExtractor` now.
+**Why:** RD's only consumer so far would be `extract`, which would change for no ASSERT-006 behaviour; ASSERT-008 (assertion expressions) is where RD pays off.
+**Review if:** you expected RD to land with this feature.
+**Undo:** n/a — ASSERT-008 will introduce RD.
+
+**Decision:** the example service's `POST /api/user` now returns `Created` with a `Location` header (status and body unchanged), so the examples can assert a real header and then `GET` it.
+**Options:** a new endpoint just for headers.
+**Why:** the roadmap plans this additive change; no existing example expectation changes.
+**Review if:** you do not want example-service changes.
+**Undo:** `example/User.Api/Controller/UserController.cs` (and the new example files).

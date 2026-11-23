@@ -38,6 +38,7 @@ Two consequences:
 | `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `headers`, `matcher`, `extract` |
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
+| `api.response.headers` | headers to compare with the response: names ignore case, `Content-Type` without parameters compares the media type, `~` asserts the header is absent. `matcher.headers.pattern` / `.semantic` validate a header by shape. Unlisted headers are never checked |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
 | `{{var}}` | injects an extracted value into path, body, headers, params |
 | `vars` | test-level named values, declared once and evaluated in order: `vars: { email: "{{$randomEmail}}" }`. Another test reads one as `{{Test.email}}` |

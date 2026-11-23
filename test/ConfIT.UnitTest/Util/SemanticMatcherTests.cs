@@ -348,6 +348,32 @@ public class SemanticMatcherTests
 
     #endregion
 
+    #region CheckValue
+
+    [Fact]
+    public void CheckValue_ValueSatisfiesTheMatcher_ReturnsNull() =>
+        SemanticMatcher.CheckValue(new JValue("alice@example.com"), "isEmail", "X-Owner", null).Should().BeNull();
+
+    [Fact]
+    public void CheckValue_ValueBreaksTheMatcher_ReturnsTheReason() =>
+        SemanticMatcher.CheckValue(new JValue("nope"), "isEmail", "X-Owner", null).Should().NotBeNullOrEmpty();
+
+    [Fact]
+    public void CheckValue_ParameterisedMatcher_PassesTheParameter() =>
+        SemanticMatcher.CheckValue(new JValue("abc"), "hasLength(3)", "X-Code", null).Should().BeNull();
+
+    [Fact]
+    public void CheckValue_UnknownMatcher_ThrowsNamingTheMatcherAndTheField()
+    {
+        // When
+        var act = () => SemanticMatcher.CheckValue(new JValue("x"), "isWeird", "X-Code", null);
+
+        // Then
+        act.Should().Throw<ArgumentException>().WithMessage("*isWeird*X-Code*");
+    }
+
+    #endregion
+
     #region Custom matcher extension
 
     [Fact]

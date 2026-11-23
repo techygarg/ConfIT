@@ -142,9 +142,9 @@ Adding enforcement must not change tests that never listed headers, and must not
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [assert-006-response-header-assertions.md](../../context/assert-006-response-header-assertions.md)
+- Design override: none — the L4 contracts match this spec
+- Design alignment: L4 consistent with requirement spec — no overrides.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 5 (ASSERT-006); response document in section 3.3
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 2 (response header assertions) and the "Fix first" row on `api.response.headers`
 - Depends on (no spec file): FIX-003 Drop FluentAssertions 8; report every failure

@@ -122,6 +122,7 @@ public abstract class BaseTest : IDisposable
             var resolvedCase  = VariableInjector.Inject(testCase, VariableStore.Instance, testName);
 
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
+            SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
             HttpMockServer?.Initialize(resolvedCase.Mock);
             testProcessor?.Before(resolvedCase.Api);
 
@@ -173,9 +174,8 @@ public abstract class BaseTest : IDisposable
         TestApi testApi)
     {
         var failures = ResponseVerifier.Verify(
-            (int)response.StatusCode, testApi.Response.StatusCode,
-            actualResponseBody, expectedResponseBody,
-            testApi.Response.Matcher, _config.CustomMatchers);
+            new ActualResponse((int)response.StatusCode, actualResponseBody, ResponseHeaders.From(response)),
+            expectedResponseBody, testApi.Response, _config.CustomMatchers);
 
         if (failures.Count > 0)
             throw new ConfITAssertionException(failures);

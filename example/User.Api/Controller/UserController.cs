@@ -27,8 +27,11 @@ namespace User.Api.Controller
             Ok(await _mediator.Send(new UserSearchQuery { Email = email, MinAge = minAge }));
 
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateUserCommand user) =>
-            CreatedResult(await _mediator.Send(user));
+        public async Task<IActionResult> Create([FromBody] CreateUserCommand user)
+        {
+            var created = await _mediator.Send(user);
+            return Created($"/api/user/{created.Id}", created);
+        }
 
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete([FromRoute, Required] int id)

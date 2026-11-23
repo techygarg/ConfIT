@@ -2,13 +2,21 @@ namespace ConfIT.UnitTest.Util;
 
 public class ResponseVerifierTests
 {
+    // The call shape only: the actual side, the expected body, and the test's status code and matcher.
+    private static IReadOnlyList<string> Verify(
+        int actualStatus, int expectedStatus, JToken actualBody, JToken? expectedBody, Matcher? matcher = null,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? custom = null) =>
+        ResponseVerifier.Verify(
+            new ActualResponse(actualStatus, actualBody, ResponseHeaders.Empty), expectedBody,
+            new HttpTestResponse { StatusCode = expectedStatus, Matcher = matcher }, custom);
+
     private static readonly JToken Alice = JToken.Parse("{'name': 'alice'}");
 
     [Fact]
     public void Verify_StatusAndBodyMatch_ReturnsNoFailures()
     {
         // When
-        var failures = ResponseVerifier.Verify(201, 201, Alice, Alice.DeepClone(), null, null);
+        var failures = Verify(201, 201, Alice, Alice.DeepClone());
 
         // Then
         failures.Should().BeEmpty();
@@ -21,7 +29,7 @@ public class ResponseVerifierTests
         var expected = JToken.Parse("{'name': 'bob'}");
 
         // When
-        var failures = ResponseVerifier.Verify(400, 201, Alice, expected, null, null);
+        var failures = Verify(400, 201, Alice, expected);
 
         // Then
         failures.Should().HaveCount(2);
@@ -33,7 +41,7 @@ public class ResponseVerifierTests
     public void Verify_WrongStatusAndMatchingBody_ReturnsOnlyTheStatusFailure()
     {
         // When
-        var failures = ResponseVerifier.Verify(500, 200, Alice, Alice.DeepClone(), null, null);
+        var failures = Verify(500, 200, Alice, Alice.DeepClone());
 
         // Then
         failures.Should().Equal("Status code: expected 200 (OK), but the response was 500 (InternalServerError)");
@@ -43,7 +51,7 @@ public class ResponseVerifierTests
     public void Verify_StatusCodeWithoutAName_IsShownAsANumber()
     {
         // When
-        var failures = ResponseVerifier.Verify(200, 299, Alice, Alice.DeepClone(), null, null);
+        var failures = Verify(200, 299, Alice, Alice.DeepClone());
 
         // Then
         failures.Should().Equal("Status code: expected 299, but the response was 200 (OK)");
@@ -53,7 +61,7 @@ public class ResponseVerifierTests
     public void Verify_WrongStatusAndAnEmptyBodyThatShouldHaveContent_ReportsBoth()
     {
         // When
-        var failures = ResponseVerifier.Verify(204, 200, JValue.CreateNull(), Alice, null, null);
+        var failures = Verify(204, 200, JValue.CreateNull(), Alice);
 
         // Then
         failures.Should().HaveCount(2);

@@ -330,6 +330,23 @@ Processing order: `semantic` fields are validated and removed first, then `patte
 
 ---
 
+## Header matchers
+
+`matcher.headers` applies `pattern` and `semantic` to **response headers** instead of body fields. Keys are header names (case-insensitive); the rules reuse the same regular expressions and the same matcher registry, built-in and custom, as the body rules:
+
+```yaml
+matcher:
+  headers:
+    pattern:
+      Location: '^/api/user/\d+$'
+    semantic:
+      X-Request-Id: isUuid
+```
+
+A header named here is validated by its rule alone, and a rule for a header the response does not carry fails as missing. Header values are text: matchers that need a number (`greaterThan`, `lessThan`) do not apply. See [Response headers](./test-file-format.md#response-headers).
+
+---
+
 ## Custom matchers
 
 For domain-specific assertions (e.g., proprietary ID formats, enum values), register additional matchers in your fixture. Custom matchers follow the same `name` or `name(param)` syntax in the DSL.
@@ -378,6 +395,7 @@ _suite = SuiteBootstrapper.ForIntegration("suite.config.yaml",
 | `ignore` | Remove field from diff | `"ignore": ["id", "createdAt"]` |
 | `pattern` | Regex validation | `"pattern": { "id": "^[0-9]+$" }` |
 | `*` segment | Match field across every array element | `"ignore": ["errors__*__path"]` |
+| `headers.pattern` / `headers.semantic` | Validate a response header | `"headers": { "pattern": { "Location": "^/api/" } }` |
 | `isUuid` | UUID format | `"id": "isUuid"` |
 | `isIsoDate` | Date only | `"dob": "isIsoDate"` |
 | `isIsoDateTime` | Datetime with/without tz | `"createdAt": "isIsoDateTime"` |

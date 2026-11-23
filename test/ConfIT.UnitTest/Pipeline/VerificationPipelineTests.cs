@@ -12,11 +12,12 @@ public class VerificationPipelineTests
     private static PipelineHarness Responding(HttpStatusCode status, string body, Action<SuiteConfig>? configure = null) =>
         new(new StubResponse(status, body), configure);
 
-    private static string Definition(int statusCode, string? body = null, string? matcher = null)
+    private static string Definition(int statusCode, string? body = null, string? matcher = null, string? headers = null)
     {
         var response = new JObject { ["statusCode"] = statusCode };
         if (body is not null) response["body"] = JToken.Parse(body);
         if (matcher is not null) response["matcher"] = JToken.Parse(matcher);
+        if (headers is not null) response["headers"] = JToken.Parse(headers);
 
         return new JObject
         {
@@ -320,6 +321,218 @@ public class VerificationPipelineTests
 
         // Then
         outcome.Message.Should().Contain(actualText).And.Contain(expectedText);
+    }
+
+    #endregion
+
+    #region Response headers
+
+    private static PipelineHarness WithHeaders(params (string Name, string Value)[] headers) =>
+        new(new StubResponse(HttpStatusCode.Created, """{ "name": "alice" }""",
+            Headers: headers.ToDictionary(header => header.Name, header => header.Value)));
+
+    private static string Created(string? headers = null, string? matcher = null) =>
+        Definition(201, """{ "name": "alice" }""", matcher, headers);
+
+    [Fact]
+    public async Task Run_ListedHeaderMatches_Passes()
+    {
+        // Given
+        using var harness = WithHeaders(("Location", "/api/user/42"));
+
+        // When
+        var outcome = await harness.Run(Created("""{ "location": "/api/user/42" }"""));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_ListedHeaderIsWrong_FailsWithOnlyTheHeaderProblem()
+    {
+        // Given
+        using var harness = WithHeaders(("Location", "/api/other"));
+
+        // When
+        var outcome = await harness.Run(Created("""{ "Location": "/api/user/42" }"""));
+
+        // Then
+        var exception = outcome.Exception.Should().BeOfType<ConfITAssertionException>().Subject;
+        exception.Failures.Should().Equal("Header 'Location': expected '/api/user/42', but the response had '/api/other'");
+    }
+
+    [Fact]
+    public async Task Run_StatusBodyAndHeaderAllWrong_ListsStatusThenHeaderThenBody()
+    {
+        // Given
+        using var harness = new PipelineHarness(new StubResponse(HttpStatusCode.OK, """{ "name": "bob" }""",
+            Headers: new Dictionary<string, string> { ["Location"] = "/api/other" }));
+
+        // When
+        var outcome = await harness.Run(Created("""{ "Location": "/api/user/42" }"""));
+
+        // Then
+        var failures = outcome.Exception.Should().BeOfType<ConfITAssertionException>().Subject.Failures;
+        failures.Should().HaveCount(3);
+        failures[0].Should().StartWith("Status code:");
+        failures[1].Should().StartWith("Header 'Location'");
+        failures[2].Should().Contain("Response body mismatch:").And.Contain("alice").And.Contain("bob");
+    }
+
+    [Fact]
+    public async Task Run_ExpectedHeaderIsMissing_NamesItAndSaysItWasNotPresent()
+    {
+        // Given
+        using var harness = WithHeaders();
+
+        // When
+        var outcome = await harness.Run(Created("""{ "Location": "/api/user/42" }"""));
+
+        // Then
+        outcome.Message.Should().Contain("Header 'Location'").And.Contain("did not carry this header");
+    }
+
+    [Fact]
+    public async Task Run_NullHeaderExpectationAndTheHeaderIsPresent_FailsNamingTheValue()
+    {
+        // Given
+        using var harness = WithHeaders(("X-Powered-By", "ASP.NET"));
+
+        // When
+        var outcome = await harness.Run(Created("""{ "X-Powered-By": null }"""));
+
+        // Then
+        outcome.Message.Should().Contain("Header 'X-Powered-By': expected it to be absent").And.Contain("ASP.NET");
+    }
+
+    [Fact]
+    public async Task Run_NullHeaderExpectationAndTheHeaderIsAbsent_Passes()
+    {
+        // Given
+        using var harness = WithHeaders(("Location", "/api/user/42"));
+
+        // When
+        var outcome = await harness.Run(Created("""{ "X-Powered-By": null }"""));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_ContentTypeWithoutParameters_ComparesTheMediaTypeOfTheContentHeader()
+    {
+        // Given — the stub sends Content-Type: application/json; charset=utf-8 as a content header
+        using var harness = new PipelineHarness(new StubResponse(HttpStatusCode.Created, """{ "name": "alice" }"""));
+
+        // When
+        var passing = await harness.Run(Created("""{ "Content-Type": "application/json" }"""));
+        var failing = await harness.Run(Created("""{ "Content-Type": "text/plain" }"""));
+
+        // Then
+        passing.Passed.Should().BeTrue(passing.Message);
+        failing.Message.Should().Contain("expected media type 'text/plain', but the response had 'application/json'");
+    }
+
+    [Fact]
+    public async Task Run_ExpectedHeaderUsesAVariable_IsInjectedBeforeTheComparison()
+    {
+        // Given
+        using var harness = WithHeaders(("Location", "/api/user/42"));
+        const string definition = """
+            Verify:
+              vars:
+                id: "{{$randomInt(42,42)}}"
+              api:
+                request:
+                  method: GET
+                  path: /api/thing
+                response:
+                  statusCode: 201
+                  headers:
+                    Location: "/api/user/{{id}}"
+                  body:
+                    name: alice
+            """;
+
+        // When
+        var outcome = await harness.Run(definition);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_NoHeadersListed_IgnoresTheHeadersTheResponseCarries()
+    {
+        // Given
+        using var harness = WithHeaders(("Location", "/api/user/42"), ("X-Anything", "goes"));
+
+        // When
+        var outcome = await harness.Run(Created());
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_HeaderPatternMatchesAndDoesNot_PassesAndFailsNamingThePattern()
+    {
+        // Given
+        using var harness = WithHeaders(("Location", "/api/user/42"));
+        const string matching    = """{ "headers": { "pattern": { "Location": "^/api/user/\\d+$" } } }""";
+        const string notMatching = """{ "headers": { "pattern": { "Location": "^/api/other/\\d+$" } } }""";
+
+        // When
+        var passing = await harness.Run(Created(matcher: matching));
+        var failing = await harness.Run(Created(matcher: notMatching));
+
+        // Then
+        passing.Passed.Should().BeTrue(passing.Message);
+        failing.Message.Should().Contain("Header 'Location' [pattern ^/api/other/\\d+$]: value '/api/user/42' does not match");
+    }
+
+    [Fact]
+    public async Task Run_HeaderSemanticMatcherFails_NamesTheHeaderAndTheMatcher()
+    {
+        // Given
+        using var harness = WithHeaders(("X-Request-Id", "not-a-uuid"));
+
+        // When
+        var outcome = await harness.Run(Created(matcher: """{ "headers": { "semantic": { "X-Request-Id": "isUuid" } } }"""));
+
+        // Then
+        outcome.Message.Should().Contain("Header 'X-Request-Id' [isUuid]:").And.Contain("not-a-uuid");
+    }
+
+    [Fact]
+    public async Task Run_CustomMatcherUnderHeaders_IsApplied()
+    {
+        // Given
+        using var harness = new PipelineHarness(
+            new StubResponse(HttpStatusCode.Created, """{ "name": "alice" }""",
+                Headers: new Dictionary<string, string> { ["X-Code"] = "ABCDEFG" }),
+            config => config.CustomMatchers["isShort"] = (value, _) => value.ToString().Length <= 3 ? null : "too long");
+
+        // When
+        var outcome = await harness.Run(Created(matcher: """{ "headers": { "semantic": { "X-Code": "isShort" } } }"""));
+
+        // Then
+        outcome.Message.Should().Contain("Header 'X-Code' [isShort]: too long");
+    }
+
+    [Fact]
+    public async Task Run_UnknownHeaderSemanticMatcher_ThrowsBeforeTheRequestIsSent()
+    {
+        // Given
+        using var harness = WithHeaders();
+
+        // When
+        var outcome = await harness.Run(Created(matcher: """{ "headers": { "semantic": { "X-Code": "isWeird" } } }"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<ArgumentException>();
+        outcome.Message.Should().Contain("isWeird");
+        harness.CallCount.Should().Be(0);
     }
 
     #endregion

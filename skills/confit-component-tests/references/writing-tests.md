@@ -34,6 +34,7 @@ Two consequences:
 | `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value. On a `mock` interaction `params` is matched against the service's outbound call instead — see `mock-discovery.md` |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `headers`, `matcher`, `extract` |
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
+| `api.response.headers` | headers to compare with the response: names ignore case, `Content-Type` without parameters compares the media type, `~` asserts the header is absent. `matcher.headers.pattern` / `.semantic` validate a header by shape. Unlisted headers are never checked |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
 | `{{var}}` | injects an extracted value into path, body, headers, params, mock bodies |
 | `${ENV}` | a different namespace — process environment, not extracted data |

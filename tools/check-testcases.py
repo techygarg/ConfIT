@@ -551,6 +551,53 @@ def check_fixture_files(path, name, case, folders, root, report):
             check(interaction.get("response"), response_dir, "mock.response")
 
 
+def check_header_rules(path, name, headers, known, report):
+    """matcher.headers: header name -> regular expression (pattern) or matcher spec (semantic)."""
+    if headers is None:
+        return
+    if not isinstance(headers, dict):
+        report.error(path, name, "matcher.headers must be a mapping with 'pattern' and/or 'semantic'")
+        return
+
+    for key in headers:
+        if key not in ("pattern", "semantic"):
+            report.error(path, name, "matcher.headers.%s is not a header rule — use 'pattern' or 'semantic' "
+                                     "(operators on headers belong to matcher.assert)" % key)
+
+    for header, regex in (headers.get("pattern") or {}).items():
+        try:
+            re.compile(str(regex))
+        except re.error as error:
+            report.error(path, name, "matcher.headers.pattern['%s']: '%s' is not a valid regular expression (%s)"
+                         % (header, regex, error))
+
+    for header, spec in (headers.get("semantic") or {}).items():
+        if not isinstance(spec, str):
+            report.error(path, name, "matcher.headers.semantic['%s'] must be a matcher name" % header)
+            continue
+        if "(" in spec and not spec.endswith(")"):
+            report.error(path, name, "matcher.headers.semantic['%s']: '%s' is missing its closing parenthesis"
+                         % (header, spec))
+            continue
+        base = spec.split("(", 1)[0]
+        if known is not None and base not in known:
+            report.error(path, name, "matcher.headers.semantic['%s']: '%s' is not a built-in matcher and is not "
+                                     "registered as a custom matcher in this project" % (header, base))
+
+
+def check_response_headers(path, name, case, report):
+    headers = ((case.get("api") or {}).get("response") or {}).get("headers")
+    if headers is None:
+        return
+    if not isinstance(headers, dict):
+        report.error(path, name, "api.response.headers must be a mapping of header names to values")
+        return
+    for header, value in headers.items():
+        if value is not None and not isinstance(value, str):
+            report.error(path, name, "api.response.headers['%s'] must be text, or ~ (null) to assert the header "
+                                     "is absent — quote the value" % header)
+
+
 def check_matchers(path, name, case, known, report):
     matcher = (((case.get("api") or {}).get("response")) or {}).get("matcher")
     if not isinstance(matcher, dict):
@@ -576,6 +623,8 @@ def check_matchers(path, name, case, known, report):
             elif any(seg.isdigit() for seg in str(field).split("__")):
                 report.error(path, name, "matcher.semantic['%s']: array indexes do not resolve in semantic "
                                          "paths — assert the element literally, or use pattern/ignore" % field)
+
+    check_header_rules(path, name, matcher.get("headers"), known, report)
 
     for kind in ("ignore", "pattern"):
         block = matcher.get(kind)
@@ -784,6 +833,7 @@ def main():
         for name, case in cases:
             check_structure(path, name, case, kind, mock_url, folders, strategy, root, report)
             check_matchers(path, name, case, known, report)
+            check_response_headers(path, name, case, report)
         check_depends(path, cases, report)
 
     check_duplicate_names(files, report)

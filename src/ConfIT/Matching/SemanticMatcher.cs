@@ -95,6 +95,17 @@ public static class SemanticMatcher
         return failures;
     }
 
+    /// <returns>The failure reason, or null when the value satisfies the matcher.</returns>
+    internal static string? CheckValue(
+        JToken value,
+        string matcherSpec,
+        string fieldName,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        var (name, param) = ParseSpec(matcherSpec, fieldName);
+        return Lookup(name, fieldName, customMatchers)(value, param);
+    }
+
     private static SemanticMatcherFunc Lookup(
         string name, string fieldPath, IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
     {
