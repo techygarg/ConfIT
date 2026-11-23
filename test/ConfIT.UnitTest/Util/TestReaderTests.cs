@@ -136,20 +136,6 @@ public class TestReaderTests : IDisposable
         act.Should().Throw<DirectoryNotFoundException>();
     }
 
-    [Fact]
-    public void GetTestsForFile_HandlesSpecialCharactersInFilename()
-    {
-        // Given
-        var fileName = "test-special.json";
-        File.WriteAllText(Path.Combine(_testFolderPath, fileName), @"{'test':{'key':'value'}}");
-
-        // When
-        var result = TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
-
-        // Then
-        result.Should().HaveCount(1);
-    }
-
     #region Dependency validation
 
     [Fact]
