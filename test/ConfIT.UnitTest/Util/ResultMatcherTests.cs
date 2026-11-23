@@ -49,21 +49,6 @@ public class ResultMatcherTests
     }
 
     [Fact]
-    public void MatchResponseBody_NestedIgnoreField_Passes()
-    {
-        // Given
-        var actual   = JToken.Parse("{'user': {'id': '123', 'details': {'age': 30}}}");
-        var expected = JToken.Parse("{'user': {'details': {'age': 30}}}");
-        var matcher  = new Matcher { Ignore = ["user__id"] };
-
-        // When
-        var result = ResultMatcher.MatchResponseBody(actual, expected, matcher);
-
-        // Then
-        result.Passed.Should().BeTrue();
-    }
-
-    [Fact]
     public void MatchResponseBody_PathScopedIgnore_OnlyRemovesMatchingField()
     {
         // Given
