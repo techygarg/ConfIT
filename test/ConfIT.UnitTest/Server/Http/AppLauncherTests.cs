@@ -140,7 +140,7 @@ public class HttpReadinessProbeTests
     public void TryProbe_ServerReturns200_ReturnsTrue()
     {
         var (listener, url) = TestPort.StartHttpListener();
-        using var _ = listener;
+        using var _ = TestPort.CloseQuietly(listener);
 
         Task.Run(() =>
         {
@@ -159,7 +159,7 @@ public class HttpReadinessProbeTests
     public void TryProbe_ServerReturns500_ReturnsFalse()
     {
         var (listener, url) = TestPort.StartHttpListener();
-        using var _ = listener;
+        using var _ = TestPort.CloseQuietly(listener);
 
         Task.Run(() =>
         {
@@ -205,8 +205,24 @@ internal static class TestPort
             }
             catch (HttpListenerException) when (attempt < 10)
             {
-                listener.Close();
+                CloseQuietly(listener).Dispose();
             }
+        }
+    }
+
+    /// <summary>
+    ///     Closes a listener when disposed, and never throws. Closing an <see cref="HttpListener" /> re-opens its endpoint
+    ///     to remove the prefix, which fails with "Address already in use" when the other target framework's test host
+    ///     has taken the port in the meantime; a failed cleanup is not a failed test.
+    /// </summary>
+    internal static IDisposable CloseQuietly(HttpListener listener) => new QuietClose(listener);
+
+    private sealed class QuietClose(HttpListener listener) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { listener.Close(); }
+            catch (HttpListenerException) { /* the port was taken by another test host */ }
         }
     }
 

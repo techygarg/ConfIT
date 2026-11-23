@@ -241,7 +241,8 @@ public class RetryPipelineTests
 
         // Then
         outcome.Exception.Should().BeOfType<HttpRequestException>();
-        harness.Output.ToString().Should().NotContain("503").And.NotContain("first-attempt");
+        // "503" alone would also match the random digits of a test name or a duration, so name the reason phrase.
+        harness.Output.ToString().Should().NotContain("503 Service Unavailable").And.NotContain("first-attempt");
     }
 
     [Fact]

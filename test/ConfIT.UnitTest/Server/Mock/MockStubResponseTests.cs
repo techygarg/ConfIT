@@ -102,18 +102,22 @@ public class MockStubResponseTests : IDisposable
     }
 
     [Fact]
-    public async Task Initialize_MalformedChunkFault_TheCallFailsWhileTheBodyIsRead()
+    public async Task Initialize_MalformedChunkFault_TheCallFailsPartWayThroughTheResponse()
     {
         // Given
         Initialize(Stub(new HttpTestResponse { Fault = "malformedChunk" }));
 
-        // When — the status line arrives, the body is cut short
-        using var response = await _client.GetAsync("/api/demo", HttpCompletionOption.ResponseHeadersRead);
-        var act = () => response.Content.ReadAsStringAsync();
+        // When — the connection is cut after the start of the response. Whether the reset reaches the client while it
+        // reads the headers or while it reads the body depends on timing, so the call may fail at either point.
+        var act = async () =>
+        {
+            using var response = await _client.GetAsync("/api/demo", HttpCompletionOption.ResponseHeadersRead);
+            await response.Content.ReadAsStringAsync();
+        };
 
         // Then
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        await act.Should().ThrowAsync<Exception>();
+        var failure = (await act.Should().ThrowAsync<Exception>()).Which;
+        failure.Should().Match(thrown => thrown is HttpRequestException || thrown is IOException);
     }
 
     [Fact]

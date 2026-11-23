@@ -291,6 +291,15 @@ These four were put to the user and approved; they are recorded so the later fea
 **Decision:** WireMock response templating stays deferred (see `.lattice/insights/deferred-must-haves.md`).
 **Why:** its `{{ }}` collides with ConfIT's own variable injection into mock bodies.
 
+## Unit-test audit (after the 14 features)
+
+**Decision:** a Sonnet agent audited the unit suite for redundancy on its own branch; I re-measured coverage line by line on both branches and merged only after the full gate passed. Result: 13 cases removed (951 to 938 per framework), line and branch coverage identical (2283 of 2476 lines, 620 branch lines unchanged). The agent's report, with every removal, the borderline tests it kept and the gaps, is `.lattice/insights/unit-test-audit.md`.
+**Review if:** you think any of the 13 should come back; each is its own revertable commit (`git revert <sha>`, messages `test(audit): drop ...`).
+
+**Finding that matters more than the removals:** a mutation of `ResultMatcher.IsParentMatching` (always true) leaves all 938 tests green, which I reproduced. The path-scoped `ignore` / `pattern` rule (`a__b` ignores `b` only under `a`) has no test that can fail for it, and two tests named for it (`PathScoped_OnlyRemovesMatchingField`, `NonWildcardIgnoreWithArraySibling`) cannot fail for what their names claim. Not fixed here: adding tests was outside the audit's remit.
+
+**Flaky tests found and fixed (test-side only):** the malformed-chunk fault test (mine, MOCK-002: the abort can reset the connection before the headers are read, about 14% under load), a FLOW-006 diagnostics test (mine: asserted the output lacks "503", which random digits in a test name or a duration can contain, about 1 run in 50), and the readiness-probe tests (cleanup threw "Address already in use" when closing a listener while the other target framework's host held the port). 60 consecutive `make unit`-style runs are clean (2 of 40 failed before). The fault docs now say what the client really sees (a reset or a premature end, whichever reaches it first).
+
 ## Update: the readiness-probe flake is fixed (supersedes "Known flaky unit test")
 
 `HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.
