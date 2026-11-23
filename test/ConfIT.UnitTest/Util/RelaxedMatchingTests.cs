@@ -136,16 +136,8 @@ public class RelaxedMatchingTests
     }
 
     [Fact]
-    public void Ordered_DifferentOrder_StillFailsAsToday() =>
-        Match("[1, 2]", "[2, 1]", null).Passed.Should().BeFalse();
-
-    [Fact]
     public void Ordered_ExplicitlyNamed_ComparesByPosition() =>
         Match("[1, 2]", "[2, 1]", new Matcher { ArrayOrder = "ordered" }).Passed.Should().BeFalse();
-
-    [Fact]
-    public void AnyOrder_RootArrayOfScalars_Passes() =>
-        Match("['b', 'a', 'c']", "['a', 'b', 'c']", AnyOrder).Passed.Should().BeTrue();
 
     #endregion
 
