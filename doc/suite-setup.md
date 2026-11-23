@@ -92,7 +92,7 @@ Any scalar string value can reference an environment variable with `${VAR_NAME}`
 
 #### Copy to output
 
-`suite.config.yaml` must be present in the test output directory at runtime. Add this to your `.csproj`:
+`suite.config.yaml` must be present in the test output directory at runtime. A project that references the ConfIT NuGet package gets it there automatically — see [Test files are copied automatically](#test-files-are-copied-automatically). Otherwise add this to your `.csproj`:
 
 ```xml
 <None Update="suite.config.yaml">
@@ -259,20 +259,42 @@ public class TestOutputLogger : ITestOutputLogger
 
 ---
 
-### Copy test files to output
+### Test files are copied automatically
 
-Every test definition file needs `CopyToOutputDirectory` set or `TestReader` won't find it at runtime.
+`TestReader` reads from the build output folder, so every test file must be copied there. The ConfIT NuGet package does it for you: its MSBuild targets copy `suite.config.yaml` and every `.yaml`, `.yml`, `.json` and `.graphql` file under `TestCase/` (any depth, so `TestCase/Request/` and `TestCase/Response/` too) at the same relative paths. A project that references the package needs no `<None Update>` entry for them, and a new file is picked up on the next build.
+
+Only those files are copied: `notes.md` under `TestCase/`, or `appsettings.Tests.json`, are not. List anything else yourself:
 
 ```xml
 <ItemGroup>
-  <None Update="TestCase\user.json">
-    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-  </None>
-  <None Update="TestCase\user-flows.yaml">
+  <None Update="appsettings.Tests.json">
     <CopyToOutputDirectory>Always</CopyToOutputDirectory>
   </None>
 </ItemGroup>
 ```
+
+Existing explicit `<None Update>` entries keep working, and their own `CopyToOutputDirectory` value wins. Two optional MSBuild properties in your `.csproj` change the behaviour:
+
+| Property | Default | Effect |
+|---|---|---|
+| `ConfITCopyTestFiles` | `true` | `false` turns the automatic copy off: only files you list are copied |
+| `ConfITTestFolders` | `TestCase` | Semicolon-separated folders, relative to the project, replacing the default (`Scenarios;TestCase` keeps both). `suite.config.yaml` is still copied |
+
+```xml
+<PropertyGroup>
+  <ConfITTestFolders>Scenarios</ConfITTestFolders>
+</PropertyGroup>
+```
+
+**Referencing ConfIT as a project, not a package** (for example from a clone of this repository): a `ProjectReference` does not receive the package's targets, so import them yourself, after your item groups:
+
+```xml
+<Import Project="..\..\src\ConfIT\build\ConfIT.targets" />
+```
+
+This relies on the SDK's default item globs, which declare the files as items; a project with `EnableDefaultItems` or `EnableDefaultNoneItems` set to `false` must list its files itself.
+
+📄 Live example: [`User.IntegrationTests/User.IntegrationTests.csproj`](../example/User.IntegrationTests/User.IntegrationTests.csproj) imports the targets and lists no file; [`User.ComponentTests/User.ComponentTests.csproj`](../example/User.ComponentTests/User.ComponentTests.csproj) lists every file explicitly — both setups work.
 
 ---
 

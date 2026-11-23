@@ -109,7 +109,8 @@ Then the field-level output (`doc/failure-output.md`):
 
 Paths use dots for objects and brackets for arrays: `orders[0].lines[2].sku`.
 
-**Zero tests discovered** is never a ConfIT problem — the file is missing its `<None Update>` /
-`CopyToOutputDirectory` entry, so it does not exist in the build output.
+**Zero tests discovered** is never a ConfIT problem — the file never reached the build output. The
+ConfIT package copies `TestCase/**` and `suite.config.yaml` itself; a `ProjectReference` setup must
+import `ConfIT.targets`, or list the file with a `<None Update>` / `CopyToOutputDirectory` entry.
 
 **Every test skipped** means a tag filter is active and the tests carry no `tags:`.

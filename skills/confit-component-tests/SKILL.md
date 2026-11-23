@@ -108,9 +108,10 @@ unknown or later test, unresolvable `{{variables}}`, unknown or malformed matche
 unregistered test files. It warns about a `2xx` other than `204` with no expected body — an omitted
 `body` expects an empty response.
 
-Then run the suite. Every new test file needs a `<None Update>` entry with
-`<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime and the
-theory will simply not see it.
+Then run the suite. A new test file under `TestCase/` is copied by the ConfIT package's build targets;
+if this project lists its files with `<None Update>` entries instead (a `ProjectReference` setup, as
+`User.ComponentTests` does), add one with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or
+the file will not exist at runtime and the theory will simply not see it.
 
 When a test fails, work the mock angle first — it is the most common cause in this mode. See
 "Diagnosing" in `references/writing-tests.md`.

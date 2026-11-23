@@ -39,3 +39,29 @@ These four were put to the user and approved; they are recorded so the later fea
 
 - `SemanticMatcher.Apply` (public) keeps its contract by delegating to the new internal `Evaluate`; one edge differs (an unknown matcher name in a later spec now throws even after an earlier spec failed). The pipeline validates names first, so only a direct caller could notice. Logged in the context doc.
 - The pack check prints the existing NuGet audit warnings (NU1902) from WireMock's transitive packages. They are real and pre-existing, so they are not hidden.
+
+## TOOL-008 (package test-file copy)
+
+**Decision:** the targets set `CopyToOutputDirectory=PreserveNewest` only on items that have none; explicit `<None Update>` entries keep their own value (`Always` in the examples).
+**Options:** `Always` for everything (matches the examples, rewrites files every build); overwrite explicit entries.
+**Why:** an explicit entry is an author's choice and must win; `PreserveNewest` is the SDK's normal incremental behaviour.
+**Review if:** you would rather the package copy with `Always`, as the docs have always shown.
+**Undo:** one word in `src/ConfIT/build/ConfIT.targets`.
+
+**Decision:** the automatic copy relies on the SDK's default item globs; a project with `EnableDefaultItems` or `EnableDefaultNoneItems` off keeps listing files explicitly (documented).
+**Options:** `Include` the files when the defaults are off (brings back the duplicate-item error risk).
+**Why:** rare in test projects, and the safe `Update` approach cannot create duplicates.
+**Review if:** you know of consumers who turn default items off.
+**Undo:** n/a.
+
+**Decision:** `suite.config.yaml` is copied by default whatever `ConfITTestFolders` says; only `ConfITCopyTestFiles=false` stops it.
+**Options:** treat it as part of the default folder (a folder list would drop the config file).
+**Why:** the folder list is about test-file folders; the config file lives at the project root.
+**Review if:** you want one switch to control it.
+**Undo:** `src/ConfIT/build/ConfIT.targets`.
+
+**Decision:** the pack check restores the fixture from the packed package only (no nuget.org) and checks one SDK per run (`PACK_CHECK_SDK` pins one); I ran both the local SDK and the CI one before committing.
+**Options:** also restore from nuget.org; loop over every installed SDK.
+**Why:** the verdict must not depend on the network or on which SDKs a machine has. ConfIT's own dependencies are already cached by the build that precedes the pack.
+**Review if:** the check fails on a clean machine with an empty NuGet cache (run `make build` first).
+**Undo:** `tools/pack-check.sh`.

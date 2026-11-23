@@ -81,10 +81,8 @@ skills: ## Validate the agent-skill tooling against every example suite
 	@echo "  ✓ Skill scripts clean on all example suites"
 
 # ── Package ─────────────────────────────────────────────────────────────────────
-pack.check: ## Pack the library and fail if the package lists FluentAssertions (tools/check-package.sh)
-	@rm -rf tmp/pack
-	@$(DOTNET) pack src/ConfIT/ConfIT.csproj $(BUILD_OPTS) --output tmp/pack
-	@bash tools/check-package.sh tmp/pack
+pack.check: ## Pack the library and prove a clean consumer gets its test files and no FluentAssertions (tools/pack-check.sh)
+	@DOTNET="$(DOTNET)" bash tools/pack-check.sh
 
 # ── Pipelines ───────────────────────────────────────────────────────────────────
 ci: build test component.applauncher skills pack.check integration ## Full pipeline: build + unit + component + skills + pack + integration

@@ -100,8 +100,9 @@ unregistered test files. It warns about a `2xx` other than `204` with no expecte
 Then run it against the environment — twice. **A suite that passes once and fails the second time
 is the characteristic integration-suite bug**, and it means data is not unique per run.
 
-Every test file needs a `<None Update>` entry with
-`<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime.
+A test file under `TestCase/` is copied to the output folder by the ConfIT package's build targets. If the
+project lists its files with `<None Update>` entries instead (a `ProjectReference` setup), each file needs
+one with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime.
 
 ## What ConfIT does not do for you
 

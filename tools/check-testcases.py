@@ -10,7 +10,7 @@ first failing assertion:
   * graphql blocks with neither query nor queryFromFile
   * bodyFromFile / queryFromFile pointing at a file that does not exist
   * mock: blocks in an integration suite, or with no mock server configured
-  * test files and fixtures missing their <None Update> csproj registration
+  * test files and fixtures missing their <None Update> csproj registration (unless ConfIT's build targets copy them)
 
 and warns about:
 
@@ -685,6 +685,22 @@ def flatten(files):
 # -------------------------------------------------------------------------- csproj wiring
 
 
+# What ConfIT.targets copies (src/ConfIT/build/ConfIT.targets): these extensions under ConfITTestFolders.
+TARGET_EXTENSIONS = ("yaml", "yml", "json", "graphql")
+
+
+def targets_coverage(project_text):
+    """(covered, folders): whether the project gets ConfIT's copy targets — a PackageReference to ConfIT or an
+    explicit Import of ConfIT.targets, unless ConfITCopyTestFiles is false — and the folders they copy."""
+    covered = bool(re.search(r'<PackageReference\s+Include="ConfIT"', project_text)
+                   or re.search(r'<Import\s+Project="[^"]*ConfIT\.targets"', project_text))
+    if re.search(r"<ConfITCopyTestFiles>\s*false\s*</ConfITCopyTestFiles>", project_text, re.I):
+        covered = False
+    listed = re.search(r"<ConfITTestFolders>([^<]*)</ConfITTestFolders>", project_text)
+    folders = [f.strip().replace("\\", "/").strip("/") for f in listed.group(1).split(";")] if listed else ["TestCase"]
+    return covered, [f for f in folders if f]
+
+
 def check_registration(root, files, folders, config_path, report):
     projects = []
     for base, dirs, names in os.walk(root):
@@ -698,7 +714,20 @@ def check_registration(root, files, folders, config_path, report):
     for match in re.finditer(r'<None\s+Update="([^"]+)"\s*(?:/>|>(.*?)</None>)', text, re.S):
         registered.append((match.group(1).replace("\\", "/"), match.group(2) or ""))
 
+    covered, target_folders = targets_coverage(text)
+
+    def copied_by_targets(relative):
+        """ConfIT.targets copies suite.config.yaml and, under its folders, the four test file extensions."""
+        if not covered:
+            return False
+        if relative == "suite.config.yaml":
+            return True
+        return (relative.rsplit(".", 1)[-1] in TARGET_EXTENSIONS
+                and any(relative.startswith(folder + "/") for folder in target_folders))
+
     def is_registered(relative):
+        if copied_by_targets(relative):
+            return True
         for pattern, body in registered:
             normalized = pattern.replace("**/", "*/").replace("**", "*")
             if pattern == relative or fnmatch.fnmatch(relative, normalized):
@@ -722,7 +751,9 @@ def check_registration(root, files, folders, config_path, report):
             continue
         if not is_registered(relative):
             report.error(project, "", "%s is not registered — add a <None Update> entry with "
-                                      "<CopyToOutputDirectory>Always</CopyToOutputDirectory>" % relative)
+                                      "<CopyToOutputDirectory>Always</CopyToOutputDirectory>, or let ConfIT's "
+                                      "build targets copy it (PackageReference to ConfIT, or an explicit Import "
+                                      "of ConfIT.targets)" % relative)
 
 
 # ----------------------------------------------------------------------------------- main

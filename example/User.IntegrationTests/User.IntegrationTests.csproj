@@ -24,67 +24,10 @@
       <ProjectReference Include="..\..\src\ConfIT\ConfIT.csproj" />
     </ItemGroup>
 
-    <ItemGroup>
-      <None Update="suite.config.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-
-      <!-- Test case files — numbered for explicit execution order -->
-      <None Update="TestCase\01-user-lifecycle.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\02-user-errors.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\03-response-matchers.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\04-body-fixtures.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\05-array-responses.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\06-nested-structures.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\07-depends.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\08-graphql.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\09-query-params.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\10-delete-user.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\11-generated-data.yaml">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\json-format-reference.json">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-
-      <!-- Request body fixtures -->
-      <None Update="TestCase\Request\create-user.json">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\Request\user-by-id.graphql">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-
-      <!-- Response body fixtures -->
-      <None Update="TestCase\Response\user.json">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\Response\users-array.json">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-      <None Update="TestCase\Response\multi-level.json">
-        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-      </None>
-    </ItemGroup>
+    <!-- ConfIT's build targets copy suite.config.yaml and every .yaml, .yml, .json and .graphql file under TestCase/
+         to the output folder, so this project lists no file. A PackageReference receives the targets
+         automatically; this project uses a ProjectReference, which does not, so it imports them. The component
+         suites keep an explicit <None Update> entry per file: both setups work. -->
+    <Import Project="..\..\src\ConfIT\build\ConfIT.targets" />
 
 </Project>

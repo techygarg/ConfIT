@@ -31,7 +31,9 @@ src/ConfIT/              # Core library
     Mock/                # WireMock.Net integration
     Boot/                # Out-of-process service launcher (AppLauncher, readiness probes)
   Variable/              # Cross-test variable store/inject/extract
+  build/ConfIT.targets   # MSBuild targets packed to build/ + buildTransitive/: copy TestCase/** and suite.config.yaml to the output
 
+test/PackCheck/Consumer/ # Clean consumer project built by `make pack.check` (outside both solutions)
 test/ConfIT.UnitTest/    # Unit tests for the library itself
   Pipeline/              # Harness H: PipelineHarness runs a test definition (YAML/JSON text) through the real
                          # BaseTest pipeline against a stub HTTP handler — where negative paths are proven
@@ -60,7 +62,7 @@ make component    # component tests only (service in-process)
 make component.applauncher  # component tests with User.Api started as a real process
 make integration  # wipe DB, start services, run integration tests, run the `rerunnable` tests again, stop services
 make skills       # validate the agent skills' scripts against every example suite
-make pack.check   # pack the library and fail if its package lists FluentAssertions
+make pack.check   # pack the library, assert its package (no FluentAssertions; ships ConfIT.targets) and build a clean consumer against it
 make ci           # full pipeline: build + unit + component + component.applauncher + skills + pack + integration
 make clean        # stop services, remove build artefacts and SQLite DB
 make services-stop# kill running User.Api / JustAnotherService processes
@@ -344,7 +346,7 @@ The `example/` projects are not just demos — they run in CI as regression gate
 **When adding a new DSL feature** (new JSON/YAML fields, new matcher types, extraction, etc.):
 - Add test cases in **both** `example/User.IntegrationTests/TestCase/` and `example/User.ComponentTests/TestCase/`. Component + integration coverage together is the primary confidence gate beyond unit tests — not optional.
 - **New test definition files must be written in YAML (`.yaml`), not JSON.** JSON remains supported for existing files and backward compatibility; all new example test files use YAML.
-- New YAML/JSON files in `User.ComponentTests/TestCase/` must be registered in `User.ComponentTests.csproj` under `<None Update>` with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>` or they will not be discovered at runtime.
+- New YAML/JSON files in `User.ComponentTests/TestCase/` must be registered in `User.ComponentTests.csproj` under `<None Update>` with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>` or they will not be discovered at runtime. (`User.IntegrationTests` is the exception: it imports `src/ConfIT/build/ConfIT.targets`, which copies `TestCase/**` and `suite.config.yaml`, so a new file there needs no entry — the component suites keep explicit entries as the manual pattern.)
 - Component tests run JSON files alphabetically via `GetTestCasesForFolder`. Tests that depend on prior state (e.g., a created user) must live in the same file as their prerequisite — not a separate file.
 
 **When changing existing behaviour** (response matching, request execution, filter logic):
@@ -389,8 +391,9 @@ stale — `example/` took 21 commits in twelve months. New setup patterns go int
 CI runs them, and `example/README.md` records what is structural versus demo-specific.
 
 Shared executables live in `tools/`, not inside a skill: `tools/check-testcases.py` (test
-definitions), `tools/verify-suite.sh` (project wiring) and `tools/check-package.sh` (the packed
-library lists no FluentAssertions; run by `make pack.check`). Both must report zero errors against
+definitions), `tools/verify-suite.sh` (project wiring) and `tools/check-package.sh` (asserts what a packed
+library lists and contains) and `tools/pack-check.sh` (packs a unique prerelease, builds the clean consumer in three
+variants and purges the version; run by `make pack.check`, `PACK_CHECK_SDK` pins a second SDK). Both must report zero errors against
 every suite in `example/` — `make skills` enforces this and runs as part of `make ci`. Each reads
 ground truth from `src/ConfIT/` (supported frameworks, built-in matcher names) rather than
 hardcoding it, so they do not drift.

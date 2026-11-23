@@ -45,8 +45,33 @@ REGISTERED="$(tr '<' '\n' < "$CSPROJ" | awk '
     /^\/None>/                      { p = "" }
 ' | tr '\\' '/')"
 
+# ConfIT's build targets (a PackageReference to ConfIT, or an explicit Import of ConfIT.targets) copy
+# suite.config.yaml and, under ConfITTestFolders (default TestCase), .yaml, .yml, .json and .graphql files.
+TARGETS=0
+if grep -qE '<Import[[:space:]]+Project="[^"]*ConfIT\.targets"' "$CSPROJ" \
+   || grep -qE '<PackageReference[[:space:]]+Include="ConfIT"' "$CSPROJ"; then
+    TARGETS=1
+fi
+grep -qiE '<ConfITCopyTestFiles>[[:space:]]*false[[:space:]]*</ConfITCopyTestFiles>' "$CSPROJ" && TARGETS=0
+TARGET_FOLDERS="$(sed -n 's|.*<ConfITTestFolders>\([^<]*\)</ConfITTestFolders>.*|\1|p' "$CSPROJ" | head -1 | tr '\\' '/')"
+TARGET_FOLDERS="${TARGET_FOLDERS:-TestCase}"
+
+copied_by_targets() {
+    local rel="$1" folder
+    [ "$TARGETS" -eq 1 ] || return 1
+    [ "$rel" = "suite.config.yaml" ] && return 0
+    for folder in ${TARGET_FOLDERS//;/ }; do
+        folder="${folder%/}"
+        case "$rel" in
+            "$folder"/*.yaml|"$folder"/*.yml|"$folder"/*.json|"$folder"/*.graphql) return 0 ;;
+        esac
+    done
+    return 1
+}
+
 registered() {
     local rel="$1" pattern
+    copied_by_targets "$rel" && return 0
     while IFS= read -r pattern; do
         [ -z "$pattern" ] && continue
         [ "$pattern" = "$rel" ] && return 0
@@ -123,9 +148,9 @@ SUITE_SECTION=""
 if [ -f "$CONFIG" ]; then
     ok "present"
     if registered "suite.config.yaml"; then
-        ok "registered with CopyToOutputDirectory"
+        ok "registered with CopyToOutputDirectory, or copied by ConfIT's build targets"
     else
-        err "not registered — add <None Update=\"suite.config.yaml\"> with <CopyToOutputDirectory>Always</CopyToOutputDirectory>"
+        err "not registered — add <None Update=\"suite.config.yaml\"> with <CopyToOutputDirectory>Always</CopyToOutputDirectory>, or use ConfIT's build targets (PackageReference to ConfIT, or an explicit Import of ConfIT.targets)"
     fi
 
     if grep -q '^component:' "$CONFIG"; then
@@ -251,7 +276,7 @@ else
     while IFS= read -r file; do
         [ -z "$file" ] && continue
         rel="${file#"$DIR"/}"
-        registered "$rel" || { err "$rel is not registered with CopyToOutputDirectory"; MISSING=$((MISSING + 1)); }
+        registered "$rel" || { err "$rel is not registered with CopyToOutputDirectory (or covered by ConfIT's build targets)"; MISSING=$((MISSING + 1)); }
     done <<< "$(find "$DIR/$FOLDER" -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.graphql' \))"
     [ "$MISSING" -eq 0 ] && ok "all test definitions and body fixtures are registered"
 fi

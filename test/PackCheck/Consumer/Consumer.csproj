@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+      A clean consumer of the packed ConfIT package, built by tools/pack-check.sh (make pack.check) outside both
+      solutions. It lists no test file for copying except TestCase/explicit.yaml, which proves an explicit entry keeps
+      working next to the package's targets, and TestCase/content.yaml, which the SDK treats as a Content item the way
+      the Web SDK treats .json files. ConfITPackageVersion is supplied by the script.
+    -->
+
+    <PropertyGroup>
+        <TargetFrameworks>net9.0;net10.0</TargetFrameworks>
+        <OutputType>Library</OutputType>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="ConfIT" Version="$(ConfITPackageVersion)"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Remove="TestCase\content.yaml"/>
+        <Content Include="TestCase\content.yaml"/>
+        <None Update="TestCase\explicit.yaml">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
+
+</Project>

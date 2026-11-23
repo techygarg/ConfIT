@@ -130,9 +130,9 @@ The pack check is the guard that keeps the packaging from silently regressing ba
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [tool-008-package-test-file-copy.md](../../context/tool-008-package-test-file-copy.md)
+- Design override: none — the L4 contracts match this spec
+- Design alignment: L4 consistent with requirement spec — no overrides.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 4 (TOOL-008); cross-cutting rules in section 3.6
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 13 (standalone runner and editor schema); "Next in line: a standalone CLI" names this as the cheaper first step
 - Builds on (shipped): [ENV-004 Declarative Suite Configuration](env-004-declarative-suite-bootstrap.md) — `suite.config.yaml` is one of the files this feature copies
