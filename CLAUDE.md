@@ -60,7 +60,8 @@ make component    # component tests only (service in-process)
 make component.applauncher  # component tests with User.Api started as a real process
 make integration  # wipe DB, start services, run integration tests, run the `rerunnable` tests again, stop services
 make skills       # validate the agent skills' scripts against every example suite
-make ci           # full pipeline: build + unit + component + component.applauncher + skills + integration
+make pack.check   # pack the library and fail if its package lists FluentAssertions
+make ci           # full pipeline: build + unit + component + component.applauncher + skills + pack + integration
 make clean        # stop services, remove build artefacts and SQLite DB
 make services-stop# kill running User.Api / JustAnotherService processes
 make help         # list all targets with descriptions
@@ -104,7 +105,7 @@ The variable names are not library constants: each suite sets them with `filter.
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| FluentAssertions | 7.2.0 | Assertions in unit tests |
+| FluentAssertions | 7.2.0 | Assertions in unit tests only (Apache-2.0; the library itself references no assertion library) |
 | JsonDiffPatch.Net | 2.5.0 | JSON structural diff in ResultMatcher |
 | Newtonsoft.Json | 13.0.4 | JSON parsing throughout |
 | WireMock.Net | 2.8.0 | HTTP mock server for component tests |
@@ -124,7 +125,7 @@ Abstract base class. Orchestrates test execution via template method pattern:
 4. `ITestProcessor.Before(testApi)` — pre-request hook
 5. HTTP call (`TestHttpClient.Execute`), then the response body is read (`ResponseBodyReader`): empty or whitespace-only → JSON null, not JSON → its raw text flagged so it can never match `body`; reading never throws, so the status is checked before the body
 6. `ITestProcessor.After(testApi, actualResponse)` — post-response hook
-7. Status code and body validation (`Verify`)
+7. Verification (`Verify`): `ResponseVerifier` checks the status code and the body and returns every failure; any failure throws one `ConfITAssertionException` listing them all
 8. Variable extraction (`VariableExtractor.Extract`), then the response body is saved (`SaveApiResponse`; nothing is written for an empty body)
 
 **`SuiteConfig` (`src/ConfIT/Config/SuiteConfig.cs`)**  
@@ -163,12 +164,15 @@ Wraps WireMock.Net. Called by `BaseTest` to register mock interactions before ea
 **`ResultMatcher` (`src/ConfIT/Matching/ResultMatcher.cs`)**  
 Static response validation. `MatchResponseBody(actual, expected, matcher, customMatchers)` returns a `MatchResult` record (`bool Passed`, `string? Description`) rather than asserting directly:
 0. Decides the empty-body and non-JSON cases first via `BodyPresence.Check` (`Matching/BodyPresence.cs`): an omitted or null expected body expects an empty response; a body against an empty response fails with `response body was empty`, a body against an omitted one with `expected an empty body`, a non-JSON body with `response body is not JSON`. This runs before the matchers because it needs the `ResponseBodyInfo` annotation, which `DeepClone` drops
-1. Applies `semantic` matchers first via `SemanticMatcher.Apply` — short-circuits with a failed `MatchResult` on the first mismatch
-2. Applies `pattern` — validates each field with regex, then removes before diff
+1. Applies `semantic` matchers first via `SemanticMatcher.Evaluate` — every failing matcher is reported, an absent field is a failure (not an exception), and each evaluated field leaves the diff whether it held or not
+2. Applies `pattern` — every field that does not match its regex is reported with its path, the pattern and the value, then removed from the diff; a pattern that addresses nothing is not a failure (a wildcard path over an empty array must pass)
 3. Applies `ignore` — removes listed fields from both sides
-4. Runs `JsonDiffPatch` on the remaining structure; a non-null diff becomes a failed `MatchResult` via `DeltaFormatter`
+4. Runs `JsonDiffPatch` (text diffs in `Simple` mode, so a long string shows as an expected and an actual value) on what is left; a non-null diff is one more failure via `DeltaFormatter`
 
-`BaseTest.Verify` is the single place that turns a failed `MatchResult` into a FluentAssertions failure.
+All of this works on copies: neither the actual nor the expected body is changed. `MatchResult.Failures` lists each failure in that order and `Description` is them joined.
+
+**`ResponseVerifier` (`src/ConfIT/Matching/ResponseVerifier.cs`, internal)**  
+The single verification path: the status code first, then `ResultMatcher.MatchResponseBody`, none of them stopping the others, returning every failure as text. `BaseTest.Verify` (a `protected virtual` consumers may override) calls it and throws one `ConfITAssertionException` (root namespace, derives from `Exception` — the library references no test framework). One failure is the message on its own; several get an `N verification failures:` header and numbered entries. Later checks (headers, assertions, call verification) are added in `ResponseVerifier`.
 
 **`TestReader` (`src/ConfIT/Reader/TestReader.cs`)**  
 Reads test definitions from JSON or YAML (`.yaml`/`.yml`, via `YamlConverter`). Returns `IEnumerable<object[]>` of `(testName, JToken, sourceFileName)` for xUnit `[MemberData]`:
@@ -385,7 +389,8 @@ stale — `example/` took 21 commits in twelve months. New setup patterns go int
 CI runs them, and `example/README.md` records what is structural versus demo-specific.
 
 Shared executables live in `tools/`, not inside a skill: `tools/check-testcases.py` (test
-definitions) and `tools/verify-suite.sh` (project wiring). Both must report zero errors against
+definitions), `tools/verify-suite.sh` (project wiring) and `tools/check-package.sh` (the packed
+library lists no FluentAssertions; run by `make pack.check`). Both must report zero errors against
 every suite in `example/` — `make skills` enforces this and runs as part of `make ci`. Each reads
 ground truth from `src/ConfIT/` (supported frameworks, built-in matcher names) rather than
 hardcoding it, so they do not drift.

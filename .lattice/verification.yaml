@@ -16,3 +16,5 @@ stages:
     command: make skills
   - name: integration
     command: make integration
+  - name: pack
+    command: make pack.check

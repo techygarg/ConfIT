@@ -42,40 +42,66 @@ public static class SemanticMatcher
         }
     }
 
-    // Returns null on success, or a failure description on the first failing field.
-    // Mutates actual and expected by removing matched fields (so the diff step skips them).
+    /// <summary>One semantic matcher that did not hold; <see cref="FieldAbsent" /> when the response lacked the field.</summary>
+    internal readonly record struct SemanticFailure(string Message, bool FieldAbsent);
+
+    // Returns null on success, or a failure description on the first failing field. Throws when the field is
+    // absent from the response. Mutates actual and expected by removing the evaluated fields (so the diff step
+    // skips them). The verification path uses Evaluate, which reports every failure and never throws for this.
     public static string? Apply(
         JToken actual,
         JToken? expected,
         Dictionary<string, string>? semantic,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
     {
-        if (semantic is not { Count: > 0 }) return null;
+        var failures = Evaluate(actual, expected, semantic, customMatchers);
+        if (failures.Count == 0) return null;
+
+        return failures[0].FieldAbsent
+            ? throw new InvalidOperationException(failures[0].Message)
+            : failures[0].Message;
+    }
+
+    // Every spec is evaluated, in definition order. Each evaluated field is removed from both tokens, whether it
+    // held or not, so the structural diff that follows never reports it a second time. expected may be null when a
+    // test defines semantic matchers but omits response.body.
+    internal static IReadOnlyList<SemanticFailure> Evaluate(
+        JToken actual,
+        JToken? expected,
+        Dictionary<string, string>? semantic,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        var failures = new List<SemanticFailure>();
+        if (semantic is not { Count: > 0 }) return failures;
 
         foreach (var (fieldPath, matcherSpec) in semantic)
         {
             var (name, param) = ParseSpec(matcherSpec, fieldPath);
+            var matcher       = Lookup(name, fieldPath, customMatchers);
 
-            if (!BuiltIns.TryGetValue(name, out var fn))
-                if (customMatchers == null || !customMatchers.TryGetValue(name, out fn!))
-                    throw new ArgumentException(
-                        $"Unknown semantic matcher '{name}' for field '{fieldPath}'");
+            var jPath       = fieldPath.Replace("__", ".");
+            var actualField = actual.SelectToken(jPath);
 
-            var jPath = fieldPath.Replace("__", ".");
-            var actualField = actual.SelectToken(jPath)
-                              ?? throw new InvalidOperationException(
-                                  $"Semantic matcher '{matcherSpec}': field '{fieldPath}' was absent from the response");
+            if (actualField is null)
+                failures.Add(new SemanticFailure(
+                    $"Semantic matcher '{matcherSpec}': field '{fieldPath}' was absent from the response", true));
+            else if (matcher(actualField, param) is { } reason)
+                failures.Add(new SemanticFailure($"field '{fieldPath}' [{matcherSpec}]: {reason}", false));
 
-            var failure = fn(actualField, param);
-            if (failure != null)
-                return $"field '{fieldPath}' [{matcherSpec}]: {failure}";
-
-            actualField.Parent?.Remove();
-            // expected may be null when a test defines semantic matchers but omits response.body
+            actualField?.Parent?.Remove();
             expected?.SelectToken(jPath)?.Parent?.Remove();
         }
 
-        return null;
+        return failures;
+    }
+
+    private static SemanticMatcherFunc Lookup(
+        string name, string fieldPath, IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        if (BuiltIns.TryGetValue(name, out var builtIn)) return builtIn;
+        if (customMatchers != null && customMatchers.TryGetValue(name, out var custom)) return custom;
+
+        throw new ArgumentException($"Unknown semantic matcher '{name}' for field '{fieldPath}'");
     }
 
     private static (string name, string? param) ParseSpec(string spec, string fieldPath)

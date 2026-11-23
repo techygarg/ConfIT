@@ -173,13 +173,14 @@ test case (name + body)
         │
         ▼
   Response validation
-  ├── status code: FluentAssertions exact match — always first
+  ├── status code: exact match — checked first, and it never stops the checks below
   ├── empty body: an omitted `body` expects an empty response;
   │   an empty or non-JSON response against a `body` fails
   ├── semantic matchers: isUuid, isIsoDate, greaterThan, …
   ├── pattern matchers: regex on named fields
   ├── ignore: fields stripped from both sides before diff
   └── body diff: JsonDiffPatch field-level comparison
+      Every failure is collected and thrown together as one ConfITAssertionException
         │
         ├── pass ──→ TestResultCollector.Record(Passed)
         │

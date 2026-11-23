@@ -473,17 +473,18 @@ public class ResultMatcherTests
     }
 
     [Fact]
-    public void MatchResponseBody_EmptyBodyAndOmittedExpectedWithSemanticMatcher_ThrowsNamingTheAbsentField()
+    public void MatchResponseBody_EmptyBodyAndOmittedExpectedWithSemanticMatcher_FailsNamingTheAbsentField()
     {
         // Given — an empty body does not short-circuit the matchers, so a semantic matcher on a field that is not
         // there cannot pass silently
         var matcher = new Matcher { Semantic = new Dictionary<string, string> { ["id"] = "isUuid" } };
 
         // When
-        var act = () => ResultMatcher.MatchResponseBody(EmptyBody(), null, matcher);
+        var result = ResultMatcher.MatchResponseBody(EmptyBody(), null, matcher);
 
         // Then
-        act.Should().Throw<InvalidOperationException>().WithMessage("*field 'id' was absent from the response*");
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("field 'id' was absent from the response");
     }
 
     [Fact]

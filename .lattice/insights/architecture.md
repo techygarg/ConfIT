@@ -514,4 +514,6 @@ MatchResult tests:
 
 ## Progress Log
 
+- **2026-11-23** — FIX-003: the matching core no longer calls FluentAssertions (item 13 above is resolved). `Matching/ResponseVerifier` is the single verification path; it returns every failure as text and `BaseTest.Verify` throws one `ConfITAssertionException`. `ResultMatcher` and `SemanticMatcher.Evaluate` work on copies. The library references no assertion library; `tools/check-package.sh` (`make pack.check`) keeps it that way.
+
 - **2026-06-06** — Full scan conducted. Four-act interview completed (Q1: YAML future, Q2: reporting/OpenAPI, Q3: singletons stay). Cross-referenced with external model analysis — 6 net-new findings incorporated (async bug, `TestFilter` mutability, `BuilderExtension` visibility, `TestHttpClient` header mutation, `TestCaseResolver` pattern, FluentAssertions coupling). Current architecture agreed. Recommended direction agreed. Four-bucket transformation plan agreed. Insights document written.

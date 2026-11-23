@@ -18,6 +18,22 @@ ConfIT uses [Semantic Versioning](https://semver.org/).
 
   Regression coverage: both example suites gain a `generated-data` file whose tests create users with a generated email and check every generator as the service received it; `make integration` now runs the tests tagged `rerunnable` a second time against the same running services, which only passes because nothing in them is fixed. `tools/check-testcases.py` reads the generator names from `Variable/ValueGenerators.cs`, understands `vars` and local precedence, and reports a name defined in both `vars` and `extract`.
 
+### Changed
+
+- **Every failure in one run, and no FluentAssertions dependency** — `ConfIT` referenced FluentAssertions 8.10.0 for the single call that turned a failed check into a test failure, so every project that added ConfIT also received a package whose licence (version 8 and later) is commercial for most commercial use. The reference is gone: the library, and its package, depend on no assertion library and no test framework. A failed verification now throws one `ConfITAssertionException` (namespace `ConfIT`, derives from `Exception`, so every test runner reports it as a failed test) that lists everything wrong in that run — the status code, each failing `semantic` matcher, each failing `pattern` and the body difference — instead of stopping at the first. One failure is the message on its own; several get an `N verification failures:` header and numbered entries. See [Several failures in one run](doc/failure-output.md#several-failures-in-one-run).
+
+  Behaviour that changes with it:
+  - A wrong status code no longer hides the body: both are reported (the test failed before and still fails).
+  - A `semantic` matcher on a field the response does not have is a reported failure, not an `InvalidOperationException`; `ResultMatcher.MatchResponseBody` returns a failed `MatchResult` for it. `SemanticMatcher.Apply` keeps its previous contract.
+  - A field that fails its `pattern` is reported on its own line with its path, the pattern and the value, and is left out of the body diff, where it used to appear as an unexplained `<absent>` entry. A `pattern` that addresses no field still passes, so a wildcard path over an empty array keeps working.
+  - Two differing strings of 50 characters or more are shown in full as expected and actual; they were shown as a text patch the failure output could not label.
+  - `ResultMatcher.MatchResponseBody` no longer changes the response or the expected body it is given. `MatchResult` gains `Failures`, the individual failures behind `Description`.
+  - The status line reads `Status code: expected 201 (Created), but the response was 400 (BadRequest)`.
+
+  **Breaking, for consumers:** ConfIT no longer brings FluentAssertions into your test project. If your own tests call `.Should()`, add a `FluentAssertions` reference of your own (7.x is Apache-2.0). Code that caught FluentAssertions' `AssertionFailedException` or xUnit's `XunitException` from a ConfIT verification must catch `ConfITAssertionException` instead. A subclass that overrides `BaseTest.Verify` still compiles and is still called. Pass and fail outcomes of existing test definitions do not change. The release version is decided separately.
+
+  New: `make pack.check` packs the library and fails if its package lists FluentAssertions (`tools/check-package.sh`); it runs in `make ci` and as a stage of the verification gate. The unit-test project now references FluentAssertions 7.2.0 directly.
+
 ### Fixed
 
 - **`api.request.params` is now sent** — `TestHttpClient` built every request from `path` alone, so `params` on an API request was injected with variables and then dropped; it only ever took effect on mock interactions, where it matches the query string of an outbound call. Every key and value is now percent-encoded and appended to the request URI — after `?`, or after `&` when `path` already carries a query — so a value such as `a&b` or an extracted `{{var}}` cannot end its own parameter or add another. A key present in both `path`'s query and `params` is sent once, with the `params` value. Missing or empty `params` leave the URI untouched, and mock-side `params` matching is unchanged. See [`params` and the query string](doc/test-file-format.md#params-and-the-query-string).

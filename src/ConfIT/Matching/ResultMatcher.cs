@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using ConfIT.Model;
 using JsonDiffPatchDotNet;
+using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
 
@@ -10,6 +11,16 @@ public static class ResultMatcher
 
     private static readonly Regex ArrayIndexRegex = new(@"\[\d+\]", RegexOptions.Compiled);
 
+    // Simple: JsonDiffPatch's default diffs a string of 50 characters or more as a text patch, which the delta
+    // formatter cannot show as an expected and an actual value.
+    private static readonly Options DiffOptions = new() { TextDiff = TextDiffMode.Simple };
+
+    /// <summary>
+    ///     Compares a response body with the expected one. Neither argument is changed: every step works on copies.
+    ///     Every failure is collected, in this order: each semantic matcher, each pattern, then the structural diff
+    ///     of what is left. A field a matcher or pattern handled, and every ignored field, is not part of that
+    ///     diff, so a wrong field is reported once.
+    /// </summary>
     public static MatchResult MatchResponseBody(
         JToken actualResponse,
         JToken? expectedResponse,
@@ -21,71 +32,75 @@ public static class ResultMatcher
         if (bodyPresenceFailure is not null)
             return bodyPresenceFailure;
 
-        var actual          = actualResponse.DeepClone();
-        var semanticFailure = SemanticMatcher.Apply(actual, expectedResponse, matcher?.Semantic, customMatchers);
-        if (semanticFailure is not null)
-            return new MatchResult(false, semanticFailure);
+        var actual   = actualResponse.DeepClone();
+        var expected = expectedResponse?.DeepClone();
 
-        var response  = ApplyMatcher(actual, matcher);
-        // Only for a direct caller that passes an omitted body as C# null: JsonDiffPatch reads that as an empty
-        // string, which differs from a null token. The pipeline always passes a null token (JSON round-trip).
-        expectedResponse = ApplyIgnoreMatcher(expectedResponse, matcher?.Ignore) ?? JValue.CreateNull();
-        var diff      = new JsonDiffPatch().Diff(response, expectedResponse);
-        if (diff is null)
-            return MatchResult.Ok;
+        var failures = SemanticMatcher.Evaluate(actual, expected, matcher?.Semantic, customMatchers)
+            .Select(failure => failure.Message)
+            .ToList();
+        failures.AddRange(ApplyPatternMatcher(actual, matcher?.Pattern));
+        ApplyIgnoreMatcher(actual, matcher?.Ignore);
+        ApplyIgnoreMatcher(expected, matcher?.Ignore);
 
-        return new MatchResult(false, DeltaFormatter.Format(diff));
+        // A direct caller can pass an omitted body as C# null: JsonDiffPatch reads that as an empty string, which
+        // differs from a null token. The pipeline always passes a null token (JSON round-trip).
+        var diff = new JsonDiffPatch(DiffOptions).Diff(actual, expected ?? JValue.CreateNull());
+        if (diff is not null)
+            failures.Add(DeltaFormatter.Format(diff));
+
+        return failures.Count == 0 ? MatchResult.Ok : MatchResult.Failed(failures);
     }
 
-    private static JToken? ApplyMatcher(JToken response, Matcher? matcher)
+    // A pattern that addresses no field is not a failure: a wildcard path over an empty array must keep passing.
+    // A field that does not match is reported here and removed, so the diff does not list it again.
+    private static List<string> ApplyPatternMatcher(JToken actual, Dictionary<string, string>? patterns)
     {
-        if (matcher is null) return response;
+        var failures = new List<string>();
+        if (patterns is not { Count: > 0 }) return failures;
 
-        response = ApplyPatternMatcher(response, matcher.Pattern);
-        response = ApplyIgnoreMatcher(response, matcher.Ignore);
-        return response;
-    }
-
-    private static JToken? ApplyPatternMatcher(JToken response, Dictionary<string, string>? patterns)
-    {
-        if (patterns is { Count: > 0 })
-            foreach (var (keyWithParent, regex) in patterns)
-            {
-                var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-                RemoveField(response, key, BuildParentTemplate(parents), regex);
-            }
-
-        return response;
-    }
-
-    private static JToken? ApplyIgnoreMatcher(JToken? response, List<string>? ignore)
-    {
-        if (response is not null && ignore is { Count: > 0 })
-            foreach (var keyWithParent in ignore)
-            {
-                var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-                RemoveField(response, key, BuildParentTemplate(parents));
-            }
-
-        return response;
-    }
-
-    private static void RemoveField(this JToken token, string key, string parentTemplate, string? regex = null)
-    {
-        if (token is not JContainer container) return;
-
-        var removeList = new List<JToken>();
-        foreach (var el in container.Children())
+        foreach (var (keyWithParent, regex) in patterns)
         {
-            if (el is JProperty p && key.Equals(p.Name) && IsParentMatching(p, parentTemplate))
-                if (string.IsNullOrWhiteSpace(regex) || Regex.IsMatch(p.Value.ToString(), regex))
-                    removeList.Add(el);
+            var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
+            foreach (var property in FindProperties(actual, key, BuildParentTemplate(parents)).ToList())
+            {
+                var text = property.Value.ToString();
+                if (!string.IsNullOrWhiteSpace(regex) && !Regex.IsMatch(text, regex))
+                    failures.Add($"field '{property.Path}' [pattern {regex}]: value '{Display(property.Value, text)}' does not match");
 
-            el.RemoveField(key, parentTemplate, regex);
+                property.Remove();
+            }
         }
 
-        foreach (var el in removeList)
-            el.Remove();
+        return failures;
+    }
+
+    private static string Display(JToken value, string text) =>
+        value is JValue ? text : value.ToString(Formatting.None);
+
+    private static void ApplyIgnoreMatcher(JToken? token, List<string>? ignore)
+    {
+        if (token is null || ignore is not { Count: > 0 }) return;
+
+        foreach (var keyWithParent in ignore)
+        {
+            var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
+            foreach (var property in FindProperties(token, key, BuildParentTemplate(parents)).ToList())
+                property.Remove();
+        }
+    }
+
+    private static IEnumerable<JProperty> FindProperties(JToken token, string key, string parentTemplate)
+    {
+        if (token is not JContainer container) yield break;
+
+        foreach (var child in container.Children())
+        {
+            if (child is JProperty property && key.Equals(property.Name) && IsParentMatching(property, parentTemplate))
+                yield return property;
+
+            foreach (var nested in FindProperties(child, key, parentTemplate))
+                yield return nested;
+        }
     }
 
     private static bool IsParentMatching(JProperty prop, string parentTemplate)

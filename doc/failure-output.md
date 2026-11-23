@@ -80,13 +80,42 @@ orders[0].lines[2].sku
 
 ## Status Code Failure
 
-Status code mismatches are reported by FluentAssertions directly, before the response body is looked at:
+The status code is checked first and reported on one line:
 
 ```
-Expected response.StatusCode to be NotFound (404), but found OK (200).
+Status code: expected 404 (NotFound), but the response was 200 (OK)
 ```
 
-Nothing unusual to interpret here. This holds whatever the body is: a `500` that answers with an empty body, an HTML error page, or a `charset` .NET cannot decode (read as UTF-8) still reports the status mismatch. If the status code matches, execution continues to the body comparison.
+A status mismatch does not hide the rest: the body checks still run, and anything wrong with the body is reported with it (see [Several failures in one run](#several-failures-in-one-run)). This holds whatever the body is: a `500` that answers with an empty body, an HTML error page, or a `charset` .NET cannot decode (read as UTF-8) still reports the status mismatch first.
+
+---
+
+## Several failures in one run
+
+A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each `semantic` matcher, each `pattern`, then the body diff.
+
+```
+4 verification failures:
+
+1. Status code: expected 200 (OK), but the response was 500 (InternalServerError)
+
+2. field 'id' [isUuid]: expected UUID format (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx) but got 'not-a-uuid'
+
+3. field 'ref' [pattern ^A-\d+$]: value 'oops' does not match
+
+4. Response body mismatch:
+
+name
+  expected: "alice"
+  actual:   "bob"
+```
+
+- **`semantic` failures** read `field '<path>' [<matcher>]: <reason>`. A matcher on a field the response does not have reads `Semantic matcher '<matcher>': field '<path>' was absent from the response`.
+- **`pattern` failures** read `field '<path>' [pattern <regex>]: value '<value>' does not match`, with the full path of the field (`address.city`, `errors[1].path`). A pattern that matches no field at all is not a failure, so `errors__*__path` over an empty `errors` array passes.
+- **Each wrong field is reported once.** A field handled by a `semantic` or `pattern` matcher is left out of the body diff whether it passed or failed.
+- **Long text.** Two differing strings are shown in full as `expected` and `actual`, however long they are.
+
+The failure is a `ConfITAssertionException` (namespace `ConfIT`); its `Failures` property holds each entry. It derives from `Exception` and references no test framework, so your test runner reports it as an ordinary failed test.
 
 ---
 
@@ -140,7 +169,7 @@ response body is not JSON (content type: text/html; charset=utf-8)
 Before the diff runs, ConfIT applies any matchers you have configured. Fields handled by `semantic`, `pattern`, or `ignore` matchers are removed from both sides before the diff. This means:
 
 - A field that **passes** its semantic or pattern check is removed before the diff and will not appear in the failure output — even if the values were technically different. That is the intended behaviour.
-- A field that **fails** its semantic or pattern check triggers a separate assertion message before the diff runs. You will see that message in the output above the `Response body mismatch:` block.
+- A field that **fails** its semantic or pattern check is reported on its own line, above the `Response body mismatch:` block, and is also left out of that block, so it appears once.
 - A field listed in `ignore` is stripped unconditionally from both sides and never appears in the diff.
 
 If you expected a field to appear in the diff but it does not, check whether it is covered by a matcher. See [matchers-and-patterns.md](matchers-and-patterns.md).

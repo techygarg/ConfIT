@@ -282,6 +282,72 @@ public class SemanticMatcherTests
 
     #endregion
 
+    #region Evaluate
+
+    [Fact]
+    public void Evaluate_SeveralSpecsFail_ReturnsEveryFailureInDefinitionOrder()
+    {
+        // Given
+        var actual = JToken.Parse("{'id': 'nope', 'email': 'nope', 'age': 3}");
+        var specs  = new Dictionary<string, string> { ["id"] = "isUuid", ["email"] = "isEmail", ["age"] = "greaterThan(1)" };
+
+        // When
+        var failures = SemanticMatcher.Evaluate(actual, null, specs, null);
+
+        // Then
+        failures.Select(f => f.Message).Should().SatisfyRespectively(
+            first => first.Should().StartWith("field 'id' [isUuid]"),
+            second => second.Should().StartWith("field 'email' [isEmail]"));
+        failures.Should().OnlyContain(f => !f.FieldAbsent);
+    }
+
+    [Fact]
+    public void Evaluate_AbsentField_ReturnsAFlaggedFailureAndGoesOnToTheNextSpec()
+    {
+        // Given
+        var actual = JToken.Parse("{'email': 'nope'}");
+        var specs  = new Dictionary<string, string> { ["id"] = "isUuid", ["email"] = "isEmail" };
+
+        // When
+        var failures = SemanticMatcher.Evaluate(actual, null, specs, null);
+
+        // Then
+        failures.Should().HaveCount(2);
+        failures[0].Should().Be(new SemanticMatcher.SemanticFailure(
+            "Semantic matcher 'isUuid': field 'id' was absent from the response", true));
+        failures[1].FieldAbsent.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Evaluate_FailingAndPassingFields_RemovesEveryEvaluatedFieldFromBothTokens()
+    {
+        // Given
+        var actual   = JToken.Parse("{'id': 'nope', 'age': 30, 'name': 'alice'}");
+        var expected = JToken.Parse("{'id': 'x', 'age': 30, 'name': 'alice'}");
+        var specs    = new Dictionary<string, string> { ["id"] = "isUuid", ["age"] = "greaterThan(1)" };
+
+        // When
+        SemanticMatcher.Evaluate(actual, expected, specs, null);
+
+        // Then
+        var remaining = JToken.Parse("{'name': 'alice'}");
+        JToken.DeepEquals(actual, remaining).Should().BeTrue();
+        JToken.DeepEquals(expected, remaining).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Evaluate_UnknownMatcherName_ThrowsNamingTheMatcherAndTheField()
+    {
+        // When
+        var act = () => SemanticMatcher.Evaluate(
+            JToken.Parse("{'id': 1}"), null, new Dictionary<string, string> { ["id"] = "isWeird" }, null);
+
+        // Then
+        act.Should().Throw<ArgumentException>().WithMessage("*isWeird*id*");
+    }
+
+    #endregion
+
     #region Custom matcher extension
 
     [Fact]

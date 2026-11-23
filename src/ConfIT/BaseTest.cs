@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 using ConfIT.Config;
@@ -12,8 +11,6 @@ using ConfIT.Reporting;
 using ConfIT.Runner.Http;
 using ConfIT.Runner.Mock;
 using ConfIT.Variable;
-using FluentAssertions;
-using static ConfIT.Matching.ResultMatcher;
 using static System.IO.Path;
 
 namespace ConfIT;
@@ -175,11 +172,13 @@ public abstract class BaseTest : IDisposable
         JToken expectedResponseBody,
         TestApi testApi)
     {
-        response.StatusCode.Should().Be(Enum.Parse<HttpStatusCode>(testApi.Response.StatusCode.ToString()));
-        var result = MatchResponseBody(actualResponseBody, expectedResponseBody,
+        var failures = ResponseVerifier.Verify(
+            (int)response.StatusCode, testApi.Response.StatusCode,
+            actualResponseBody, expectedResponseBody,
             testApi.Response.Matcher, _config.CustomMatchers);
-        if (!result.Passed)
-            false.Should().BeTrue(result.Description);
+
+        if (failures.Count > 0)
+            throw new ConfITAssertionException(failures);
     }
 
     protected bool ShouldSkipTheTest(string testName, TestCase testCase)

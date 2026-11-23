@@ -8,7 +8,7 @@ API_PORT  := 5170
 SVC_PORT  := 9999
 DB        := example/User.Api/User.db
 
-.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills ci clean
+.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills pack.check ci clean
 
 default: build test
 
@@ -80,8 +80,14 @@ skills: ## Validate the agent-skill tooling against every example suite
 	 done
 	@echo "  ✓ Skill scripts clean on all example suites"
 
+# ── Package ─────────────────────────────────────────────────────────────────────
+pack.check: ## Pack the library and fail if the package lists FluentAssertions (tools/check-package.sh)
+	@rm -rf tmp/pack
+	@$(DOTNET) pack src/ConfIT/ConfIT.csproj $(BUILD_OPTS) --output tmp/pack
+	@bash tools/check-package.sh tmp/pack
+
 # ── Pipelines ───────────────────────────────────────────────────────────────────
-ci: build test component.applauncher skills integration ## Full pipeline: build + unit + component + skills + integration
+ci: build test component.applauncher skills pack.check integration ## Full pipeline: build + unit + component + skills + pack + integration
 
 clean: services-stop ## Stop services, remove build artefacts and SQLite DB
 	@rm -f $(DB)
