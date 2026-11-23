@@ -91,3 +91,23 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** the roadmap plans this additive change; no existing example expectation changes.
 **Review if:** you do not want example-service changes.
 **Undo:** `example/User.Api/Controller/UserController.cs` (and the new example files).
+
+## ASSERT-010 (failures that show the request)
+
+**Decision:** secrets are masked when a header is recorded into the exchange, not when the block is rendered.
+**Options:** mask at render time.
+**Why:** no later output path (a future report, a new log line) can then print a secret by forgetting to mask it.
+**Review if:** you want the raw values available to a future feature (for example a HAR export); that would need an explicit, opt-in unmasked capture.
+**Undo:** `src/ConfIT/Runner/Http/HttpExchange.cs`.
+
+**Decision:** the request block goes to the console buffer only, not into the exception message.
+**Options:** append it to `ConfITAssertionException`'s message.
+**Why:** the spec fixes the console channel and an unchanged exception; a multi-line request in every message would also duplicate it in xUnit's failure report.
+**Review if:** your CI shows only the exception message and not test console output.
+**Undo:** n/a — a follow-up could add an opt-in.
+
+**Decision:** `dotnet test` with the repository's default logger verbosity (`minimal`) hides a test's console output, including the new block; read failures with `TEST_OPTS='--logger "console;verbosity=detailed"' make component`. The docs now say it.
+**Options:** change the Makefile default to `detailed` (very noisy on green runs).
+**Why:** not changing CI output for passing runs.
+**Review if:** you want the default to change.
+**Undo:** n/a.

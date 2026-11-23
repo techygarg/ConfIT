@@ -90,6 +90,36 @@ A status mismatch does not hide the rest: the body checks still run, and anythin
 
 ---
 
+## The request that failed
+
+When a test fails after its request was sent — an assertion, a timeout, a refused connection, or an error while reading the response — ConfIT prints the request under the failure so you can repeat it without opening the test file:
+
+```
+Request that failed:
+  POST http://localhost:5170/api/user?source=import
+  Authorization: ***
+  Content-Type: application/json; charset=utf-8
+  Body:
+    { "name": "alice", "email": "alice@example.com" }
+
+Response:
+  400 Bad Request in 41 ms
+  Content-Type: application/json; charset=utf-8
+
+curl:
+  curl -X 'POST' 'http://localhost:5170/api/user?source=import' -H 'Authorization: ***' -H 'Content-Type: application/json; charset=utf-8' --data-raw '{ "name": "alice", "email": "alice@example.com" }'
+```
+
+- **It is the request as sent**: variables injected, `params` encoded into the URL, the base address resolved to an absolute URL, and the headers that actually went out (including content headers and the client's defaults).
+- **After a transport failure there is no response**: the block says `none — the request failed after N ms`, and the exception that reaches the test runner is the original one (`HttpRequestException`, `TaskCanceledException`, ...).
+- **A failure before any request is sent** (an undefined `{{variable}}`, an unknown matcher) prints no block, and neither do passing or skipped tests.
+- **Secrets are masked** in the request headers, the response headers and the `curl` line: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`, the header your `auth` block sets (so an `X-Api-Key` is covered without being listed) and every name in [`redactHeaders`](./suite-setup.md#redactheaders). A masked value is replaced completely by `***`. Edit the `curl` line to add the real credential before you run it.
+- **Bodies and URLs are printed as sent**, unmasked. Keep secrets in headers, not in a request body or query string, or they appear in the CI log of a failing test.
+- **Where to read it**: it is test console output. `dotnet test` with the `minimal` console logger (the `make` default) hides a test's console output, so run the failing suite with `--logger "console;verbosity=detailed"` (for example `make component TEST_OPTS='--logger "console;verbosity=detailed"'`) or read the test run's stdout in CI.
+- The `curl` line wraps each argument in single quotes, so a body containing a quote stays one shell argument.
+
+---
+
 ## Several failures in one run
 
 A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each `semantic` matcher, each `pattern`, then the body diff.

@@ -75,6 +75,53 @@ public class SuiteConfigurationLoadComponentTests
     }
 
     [Fact]
+    public void LoadComponent_RedactHeaders_ReachesTheSuiteConfig()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                           redactHeaders:
+                             - X-Internal-Secret
+                             - X-Tenant-Token
+                         """);
+        try
+        {
+            var cfg = SuiteConfiguration.LoadComponent(path);
+
+            Assert.Equal(new[] { "X-Internal-Secret", "X-Tenant-Token" }, cfg.ToSuiteConfig().RedactHeaders);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadComponent_NoRedactHeaders_GivesAnEmptyList()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                         """);
+        try
+        {
+            Assert.Empty(SuiteConfiguration.LoadComponent(path).ToSuiteConfig().RedactHeaders);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void LoadComponent_MockWithoutEnableLogs_DefaultsToFalse()
     {
         var path = Write("""
@@ -285,6 +332,32 @@ public class SuiteConfigurationLoadIntegrationTests
         {
             var cfg = SuiteConfiguration.LoadIntegration(path, "qa");
             Assert.Equal("http://qa.internal", cfg.Api.Url);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadIntegration_RedactHeadersPerEnvironment_ReachesTheSuiteConfigOfThatEnvironment()
+    {
+        var path = Write("""
+                         integration:
+                           default: local
+                           local:
+                             api:
+                               url: http://localhost:5170
+                           qa:
+                             api:
+                               url: http://qa.internal
+                             redactHeaders:
+                               - X-Qa-Secret
+                         """);
+        try
+        {
+            Assert.Equal(new[] { "X-Qa-Secret" }, SuiteConfiguration.LoadIntegration(path, "qa").ToSuiteConfig().RedactHeaders);
+            Assert.Empty(SuiteConfiguration.LoadIntegration(path, "local").ToSuiteConfig().RedactHeaders);
         }
         finally
         {

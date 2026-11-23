@@ -86,6 +86,18 @@ integration:
       envVariable: TEST_TAGS
 ```
 
+#### `redactHeaders`
+
+When a test fails, ConfIT prints the request it sent (see [The request that failed](./failure-output.md#the-request-that-failed)). Header values are masked in that output: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the header your `auth` block sets are always masked. List further header names under `redactHeaders`, in the `component:` section or in an integration environment block:
+
+```yaml
+component:
+  redactHeaders:
+    - X-Internal-Secret
+```
+
+Names ignore case. Bodies and URLs are printed as sent, so keep secrets in headers.
+
 #### `${ENV_VAR}` interpolation
 
 Any scalar string value can reference an environment variable with `${VAR_NAME}`. Variables are resolved at load time. If a referenced variable is not set, `SuiteConfiguration` throws with a clear message identifying the field and file.
@@ -360,6 +372,7 @@ public class TestSuiteFixture : IDisposable
 | `RequestBodyFolder` | Folder to resolve `bodyFromFile` paths in request definitions. |
 | `ResponseBodyFolder` | Folder to resolve `bodyFromFile` paths in expected response definitions. |
 | `ApiResponseFolder` | Folder where actual responses are written after each test. An empty response (a `204`) writes no file. |
+| `RedactHeaders` | Header names a failure report masks, beyond the always-masked set. Set from YAML with `redactHeaders` — see [`redactHeaders`](#redactheaders). |
 | `CustomMatchers` | Additional named matchers — see [Extending ConfIT](./extending-confit.md#domain-specific-matchers--custommatchers). |
 
 ### `TestSuiteInitializer`

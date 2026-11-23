@@ -169,6 +169,10 @@ Check the target framework against the `TargetFrameworks` in `<root>/src/ConfIT/
 Also confirm every file the suite reads is committed *and* registered — a locally present file
 that was never added to git produces "no tests discovered" only on the CI machine.
 
+### A failing test shows the request, and a secret is visible
+
+A failing test prints the request it sent, with `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the `auth` block's header masked as `***`. Any other secret header: list its name under `redactHeaders` in `suite.config.yaml` (`component:` or the integration environment). Bodies and URLs are printed as sent — move secrets into headers.
+
 ### Where to look first
 
 ```bash

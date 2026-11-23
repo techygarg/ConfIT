@@ -16,30 +16,42 @@ namespace ConfIT.UnitTest.Pipeline;
 /// </summary>
 internal sealed class PipelineHarness : BaseTest
 {
-    private const string BaseUrl = "http://pipeline.test";
+    internal const string BaseUrl = "http://pipeline.test";
 
     private readonly StubHandler _stub;
 
     public PipelineHarness(
         StubResponse           response,
-        Action<SuiteConfig>?   configure  = null,
-        ITestProcessorFactory? processors = null)
-        : this(new StubHandler(response), configure, processors)
+        Action<SuiteConfig>?   configure     = null,
+        ITestProcessorFactory? processors    = null,
+        IAuthTokenProvider?    tokenProvider = null,
+        TestFilter?            filter        = null)
+        : this(new StubHandler(response), configure, processors, tokenProvider, filter)
     {
     }
 
     /// <summary>A responder chooses the answer per call — see <see cref="StubHandler" />.</summary>
     public PipelineHarness(
         Func<CapturedRequest, Task<StubResponse>> respond,
-        Action<SuiteConfig>?                      configure  = null,
-        ITestProcessorFactory?                    processors = null)
-        : this(new StubHandler(respond), configure, processors)
+        Action<SuiteConfig>?                      configure     = null,
+        ITestProcessorFactory?                    processors    = null,
+        IAuthTokenProvider?                       tokenProvider = null,
+        TestFilter?                               filter        = null)
+        : this(new StubHandler(respond), configure, processors, tokenProvider, filter)
     {
     }
 
-    private PipelineHarness(StubHandler stub, Action<SuiteConfig>? configure, ITestProcessorFactory? processors)
-        : base(BuildContext(stub, configure, processors)) =>
-        _stub = stub;
+    private PipelineHarness(
+        StubHandler stub, Action<SuiteConfig>? configure, ITestProcessorFactory? processors,
+        IAuthTokenProvider? tokenProvider, TestFilter? filter)
+        : base(BuildContext(stub, configure, processors, tokenProvider, filter))
+    {
+        _stub         = stub;
+        ConsoleWriter = Output;
+    }
+
+    /// <summary>Everything the run would have written to the console, in order.</summary>
+    public StringWriter Output { get; } = new();
 
     public IReadOnlyList<CapturedRequest> Requests => _stub.Requests;
 
@@ -68,13 +80,14 @@ internal sealed class PipelineHarness : BaseTest
     }
 
     private static TestSuiteContext BuildContext(
-        StubHandler stub, Action<SuiteConfig>? configure, ITestProcessorFactory? processors)
+        StubHandler stub, Action<SuiteConfig>? configure, ITestProcessorFactory? processors,
+        IAuthTokenProvider? tokenProvider, TestFilter? filter)
     {
         var config = new SuiteConfig();
         configure?.Invoke(config);
 
-        var client = new TestHttpClient(new System.Net.Http.HttpClient(stub) { BaseAddress = new Uri(BaseUrl) });
-        return new TestSuiteContext(client, config, ProcessorFactory: processors);
+        var client = new TestHttpClient(new System.Net.Http.HttpClient(stub) { BaseAddress = new Uri(BaseUrl) }, tokenProvider);
+        return new TestSuiteContext(client, config, ProcessorFactory: processors, Filter: filter);
     }
 
     private static (string Name, JToken Test) ParseSingleTest(string testDefinition)

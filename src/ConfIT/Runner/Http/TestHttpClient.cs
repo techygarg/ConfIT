@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -22,7 +23,14 @@ public class TestHttpClient : IDisposable
         _client.Dispose();
     }
 
-    public async Task<HttpResponseMessage> Execute(TestApi testApi)
+    /// <summary>The header the configured auth provider sets (for masking), or null without a provider.</summary>
+    internal string? AuthHeaderName => _tokenProvider?.HeaderKey();
+
+    public Task<HttpResponseMessage> Execute(TestApi testApi) =>
+        Execute(testApi, new HttpExchange(new HeaderRedactor(null, AuthHeaderName)));
+
+    /// <summary>Sends the request and records it, and the response, into <paramref name="exchange" />.</summary>
+    internal async Task<HttpResponseMessage> Execute(TestApi testApi, HttpExchange exchange)
     {
         if (testApi == null) throw new ArgumentNullException(nameof(testApi));
 
@@ -42,8 +50,34 @@ public class TestHttpClient : IDisposable
         if (method != HttpMethod.Get && method != HttpMethod.Delete)
             request.Content = RequestBody(testApi.Request.Body);
 
-        return await _client.SendAsync(request);
+        // The body is read from the test definition, not from the content: the content may be disposed once sent.
+        exchange.BeginRequest(method.Method, AbsoluteUrl(request), BodyText(request, testApi.Request.Body));
+
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var response = await _client.SendAsync(request);
+            exchange.RecordResponse(response);
+            return response;
+        }
+        finally
+        {
+            exchange.Complete(timer.Elapsed);
+            exchange.RecordRequestHeaders(request);
+        }
     }
+
+    // The URL as HttpClient resolves it against its base address, so the report shows what was really requested.
+    private string AbsoluteUrl(HttpRequestMessage request)
+    {
+        var uri = request.RequestUri;                       // null for an empty path: the base address itself
+        if (uri is null) return _client.BaseAddress?.ToString() ?? string.Empty;
+
+        return (uri.IsAbsoluteUri || _client.BaseAddress is null ? uri : new Uri(_client.BaseAddress, uri)).ToString();
+    }
+
+    private static string? BodyText(HttpRequestMessage request, JToken? body) =>
+        request.Content is null ? null : body?.ToString() ?? string.Empty;
 
     private void AddHeaders(HttpRequestMessage request, Dictionary<string, string>? headers)
     {

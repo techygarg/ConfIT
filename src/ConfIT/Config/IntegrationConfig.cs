@@ -8,4 +8,7 @@ public sealed class IntegrationConfig
     public AuthConfig?   Auth    { get; set; }
     public FolderConfig? Folders { get; set; }
     public FilterConfig? Filter  { get; set; }
+
+    /// <summary>Header names a failure report masks, beyond the defaults. See <see cref="SuiteConfig.RedactHeaders" />.</summary>
+    public List<string>? RedactHeaders { get; set; }
 }

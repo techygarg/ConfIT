@@ -34,6 +34,9 @@ public abstract class BaseTest : IDisposable
     protected readonly HttpMockServer?        HttpMockServer;
     protected readonly ITestOutputLogger?     TestOutputLogger;
 
+    /// <summary>Where the buffered console lines are written; null means <see cref="Console.Out" />. A seam for tests.</summary>
+    internal TextWriter? ConsoleWriter { get; set; }
+
     // Convenience accessor — preserved for subclass compatibility
     protected SuiteConfig Config => _config;
 
@@ -113,7 +116,8 @@ public abstract class BaseTest : IDisposable
 
     private async Task RunTest(string testName, TestCase testCase, string? sourceFile)
     {
-        var sw = Stopwatch.StartNew();
+        var sw       = Stopwatch.StartNew();
+        var exchange = new HttpExchange(new HeaderRedactor(_config.RedactHeaders, HttpClient.AuthHeaderName));
         try
         {
             LogHeader(testName);
@@ -126,7 +130,7 @@ public abstract class BaseTest : IDisposable
             HttpMockServer?.Initialize(resolvedCase.Mock);
             testProcessor?.Before(resolvedCase.Api);
 
-            var response     = await HttpClient.Execute(resolvedCase.Api);
+            var response     = await HttpClient.Execute(resolvedCase.Api, exchange);
             var actualBody   = await ResponseBodyReader.Read(response);
             var expectedBody = resolvedCase.Api.Response.Body;
 
@@ -144,14 +148,16 @@ public abstract class BaseTest : IDisposable
         }
         catch (Exception)
         {
+            _consoleBuffer.AddRange(FailureDiagnostics.Render(exchange));
             RecordStatus(testName, TestRunStatus.Failed, sw.Elapsed, sourceFile);
             throw;
         }
         finally
         {
             sw.Stop();
+            var console = ConsoleWriter ?? Console.Out;
             foreach (var line in _consoleBuffer)
-                Console.WriteLine(line);
+                console.WriteLine(line);
             _consoleBuffer.Clear();
         }
     }

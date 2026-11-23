@@ -126,9 +126,9 @@ The request block is for failures only, so the output of green runs does not gro
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [assert-010-failure-request-diagnostics.md](../../context/assert-010-failure-request-diagnostics.md)
+- Design override: none — the L4 contracts match this spec
+- Design alignment: L4 consistent with requirement spec — no overrides.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 9 (ASSERT-010)
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 14 (machine-readable reports and failure diagnostics), diagnostics half
 - Depends on (no spec files): FIX-001 Send `api.request.params`; FIX-003 Drop FluentAssertions 8; report every failure
