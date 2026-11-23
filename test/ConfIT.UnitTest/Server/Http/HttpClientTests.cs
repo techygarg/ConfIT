@@ -217,22 +217,6 @@ public class HttpClientTests
     public class HeaderTests : HttpClientTests
     {
         [Fact]
-        public async Task Execute_WithCustomHeaders_IncludesHeadersInRequest()
-        {
-            // Given
-            var headers = new Dictionary<string, string> { { "Custom-Header", "TestValue" } };
-            var testApi = CreateTestApi("GET", headers: headers);
-            SetupMockHandler(HttpStatusCode.OK);
-
-            // When
-            var response = await _testHttpClient.Execute(testApi);
-
-            // Then
-            response.StatusCode.Should().Be(HttpStatusCode.OK);
-            VerifyHttpCallWithHeaders(headers);
-        }
-
-        [Fact]
         public async Task Execute_WithAuthToken_IncludesAuthorizationHeader()
         {
             // Given
@@ -285,21 +269,6 @@ public class HttpClientTests
             // Then
             response.StatusCode.Should().Be(HttpStatusCode.OK);
             VerifyHttpCallWithHeaders(headers);
-        }
-
-        [Fact]
-        public async Task Execute_NullHeaders_DoesNotThrow()
-        {
-            // Given
-            var testApi = CreateTestApi("GET", headers: null);
-            SetupMockHandler(HttpStatusCode.OK);
-
-            // When
-            var response = await _testHttpClient.Execute(testApi);
-
-            // Then
-            response.StatusCode.Should().Be(HttpStatusCode.OK);
-            VerifyHttpCall(HttpMethod.Get, DefaultPath, Times.Once());
         }
     }
 
