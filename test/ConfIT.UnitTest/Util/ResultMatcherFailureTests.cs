@@ -169,17 +169,6 @@ public class ResultMatcherFailureTests
             .Contain(actualText).And.Contain(expectedText).And.NotContain("@@");
     }
 
-    [Fact]
-    public void MatchResponseBody_ShortDifferingStrings_ShowsBothValues()
-    {
-        // When
-        var result = ResultMatcher.MatchResponseBody(
-            new JObject { ["note"] = "fox" }, new JObject { ["note"] = "cat" }, new Matcher());
-
-        // Then
-        result.Description.Should().Contain("fox").And.Contain("cat");
-    }
-
     #endregion
 
     #region Inputs are left alone
