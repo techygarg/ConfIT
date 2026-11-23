@@ -8,8 +8,9 @@ namespace ConfIT.Runner.Http;
 
 /// <summary>
 ///     Reads a response body into the <see cref="JToken" /> the rest of the pipeline works with, annotated with
-///     how it was read (<see cref="ResponseBodyInfo" />): an empty or whitespace-only body is JSON null, and a
-///     body that is not JSON is its raw text as a string. Reading never throws on content — not even for a
+///     how it was read (<see cref="ResponseBodyInfo" />): an empty or whitespace-only body is JSON null, JSON is
+///     parsed, XML is converted to JSON, text is a string, and a body that contradicts its JSON or XML content type
+///     is its raw text as a string. The raw text is always on the annotation. Reading never throws on content — not even for a
 ///     <c>charset</c> .NET does not know, which is read as UTF-8 — so the status code is always checked before
 ///     the body is looked at.
 /// </summary>
@@ -19,7 +20,7 @@ internal static class ResponseBodyReader
     {
         var text         = await ReadText(response.Content);
         var contentType  = response.Content.Headers.ContentType?.ToString();
-        var (body, kind) = Parse(text);
+        var (body, kind) = Parse(text, response.Content.Headers.ContentType?.MediaType);
 
         body.AddAnnotation(new ResponseBodyInfo(kind, contentType, text));
         return body;
@@ -40,18 +41,60 @@ internal static class ResponseBodyReader
         }
     }
 
-    private static (JToken Body, ResponseBodyKind Kind) Parse(string text)
+    private enum Declared { Unknown, Json, Xml, Text }
+
+    // The kind follows the media type of Content-Type (parameters and case ignored). Without a recognised type the
+    // body is JSON if it parses and text otherwise, so a service that omits the header keeps behaving as before.
+    private static (JToken Body, ResponseBodyKind Kind) Parse(string text, string? mediaType)
     {
         if (string.IsNullOrWhiteSpace(text))
             return (JValue.CreateNull(), ResponseBodyKind.Empty);
 
+        return Declare(mediaType) switch
+        {
+            Declared.Json => TryJson(text) is { } json
+                ? (json, ResponseBodyKind.Json)
+                : (new JValue(text), ResponseBodyKind.NotJson),
+            Declared.Xml => TryXml(text) is { } xml
+                ? (xml, ResponseBodyKind.Xml)
+                : (new JValue(text), ResponseBodyKind.NotJson),
+            Declared.Text => (new JValue(text), ResponseBodyKind.Text),
+            _ => TryJson(text) is { } parsed
+                ? (parsed, ResponseBodyKind.Json)
+                : (new JValue(text), ResponseBodyKind.Text)
+        };
+    }
+
+    private static Declared Declare(string? mediaType)
+    {
+        var type = mediaType?.ToLowerInvariant();
+        if (type is null) return Declared.Unknown;
+        if (type == "application/json" || type.EndsWith("+json")) return Declared.Json;
+        if (type is "application/xml" or "text/xml" || type.EndsWith("+xml")) return Declared.Xml;
+        return type.StartsWith("text/") ? Declared.Text : Declared.Unknown;
+    }
+
+    private static JToken? TryJson(string text)
+    {
         try
         {
-            return (JToken.Parse(text), ResponseBodyKind.Json);
+            return JToken.Parse(text);
         }
         catch (JsonReaderException)
         {
-            return (new JValue(text), ResponseBodyKind.NotJson);
+            return null;
+        }
+    }
+
+    private static JToken? TryXml(string text)
+    {
+        try
+        {
+            return XmlBodyConverter.ToJson(text);
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
         }
     }
 }

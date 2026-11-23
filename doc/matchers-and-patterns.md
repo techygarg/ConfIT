@@ -385,6 +385,7 @@ matcher:
 - **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`. Header and status assertions never touch the body comparison.
 - **Operators are checked before the request**: an unknown one (`startWith`) fails naming it and listing the valid ones; so does a wrong operand (`gt: many`), a missing `path` or an entry with no operator.
 - **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
+- `$.bodyText` is the raw response text of any body kind; an XML body is converted to JSON first (leaves are strings, see [Non-JSON responses](./test-file-format.md#non-json-responses)).
 - A date-like text in a JSON body arrives as a date; assert it with the `isIsoDateTime` matcher or a `pattern`, not with the text operators.
 
 📄 Live example: [`User.IntegrationTests/TestCase/14-assertions.yaml`](../example/User.IntegrationTests/TestCase/14-assertions.yaml)

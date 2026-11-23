@@ -194,7 +194,8 @@ public abstract class BaseTest : IDisposable
         TestApi testApi)
     {
         var failures = ResponseVerifier.Verify(
-            new ActualResponse((int)response.StatusCode, actualResponseBody, ResponseHeaders.From(response)),
+            new ActualResponse((int)response.StatusCode, actualResponseBody, ResponseHeaders.From(response),
+                ResponseBodyInfo.TextOf(actualResponseBody)),
             expectedResponseBody, testApi.Response, _config.CustomMatchers);
 
         if (failures.Count > 0)
@@ -263,8 +264,17 @@ public abstract class BaseTest : IDisposable
     protected virtual void SaveApiResponse(string apiResponseFolder, string testName, JToken response)
     {
         if (string.IsNullOrWhiteSpace(apiResponseFolder)) return;
-        if (ResponseBodyInfo.Of(response) is { Kind: ResponseBodyKind.Empty }) return;
-        File.WriteAllText($"{GetFullPath(apiResponseFolder)}/{testName.ToLower()}.json", response.ToString());
+        var info = ResponseBodyInfo.Of(response);
+        if (info is { Kind: ResponseBodyKind.Empty }) return;
+
+        // Text and XML are saved as the raw text they arrived as; everything else as JSON, as before.
+        var (extension, content) = info?.Kind switch
+        {
+            ResponseBodyKind.Text => ("txt", info.Text),
+            ResponseBodyKind.Xml  => ("xml", info.Text),
+            _                     => ("json", response.ToString())
+        };
+        File.WriteAllText($"{GetFullPath(apiResponseFolder)}/{testName.ToLower()}.{extension}", content);
     }
 
     #endregion

@@ -37,6 +37,17 @@ namespace User.Api.Controller
                 child5 = new { email = "child5@gmail.com", age = 40 },
             });
 
+        [HttpGet("api/examples/text")]
+        public ContentResult ExampleText() => Content("OK", "text/plain");
+
+        [HttpGet("api/examples/xml")]
+        public ContentResult ExampleXml() =>
+            Content("<user><id>7</id><name>Alice</name></user>", "application/xml");
+
+        [HttpGet("api/examples/xml-list")]
+        public ContentResult ExampleXmlList() =>
+            Content("<catalog><item><sku>A1</sku></item><item><sku>B2</sku></item></catalog>", "application/xml");
+
         [HttpGet("api/examples/4")]
         public IActionResult Example4() =>
             Ok(new

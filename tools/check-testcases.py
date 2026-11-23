@@ -499,12 +499,16 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
     status = response.get("statusCode")
     if status is None:
         report.error(path, name, "api.response.statusCode is missing")
-    elif usually_has_body(status) and "body" not in response and "bodyFromFile" not in response:
+    elif usually_has_body(status) and not any(key in response for key in ("body", "bodyFromFile", "bodyText")):
         report.warn(
             path, name,
             "api.response has no 'body' — an omitted body expects an EMPTY response, so this test "
             "fails when the %s response carries one. Use 'body: {}' when every field is claimed "
             "by a matcher." % status)
+
+    if "bodyText" in response and not isinstance(response["bodyText"], str):
+        report.error(path, name, "api.response.bodyText must be text (the raw response text, compared exactly) — "
+                                 "quote it")
 
     if case.get("mock") is not None:
         if suite_kind == "integration":
@@ -578,7 +582,7 @@ def check_match_settings(path, name, matcher, report):
 
 # The assertion operators are the dictionary in AssertionOperators.cs, read like the matcher and generator names.
 ASSERT_OPERATORS_SOURCE = "src/ConfIT/Matching/AssertionOperators.cs"
-ASSERT_PATH_ROOTS = ("$.body", "$.headers", "$.statusCode")
+ASSERT_PATH_ROOTS = ("$.body", "$.bodyText", "$.headers", "$.statusCode")
 VARIABLE_ONLY = re.compile(r"^\{\{[^}]+\}\}$")
 
 
@@ -606,7 +610,7 @@ def check_assertions(path, name, assertions, report):
             continue
         target = entry.get("path")
         if not isinstance(target, str) or not target.startswith(ASSERT_PATH_ROOTS):
-            report.error(path, name, "%s.path must start with $.body, $.headers or $.statusCode (got '%s')"
+            report.error(path, name, "%s.path must start with $.body, $.bodyText, $.headers or $.statusCode (got '%s')"
                          % (where, target))
         elif ("[*]" in target or ".." in target or "?(" in target) and entry.get("each") is not True:
             report.error(path, name, "%s: '%s' can select several values — add 'each: true' so every one is checked"

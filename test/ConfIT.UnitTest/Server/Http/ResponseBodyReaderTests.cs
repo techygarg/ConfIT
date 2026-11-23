@@ -99,14 +99,111 @@ public class ResponseBodyReaderTests
     [InlineData("<html><body>Bad Gateway</body></html>")]
     [InlineData("""{"id":""")]
     [InlineData("""{"id":7} trailing""")]
-    public async Task Read_ContentThatIsNotJson_ReturnsItsRawTextMarkedNotJson(string content)
+    public async Task Read_TextContentType_ReturnsItsRawTextMarkedText(string content)
     {
-        // When
+        // When — a text/* label makes the body text, whatever it looks like
         var (body, info) = await Read(content, "text/html");
 
         // Then
         body.Should().BeOfType<JValue>().Which.Value<string>().Should().Be(content);
+        info.Kind.Should().Be(ResponseBodyKind.Text);
+        info.Text.Should().Be(content);
+    }
+
+    #endregion
+
+    #region Body kind follows Content-Type
+
+    [Theory]
+    [InlineData("application/json", "Json")]
+    [InlineData("application/json; charset=utf-8", "Json")]
+    [InlineData("APPLICATION/JSON", "Json")]
+    [InlineData("application/problem+json", "Json")]
+    [InlineData("application/vnd.api+json", "Json")]
+    [InlineData(null, "Json")]
+    [InlineData("application/octet-stream", "Json")]
+    public async Task Read_JsonContentWithAJsonOrUnknownOrMissingType_IsJson(string? contentType, string kind)
+    {
+        // When
+        var (body, info) = await Read("""{"id":1}""", contentType);
+
+        // Then
+        info.Kind.ToString().Should().Be(kind);
+        body["id"]!.Value<int>().Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData("text/plain")]
+    [InlineData("text/html; charset=utf-8")]
+    [InlineData("text/csv")]
+    public async Task Read_JsonContentServedAsText_IsText(string contentType)
+    {
+        // When
+        var (body, info) = await Read("""{"id":1}""", contentType);
+
+        // Then — the kind follows the label, so the JSON stays text
+        info.Kind.Should().Be(ResponseBodyKind.Text);
+        body.Should().BeOfType<JValue>().Which.Value<string>().Should().Be("""{"id":1}""");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("application/octet-stream")]
+    public async Task Read_NonJsonContentWithAMissingOrUnknownType_IsText(string? contentType)
+    {
+        // When
+        var (body, info) = await Read("OK", contentType);
+
+        // Then
+        info.Kind.Should().Be(ResponseBodyKind.Text);
+        body.Value<string>().Should().Be("OK");
+    }
+
+    [Theory]
+    [InlineData("application/xml")]
+    [InlineData("text/xml")]
+    [InlineData("application/soap+xml; charset=utf-8")]
+    [InlineData("application/atom+xml")]
+    public async Task Read_WellFormedXmlWithAnXmlType_IsXmlConvertedToJson(string contentType)
+    {
+        // When
+        var (body, info) = await Read("<user><id>7</id><name>Alice</name></user>", contentType);
+
+        // Then
+        info.Kind.Should().Be(ResponseBodyKind.Xml);
+        info.Text.Should().Be("<user><id>7</id><name>Alice</name></user>");
+        body["user"]!["name"]!.Value<string>().Should().Be("Alice");
+    }
+
+    [Theory]
+    [InlineData("application/json", "<html>Bad Gateway</html>")]
+    [InlineData("application/problem+json", "oops")]
+    [InlineData("application/json", """{"id":""")]
+    [InlineData("application/xml", "<user><id>7</user>")]
+    [InlineData("text/xml", "not xml at all")]
+    [InlineData("application/xml", "<!DOCTYPE x [<!ENTITY e 'v'>]><x>&e;</x>")]
+    public async Task Read_BodyThatContradictsItsJsonOrXmlType_IsNotJsonWithItsRawText(string contentType, string content)
+    {
+        // When
+        var (body, info) = await Read(content, contentType);
+
+        // Then
         info.Kind.Should().Be(ResponseBodyKind.NotJson);
+        body.Should().BeOfType<JValue>().Which.Value<string>().Should().Be(content);
+        info.Text.Should().Be(content);
+    }
+
+    [Theory]
+    [InlineData("{\"id\":1}", "application/json")]
+    [InlineData("OK", "text/plain")]
+    [InlineData("<a/>", "application/xml")]
+    [InlineData("  padded  ", "text/plain")]
+    public async Task Read_AnyKind_KeepsTheRawTextOnTheAnnotation(string content, string contentType)
+    {
+        // When
+        var (_, info) = await Read(content, contentType);
+
+        // Then
         info.Text.Should().Be(content);
     }
 
@@ -126,14 +223,14 @@ public class ResponseBodyReaderTests
     }
 
     [Fact]
-    public async Task Read_UnknownCharsetWithNonJsonContent_ReturnsRawTextMarkedNotJson()
+    public async Task Read_UnknownCharsetWithTextContent_ReturnsRawTextMarkedText()
     {
         // When
         var (body, info) = await Read("service is down", "text/plain; charset=bogus-charset");
 
         // Then
         body.Value<string>().Should().Be("service is down");
-        info.Kind.Should().Be(ResponseBodyKind.NotJson);
+        info.Kind.Should().Be(ResponseBodyKind.Text);
         info.ContentType.Should().Be("text/plain; charset=bogus-charset");
     }
 

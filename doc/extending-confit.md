@@ -100,7 +100,7 @@ public class SignedRequestProcessor : ITestProcessor
 
 ### `After(TestApi testApi, JToken actualResponse)`
 
-Called after the HTTP response is received, before assertions run. `actualResponse` is the parsed JSON body — JSON null when the response is empty (a `204`), and the raw text as a string when the body is not JSON (that test then fails, since only JSON bodies can be asserted). Use `After` for side effects: writing response data to a shared store, triggering an audit log, or capturing state for diagnostics. It fires regardless of whether the test will pass or fail — do not treat it as a success callback.
+Called after the HTTP response is received, before assertions run. `actualResponse` is the parsed JSON body — JSON null when the response is empty (a `204`), and the raw text as a string when the body is text (or contradicts its JSON/XML content type); an XML body is its converted JSON object (that test then fails, since only JSON bodies can be asserted). Use `After` for side effects: writing response data to a shared store, triggering an audit log, or capturing state for diagnostics. It fires regardless of whether the test will pass or fail — do not treat it as a success callback.
 
 ### Factory pattern
 

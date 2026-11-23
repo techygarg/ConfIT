@@ -20,8 +20,12 @@ Two consequences:
 - **Omitting `body` asserts an empty response.** A `204` passes with no `body` key. Against a
   response that has a body it fails with `expected an empty body` — use `body: {}` when every
   field is claimed by a matcher.
-- **Only JSON bodies can be asserted.** A non-JSON body (an HTML error page, plain text) fails with
-  `response body is not JSON`, and a `body` against an empty response fails with
+- **The body kind follows the response `Content-Type`.** JSON (and `+json`, or no type) is compared as JSON;
+  `text/*` is a string at `$.body`; XML (`application/xml`, `text/xml`, `+xml`) is converted to JSON at `$.body`.
+  `bodyText` is an exact match on the raw text of any kind, and `$.bodyText` is addressable by `matcher.assert`
+  and `extract`. A body that contradicts its label (HTML behind `application/json`, malformed XML) fails with
+  `response body is not JSON` / `is not valid XML` and the content type; `body: {…}` against a text response
+  says a JSON body was expected and the response was text; a `body` against an empty response fails with
   `response body was empty`. A `204` only proves the status, so follow a delete with a read that
   proves it.
 

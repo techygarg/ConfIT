@@ -1,0 +1,69 @@
+# Text and XML responses — the body kind follows the response Content-Type.
+#
+#   text/*                        a string at $.body
+#   application/xml, text/xml,
+#   anything +xml                 converted to JSON at $.body (see doc/matchers-and-patterns.md for the rule)
+#   JSON, +json, or no type       JSON, as always (no type and not JSON: text)
+#
+# `bodyText` is an exact match against the raw response text for every kind, whitespace and line endings
+# included; $.bodyText is also available to `matcher.assert` and `extract`. A body that contradicts its label
+# (HTML behind application/json, malformed XML) fails with a message naming the content type.
+
+GetText_ExactAndByAssertion:
+  tags:
+    - non-json
+  api:
+    request:
+      method: GET
+      path: /api/examples/text
+    response:
+      statusCode: 200
+      bodyText: OK
+      body: OK                       # a text body is a string at $.body
+      matcher:
+        assert:
+          - path: $.bodyText
+            contains: O
+          - path: $.headers.content-type
+            startsWith: text/plain
+      extract:
+        healthText: $.bodyText
+
+GetXml_ConvertedAndRaw:
+  tags:
+    - non-json
+  api:
+    request:
+      method: GET
+      path: /api/examples/xml
+    response:
+      statusCode: 200
+      bodyText: "<user><id>7</id><name>Alice</name></user>"     # the raw text, exactly
+      body:                          # the converted JSON: the root is the one key, every leaf is a string
+        user:
+          id: "7"
+          name: Alice
+      matcher:
+        assert:
+          - path: $.body.user.name
+            eq: Alice
+
+GetXml_RepeatedElementsBecomeAnArray:
+  # One <item> would be an object; two are an array, so `count` and `each` apply.
+  tags:
+    - non-json
+  api:
+    request:
+      method: GET
+      path: /api/examples/xml-list
+    response:
+      statusCode: 200
+      matcher:
+        assert:
+          - path: $.body.catalog.item
+            count: 2
+          - path: $.body.catalog.item[*].sku
+            each: true
+            matches: '^[A-Z]\d$'
+          - path: $.bodyText
+            startsWith: "<catalog>"

@@ -166,6 +166,48 @@ On a mock interaction `params` does a different job: it is matched against the q
 
 📄 Live example: [`User.IntegrationTests/TestCase/09-query-params.yaml` — `SearchUser_ByQuery`](../example/User.IntegrationTests/TestCase/09-query-params.yaml)
 
+### Non-JSON responses
+
+The body kind follows the response `Content-Type` (parameters such as `charset` and the case are ignored):
+
+| Content-Type | Kind | `$.body` |
+|---|---|---|
+| `application/json`, anything `+json` | JSON | the parsed value |
+| `application/xml`, `text/xml`, anything `+xml` | XML | the XML converted to JSON (rule below) |
+| any other `text/*` | text | the text, as a string |
+| missing, or any other type | JSON if the body parses, otherwise text | the parsed value / the text |
+
+`$.bodyText` holds the **raw response text** for every kind, and `api.response.bodyText` is an exact match against it (whitespace and line endings count; use `matcher.assert` on `$.bodyText` for `contains` or `matches`):
+
+```yaml
+response:
+  statusCode: 200
+  bodyText: OK                  # exact raw text
+  body: OK                      # a text body is a string at $.body, so this is the same check
+  matcher:
+    assert:
+      - path: $.bodyText
+        contains: O
+  extract:
+    healthText: $.bodyText      # $.body and $.bodyText can be extracted
+```
+
+- An **omitted `body`** on a text or XML response is not compared exactly *when the test states what the text is* (`bodyText`, `matcher.assert` or `matcher.semantic`); a test that states nothing keeps the default for an omitted body, "expect an empty body". On a JSON response an omitted `body` always means empty.
+- `body` and `bodyText` may both be given; each is checked and both failures are reported.
+- `body: { … }` against a **text** response fails with `a JSON body was expected, but the response was text`.
+- `ITestProcessor.After`, the console log and `Verify` receive a JSON token: a string for text, the converted object for XML. `ApiResponseFolder` saves `.txt` for text and `.xml` (the raw XML) for XML, `.json` as before.
+- **Compatibility:** because the kind follows the label, JSON served as `text/*` is text. State it with `bodyText` or `matcher.assert` on `$.bodyText`, or fix the service's `Content-Type`.
+
+**XML conversion rule.** The root element is the only key of the object; an element with children is an object; a leaf is its text and **always a string** (`<id>7</id>` is `"7"`); attributes are `@name`; an element that repeats under one parent is an **array**, a single occurrence is an **object** (so assert a collection that may have one element with care, or use `count`/`each` on a path you know repeats); a DOCTYPE is rejected.
+
+```xml
+<user><id>7</id><name>Alice</name></user>        →  { "user": { "id": "7", "name": "Alice" } }
+<catalog><item><sku>A1</sku></item><item><sku>B2</sku></item></catalog>
+                                                  →  { "catalog": { "item": [ { "sku": "A1" }, { "sku": "B2" } ] } }
+```
+
+📄 Live example: [`User.IntegrationTests/TestCase/15-non-json-bodies.yaml`](../example/User.IntegrationTests/TestCase/15-non-json-bodies.yaml)
+
 ### Empty responses
 
 Leave `body` out to assert that the response has no body — a `204 No Content`, or a `201 Created` that answers with only a `Location` header:
@@ -184,7 +226,7 @@ An omitted or `null` `body` means "expect an empty body". A body that is empty o
 
 - **A response that has a body fails an omitted `body`.** The failure says `expected an empty body` and shows what arrived. Set `body` to assert it — use `body: {}` when matchers claim every field.
 - **`body: {}`, or any other body, fails against an empty response.** The failure says `response body was empty`. To expect an empty response, omit `body`.
-- **A body that is not JSON** (an HTML error page, plain text) cannot be compared with `body`. It fails with `response body is not JSON`, the response's content type and the start of the text — never with a parser exception, and never as a pass against a JSON string such as `body: OK`. Only JSON response bodies can be asserted.
+- **A body that contradicts its content type** (HTML behind `application/json`, malformed XML) fails with `response body is not JSON` (or `is not valid XML`), the response's content type and the start of the text — never with a parser exception. Text and XML responses are asserted as described in [Non-JSON responses](#non-json-responses).
 - **`extract` works without a body** for `$.statusCode` and `$.headers[...]`; a `$.body...` path matches nothing and fails.
 - Nothing is written to `ApiResponseFolder` for an empty response, and `ITestProcessor.After` receives a JSON null token.
 

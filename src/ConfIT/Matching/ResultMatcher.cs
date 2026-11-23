@@ -26,15 +26,30 @@ public static class ResultMatcher
         JToken actualResponse,
         JToken? expectedResponse,
         Matcher? matcher,
-        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null)
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null) =>
+        MatchResponseBody(actualResponse, expectedResponse, matcher, customMatchers, bodyTextStated: false);
+
+    /// <param name="bodyTextStated">The test also states the raw response text (<c>api.response.bodyText</c>).</param>
+    internal static MatchResult MatchResponseBody(
+        JToken actualResponse,
+        JToken? expectedResponse,
+        Matcher? matcher,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers,
+        bool bodyTextStated)
     {
+        var textIsStated = bodyTextStated || matcher is { Assert.Count: > 0 } or { Semantic.Count: > 0 };
+
         // Before DeepClone: a clone drops the annotation that says the body was empty or not JSON.
-        var bodyPresenceFailure = BodyPresence.Check(actualResponse, expectedResponse);
+        var bodyPresenceFailure = BodyPresence.Check(actualResponse, expectedResponse, textIsStated);
         if (bodyPresenceFailure is not null)
             return bodyPresenceFailure;
 
-        var actual   = actualResponse.DeepClone();
-        var expected = expectedResponse?.DeepClone();
+        // A text or XML response with no expected body, where the test states what the text is, is not compared
+        // exactly: the copy of the response stands in for it, so semantic matchers and assertions still run and the
+        // diff has nothing to report.
+        var notCompared = BodyPresence.IsNotCompared(actualResponse, expectedResponse, textIsStated);
+        var actual      = actualResponse.DeepClone();
+        var expected    = notCompared ? actual.DeepClone() : expectedResponse?.DeepClone();
 
         var failures = SemanticMatcher.Evaluate(actual, expected, matcher?.Semantic, customMatchers)
             .Select(failure => failure.Message)

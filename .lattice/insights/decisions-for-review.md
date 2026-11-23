@@ -161,3 +161,30 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** out of scope and risky for the other features.
 **Review if:** assertions on timestamps matter to your suites.
 **Undo:** n/a.
+
+## ASSERT-009 (non-JSON response bodies)
+
+**Decision:** an omitted `body` on a text or XML response is "not compared exactly" only when the test also states the text (`bodyText`, `matcher.assert` or `matcher.semantic`); a test that states nothing keeps FIX-002's "expected an empty body". **Narrower than the spec's literal wording.**
+**Options:** the literal reading (an omitted body on text/XML is never compared, so a test that states nothing passes against any text); editing the FIX-002 test for it.
+**Why:** the literal reading would let a 200 response carrying an HTML error page pass a test that asserts nothing about it, a silent weakening of FIX-002. Every spec scenario states something, so all hold.
+**Review if:** you want the literal behaviour (vacuous pass).
+**Undo:** the `textIsStated` parameter in `src/ConfIT/Matching/BodyPresence.cs` / `ResultMatcher.cs`.
+
+**Decision:** three existing tests were edited because the spec reverses their expectation: `ResponseBodyReaderTests` (a `text/html` or `text/plain` body is `Text`, not `NotJson`; two tests) and `EmptyBodyPipelineTests.Execute_TextResponseAndJsonStringExpected` (now `…_Passes`: text `OK` against `body: OK` passes, spec scenario 1). Nothing else was changed to pass.
+**Options:** keep them as they were (they would contradict the spec's acceptance criteria).
+**Why:** they pinned FIX-002's provisional rule "any non-JSON body is an error", which ASSERT-009 replaces. Their protective intent (a body that contradicts its label fails clearly) is covered by new tests.
+**Review if:** you disagree that a text body equal to an expected JSON string should pass.
+
+**Decision:** `ResponseBodyKind.NotJson` stays and now means "contradicts its declared JSON or XML type"; unknown or missing types fall back to JSON-if-it-parses-else-text.
+**Options:** rename it (touches ten unrelated tests).
+**Why:** its tests describe exactly that meaning; the new kinds sit beside it.
+
+**Decision:** XML leaves are always strings and a single element is an object while a repeated element is an array (Newtonsoft's rule, documented); DOCTYPEs are rejected.
+**Options:** infer numbers and booleans; force arrays by schema; XPath (the spec's "ask if untrustworthy").
+**Why:** one documented rule, no guessing; assertions on a collection that may have one element should use `count` on a path known to repeat.
+**Review if:** single-versus-repeated is too surprising for your XML services (then XPath is the next step).
+
+## Update: the readiness-probe flake is fixed (supersedes "Known flaky unit test")
+
+`HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.
+**Review if:** you would rather keep the helper out of the test project; it is test-only (`test/ConfIT.UnitTest/Server/Http/AppLauncherTests.cs`).

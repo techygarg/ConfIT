@@ -7,7 +7,7 @@ public class ResponseVerifierTests
         int actualStatus, int expectedStatus, JToken actualBody, JToken? expectedBody, Matcher? matcher = null,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? custom = null) =>
         ResponseVerifier.Verify(
-            new ActualResponse(actualStatus, actualBody, ResponseHeaders.Empty), expectedBody,
+            new ActualResponse(actualStatus, actualBody, ResponseHeaders.Empty, ResponseBodyInfo.TextOf(actualBody)), expectedBody,
             new HttpTestResponse { StatusCode = expectedStatus, Matcher = matcher }, custom);
 
     private static readonly JToken Alice = JToken.Parse("{'name': 'alice'}");

@@ -120,6 +120,14 @@ curl:
 
 ---
 
+## Text and XML responses
+
+- A body that **contradicts its content type** reads `response body is not JSON (content type: application/json)` (or `is not valid XML (content type: application/xml)`) with `expected:` and `actual:` lines showing the start of the body.
+- A JSON object expected against a **text** response reads `response body is not JSON (content type: text/plain) — a JSON body was expected, but the response was text`.
+- `bodyText` reads `Response bodyText mismatch:` with the expected and actual text JSON-escaped, so whitespace and line endings are visible.
+
+---
+
 ## Several failures in one run
 
 A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each [assertion](./matchers-and-patterns.md#assertions-assert), each `semantic` matcher, each `pattern`, then the body diff.

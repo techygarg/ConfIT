@@ -10,4 +10,8 @@ internal sealed record ResponseBodyInfo(ResponseBodyKind Kind, string? ContentTy
 {
     /// <summary>The annotation of a token the reader produced; null for any other token.</summary>
     internal static ResponseBodyInfo? Of(JToken token) => token.Annotation<ResponseBodyInfo>();
+
+    /// <summary>The raw response text of a token the reader produced; for any other token, its compact JSON.</summary>
+    internal static string TextOf(JToken token) =>
+        Of(token)?.Text ?? (token.Type == JTokenType.Null ? string.Empty : token.ToString(Newtonsoft.Json.Formatting.None));
 }

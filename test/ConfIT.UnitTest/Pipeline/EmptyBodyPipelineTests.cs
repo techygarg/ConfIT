@@ -348,17 +348,17 @@ public class EmptyBodyPipelineTests
     }
 
     [Fact]
-    public async Task Execute_TextResponseAndJsonStringExpected_StillFails()
+    public async Task Execute_TextResponseAndJsonStringExpected_Passes()
     {
-        // Given — the text OK would equal the JSON string "OK" if it were wrapped as a string token
+        // Given — ASSERT-009: a text body is a string at $.body, so `body: OK` is the text OK. FIX-002 failed this
+        // case while any non-JSON body was an error; the text kind makes it assertable.
         using var harness = new PipelineHarness(new StubResponse(Body: "OK", ContentType: TextContent));
 
         // When
         var outcome = await harness.Run(GetWithJsonStringBody);
 
         // Then
-        outcome.Passed.Should().BeFalse();
-        outcome.Message.Should().Contain("not JSON");
+        outcome.Passed.Should().BeTrue(outcome.Message);
     }
 
     #endregion

@@ -64,6 +64,7 @@ public static class VariableInjector
         api.Request.Body = InjectIntoJToken(api.Request.Body, scope);
         api.Response.Body = InjectIntoJToken(api.Response.Body, scope);
         api.Response.Headers = InjectIntoDictionary(api.Response.Headers, scope);
+        api.Response.BodyText = InjectIntoString(api.Response.BodyText, scope);
         InjectIntoAssertions(api.Response.Matcher?.Assert, scope);
     }
 

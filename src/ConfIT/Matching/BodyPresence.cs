@@ -18,15 +18,29 @@ internal static class BodyPresence
 
     private static readonly Regex WhitespaceRuns = new(@"\s+", RegexOptions.Compiled);
 
+    /// <param name="textIsStated">
+    ///     The test states what a text or XML response should be (<c>bodyText</c>, <c>matcher.assert</c> or
+    ///     <c>matcher.semantic</c>), so an omitted <c>body</c> does not also mean "expect an empty body".
+    /// </param>
     /// <returns>The failure, or null when the comparison can go on to the structural diff.</returns>
-    internal static MatchResult? Check(JToken actual, JToken? expected) =>
+    internal static MatchResult? Check(JToken actual, JToken? expected, bool textIsStated = false) =>
         expected is null or { Type: JTokenType.Null }
-            ? CheckExpectedEmpty(actual)
+            ? CheckExpectedEmpty(actual, textIsStated)
             : CheckExpectedBody(actual, expected);
 
+    /// <summary>
+    ///     True when the test expects no body, the response is text or XML, and the test states what that text should
+    ///     be: the body is then not compared exactly, because the raw text is what such a test asserts. A test that
+    ///     states nothing keeps the default for an omitted body, "expect an empty body".
+    /// </summary>
+    internal static bool IsNotCompared(JToken actual, JToken? expected, bool textIsStated) =>
+        textIsStated
+        && expected is null or { Type: JTokenType.Null }
+        && ResponseBodyInfo.Of(actual) is { Kind: ResponseBodyKind.Text or ResponseBodyKind.Xml };
+
     // A null actual is an empty body or the JSON literal null; either one is "no body".
-    private static MatchResult? CheckExpectedEmpty(JToken actual) =>
-        actual.Type == JTokenType.Null
+    private static MatchResult? CheckExpectedEmpty(JToken actual, bool textIsStated) =>
+        actual.Type == JTokenType.Null || IsNotCompared(actual, null, textIsStated)
             ? null
             : Mismatch(
                 "expected an empty body, but the response has a body",
@@ -41,18 +55,41 @@ internal static class BodyPresence
         ResponseBodyInfo.Of(actual) switch
         {
             { Kind: ResponseBodyKind.NotJson } received => NotJsonBody(received, expected),
+            { Kind: ResponseBodyKind.Text } received    => TextBody(received, expected),
             { Kind: ResponseBodyKind.Empty }            => EmptyResponseBody(expected),
-            { Kind: ResponseBodyKind.Json } or null     => null,
+            { Kind: ResponseBodyKind.Json or ResponseBodyKind.Xml } or null => null,
             var unhandled                               => throw new NotSupportedException(
                 $"Response body kind '{unhandled.Kind}' is not handled by BodyPresence.")
         };
 
+    // A body that contradicts its declared type: HTML behind an application/json label, or malformed XML.
     private static MatchResult NotJsonBody(ResponseBodyInfo received, JToken expected) =>
         Mismatch(
-            $"response body is not JSON (content type: {received.ContentType ?? "none"})",
+            IsXml(received.ContentType)
+                ? $"response body is not valid XML (content type: {received.ContentType})"
+                : $"response body is not JSON (content type: {received.ContentType ?? "none"})",
             expected: Excerpt(expected.ToString(Formatting.None)),
             actual:   Excerpt(received.Text),
-            hint:     "only JSON response bodies can be asserted");
+            hint:     IsXml(received.ContentType)
+                ? "the Content-Type says XML, but the body is not well-formed XML"
+                : "the Content-Type says JSON, but the body is not valid JSON");
+
+    // Text equals an expected JSON string (the diff compares them); against any other expected JSON it is a kind mismatch.
+    private static MatchResult? TextBody(ResponseBodyInfo received, JToken expected) =>
+        expected.Type == JTokenType.String
+            ? null
+            : Mismatch(
+                $"response body is not JSON (content type: {received.ContentType ?? "none"}) — " +
+                "a JSON body was expected, but the response was text",
+                expected: Excerpt(expected.ToString(Formatting.None)),
+                actual:   Excerpt(received.Text),
+                hint:     "assert text with `bodyText`, or with `matcher.assert` on $.bodyText");
+
+    private static bool IsXml(string? contentType)
+    {
+        var mediaType = contentType?.Split(';')[0].Trim().ToLowerInvariant();
+        return mediaType is not null && (mediaType is "application/xml" or "text/xml" || mediaType.EndsWith("+xml"));
+    }
 
     private static MatchResult EmptyResponseBody(JToken expected) =>
         Mismatch(
@@ -69,7 +106,7 @@ internal static class BodyPresence
             $"  {TestColor.Subtle(hint)}");
 
     private static string ReceivedText(JToken actual) =>
-        ResponseBodyInfo.Of(actual) is { Kind: ResponseBodyKind.NotJson } received
+        ResponseBodyInfo.Of(actual) is { Kind: ResponseBodyKind.NotJson or ResponseBodyKind.Text } received
             ? received.Text
             : actual.ToString(Formatting.None);
 

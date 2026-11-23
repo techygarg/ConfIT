@@ -8,6 +8,13 @@ public class VerifyOverrideTests
     private sealed class CountingTest(TestSuiteContext context) : BaseTest(context)
     {
         public int VerifyCalls { get; private set; }
+        public int SaveCalls { get; private set; }
+
+        protected override void SaveApiResponse(string apiResponseFolder, string testName, JToken response)
+        {
+            SaveCalls++;
+            base.SaveApiResponse(apiResponseFolder, testName, response);
+        }
 
         protected override void Verify(
             HttpResponseMessage response, JToken actualResponseBody, JToken expectedResponseBody, TestApi testApi)
@@ -44,6 +51,7 @@ public class VerifyOverrideTests
 
         // Then
         test.VerifyCalls.Should().Be(1);
+        test.SaveCalls.Should().Be(1);      // an override with the existing signature compiles and is still called
     }
 
     [Fact]

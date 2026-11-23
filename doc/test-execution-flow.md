@@ -165,7 +165,9 @@ test case (name + body)
         ▼
   Response body read
   • empty or whitespace-only → JSON null
-  • not JSON → the raw text, flagged so it can never match `body`
+  • kind from Content-Type: JSON → parsed, XML → converted to JSON, text → a string
+    (no recognised type: JSON if it parses, else text); the raw text is kept for $.bodyText
+  • a body that contradicts its JSON/XML label → its raw text, flagged so it can never match `body`
   • never throws — the status code is checked before the body
         │
         ▼

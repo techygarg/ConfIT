@@ -144,9 +144,9 @@ Existing JSON tests, including those against services with sloppy content types,
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [assert-009-non-json-response-bodies.md](../../context/assert-009-non-json-response-bodies.md)
+- Design override: none — the L4 contracts match this spec
+- Design alignment: L4 consistent with requirement spec — no overrides.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 8 (ASSERT-009); response handling in section 3.2
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 1 (empty and non-JSON responses)
 - Depends on: [ASSERT-008 Assertion Expressions and More Matchers](assert-008-assertion-expressions.md); FIX-002 Empty and bodyless responses (no spec file)

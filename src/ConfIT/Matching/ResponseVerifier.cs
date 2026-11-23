@@ -1,12 +1,14 @@
 using System.Net;
 using ConfIT.Model;
+using ConfIT.Reporting;
+using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
 
 /// <summary>
 ///     Runs every check one test makes on a response and returns what failed, so a single run reports everything
 ///     that is wrong instead of the first thing. The status code is checked first but never stops the checks that
-///     follow: then the headers, the assertions, then the body. Later checks (call verification) are added here, in
+///     follow: then the headers, the assertions, the exact response text, then the body. Later checks (call verification) are added here, in
 ///     report order.
 /// </summary>
 internal static class ResponseVerifier
@@ -34,12 +36,28 @@ internal static class ResponseVerifier
 
         if (expected.Matcher?.Assert is { Count: > 0 } rules)
             failures.AddRange(AssertionEvaluator.Evaluate(
-                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers)));
+                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers, actual.BodyText)));
 
-        var body = ResultMatcher.MatchResponseBody(actual.Body, expectedBody, expected.Matcher, customMatchers);
+        if (expected.BodyText is not null && actual.BodyText != expected.BodyText)
+            failures.Add(BodyTextMismatch(expected.BodyText, actual.BodyText));
+
+        var body = ResultMatcher.MatchResponseBody(
+            actual.Body, expectedBody, expected.Matcher, customMatchers, bodyTextStated: expected.BodyText is not null);
         failures.AddRange(body.Failures);
 
         return failures;
+    }
+
+    // The raw text is shown JSON-escaped, so whitespace and line endings, which count, are visible.
+    private static string BodyTextMismatch(string expected, string actual) =>
+        $"{TestColor.Error("Response bodyText mismatch:")}\n\n" +
+        $"  {TestColor.Expected("expected:")} {Escaped(expected)}\n" +
+        $"  {TestColor.Actual("actual:")}   {Escaped(actual)}";
+
+    private static string Escaped(string text)
+    {
+        var json = JsonConvert.ToString(text);
+        return json.Length <= 300 ? json : json[..300] + "…";
     }
 
     // "201 (Created)"; a number that is not a defined status code is shown on its own.
@@ -48,4 +66,4 @@ internal static class ResponseVerifier
 }
 
 /// <summary>The parts of a service's answer that are verified.</summary>
-internal sealed record ActualResponse(int StatusCode, JToken Body, ResponseHeaders Headers);
+internal sealed record ActualResponse(int StatusCode, JToken Body, ResponseHeaders Headers, string BodyText);
