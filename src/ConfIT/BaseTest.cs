@@ -156,6 +156,7 @@ public abstract class BaseTest : IDisposable
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
             AssertionEvaluator.Validate(resolvedCase.Api.Response.Matcher?.Assert);
+            MockResponseRules.RejectMockOnlyFields(resolvedCase.Api.Response, testName);
             var plan = ExecutionPlan.From(resolvedCase.Api, HttpClient.Timeout);
             delayAfter = plan.DelayAfter;
             HttpMockServer?.Initialize(resolvedCase.Mock);

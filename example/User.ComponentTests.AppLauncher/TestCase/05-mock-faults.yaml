@@ -1,0 +1,210 @@
+# A dependency that is slow, drops the line or answers with something unexpected.
+#
+# On a mock response (a stub's `response`, or one entry of its `responses`):
+#   delayMs      wait this long before answering
+#   fault        emptyResponse  — drop the connection before any byte of a response
+#                malformedChunk — send the status line and part of the body, then drop it
+#   bodyText     a text or XML body, sent as written (not JSON-encoded)
+#   contentType  the stub's Content-Type; JSON is assumed only when this and the stub's own headers set none
+# The service under test sees a failed call for a fault (no connection reset is offered). These fields belong to
+# mock responses only: on `api.response` they fail the test before the request.
+#
+# The example provider (appsettings: JustAnotherService.TimeoutMs = 1000) maps what it sees: a timeout is a 504,
+# a dropped connection or an answer that is not JSON is a 502, and a 5xx or a dropped connection is tried a second
+# time. Each test asserts the service's mapped outcome, not the exact exception.
+# `body: &valid_body` is a YAML anchor, as in 01-user-lifecycle.yaml.
+
+CreateUser_DependencyTooSlow:
+  # 1.5 s against a 1 s timeout. (No `verify` here: the server logs a delayed call only once it has answered.)
+  tags:
+    - mock-faults
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          delayMs: 1500
+          body: &valid_body
+            isValid: true
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: slow-dependency
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 504
+      body:
+        error:
+          status: 504
+          code: GatewayTimeout
+          description: The dependency did not answer in time
+
+CreateUser_DependencyKeepsDroppingTheConnection:
+  # emptyResponse on every call: the service tries twice, then answers 502.
+  tags:
+    - mock-faults
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          fault: emptyResponse
+        verify:
+          count: 2
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: dropped-dependency
+        email: "{{email}}"
+        age: 31
+    response:
+      statusCode: 502
+      body:
+        error:
+          status: 502
+          code: BadGateway
+          description: The dependency returned no usable answer
+
+CreateUser_DependencyDropsOnceThenRecovers:
+  # A sequence: the first call is cut short mid-body (malformedChunk), the second is healthy.
+  tags:
+    - mock-faults
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        responses:
+          - fault: malformedChunk
+          - statusCode: 200
+            body: *valid_body
+        verify:
+          count: 2
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: recovering-dependency
+        email: "{{email}}"
+        age: 32
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+CreateUser_DependencyFailsThenAnswersSlowlyInsideASequence:
+  # A 500, then a 200 that takes 300 ms (inside the 1 s timeout): a delay inside a sequence.
+  tags:
+    - mock-faults
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        responses:
+          - statusCode: 500
+          - statusCode: 200
+            delayMs: 300
+            body: *valid_body
+        verify:
+          count: 2
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: slow-recovery
+        email: "{{email}}"
+        age: 33
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+CreateUser_DependencyAnswersWithPlainText:
+  # Text where the service expects JSON: `bodyText` is sent as written, with the stated content type.
+  tags:
+    - mock-faults
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          contentType: text/plain
+          bodyText: OK
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: text-dependency
+        email: "{{email}}"
+        age: 34
+    response:
+      statusCode: 502
+      body:
+        error:
+          status: 502
+          code: BadGateway
+          description: The dependency returned no usable answer

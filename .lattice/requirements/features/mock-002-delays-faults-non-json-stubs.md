@@ -127,9 +127,11 @@ A field in the wrong place, or with an impossible value, is reported before any 
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [mock-002-delays-faults-non-json-stubs.md](../../context/mock-002-delays-faults-non-json-stubs.md)
+- Design override: faults are implemented by this library's own provider (`HttpContext.Abort()`), not WireMock's `FaultType`: verified against the real 2.8.0 engine, its built-in `EMPTY_RESPONSE` answers a normal 200 with an empty body and `MALFORMED_RESPONSE_CHUNK` a 200 with garbage, so neither fails "at the connection level" as the acceptance criteria require. Names, DSL and behaviour are the spec's; the "no connection reset" limit stands.
+- Design override: mock-only fields on `api.response` are rejected when the test starts (before the plan, the mocks and the request), not when the file loads, so a bad definition fails its own test.
+- Design override: the example provider's timeout in test settings is 1000 ms, not 200 ms (a cold first outbound call can take several hundred ms and every existing test runs under the setting); the slow stub uses `delayMs: 1500`.
+- Design alignment: otherwise L4 is consistent with this spec; the spec's Technical Constraint that the engine "offers only the two faults named here" is superseded by the first override above.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 14 (MOCK-002)
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 8 (sequenced responses, delays, faults)
 - Depends on: [MOCK-001 Call Verification and Response Sequencing](mock-001-call-verification-and-sequencing.md) (cross-epic: Reduce Team Friction) — the `responses` list this feature extends

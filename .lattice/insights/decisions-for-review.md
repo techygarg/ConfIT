@@ -265,6 +265,32 @@ These four were put to the user and approved; they are recorded so the later fea
 **Decision:** the example provider (`JustAnotherServiceProvider`) now tries a dependency call a second time on a 5xx, with a fresh request each time. The integration suite is unaffected (the real dependency does not fail); all existing component tests pass unchanged.
 **Why:** the spec requires it so the examples can prove a 500-then-200 sequence; the red proof (provider without the retry makes `CreateUser_DependencyFailsOnce` fail) is recorded in the context doc.
 
+## MOCK-002 (delays, faults and non-JSON stubs)
+
+**Decision:** `fault` is implemented by ConfIT's own provider (it aborts the connection through the `HttpContext`), not by WireMock.Net's built-in `FaultType`.
+**Options:** use `FaultType.EMPTY_RESPONSE` / `MALFORMED_RESPONSE_CHUNK`; defer faults (the spec's trigger is "fault behaviour differs by platform").
+**Why:** probed against the real 2.8.0 engine before designing: the built-in faults answer a normal `200` with an empty body (or garbage bytes) and never drop the connection, so a service handles them as responses and the spec's acceptance criteria ("the call fails at the connection level") could not hold. The roadmap's premise about the engine was wrong. Aborting the connection is the web server's behaviour, so it does not vary by OS (checked on macOS only; Linux CI will confirm). No connection-reset is offered, as the spec said.
+**Review if:** you would rather keep the engine's own fault types and accept the weaker behaviour, or you want a true RST fault.
+
+**Decision:** the mock-only-field check on `api.response` (`delayMs`, `fault`, `contentType`) runs when the test starts, not when the file loads.
+**Options:** a `TestReader` validator (the spec's "when the test file is hydrated" read as load time).
+**Why:** a bad definition then fails its own test, not every test of the class, and hand-wired suites get it too; consistent with FLOW-006's settings. It still fails before any request.
+
+**Decision:** the example provider's timeout in the component-test settings is 1000 ms, and the slow stub uses `delayMs: 1500`; the spec said 200 ms.
+**Options:** 200 ms.
+**Why:** every existing component test runs under this setting and a cold first outbound call can take several hundred milliseconds; 200 ms would be a flake risk across the whole suite for no extra coverage.
+
+**Decision:** a stub's own `Content-Type` in `headers` is now honoured; the JSON default applies only when neither `contentType` nor that header sets one. Setting both is an error. A `bodyText` stub with no `contentType` is served as `application/json` (the spec's literal rule).
+**Options:** leave the overwrite (a custom header silently lost); default `bodyText` to `text/plain`.
+**Why:** the spec requires the first; the second would be a rule the spec did not state. Existing JSON stubs are unchanged.
+**Review if:** you want `bodyText` to default to `text/plain`.
+
+**Decision:** the example provider retries once on a 5xx **or a dropped connection**, never on a timeout or an unparsable answer, and an empty body still deserializes to `null` as before.
+**Why:** lets one example show "drops once, then recovers" and another "keeps dropping: 502"; retrying a timeout would double the wait; leaving the empty-body path alone keeps the existing behaviour for an unmatched mock.
+
+**Decision:** WireMock response templating stays deferred (see `.lattice/insights/deferred-must-haves.md`).
+**Why:** its `{{ }}` collides with ConfIT's own variable injection into mock bodies.
+
 ## Update: the readiness-probe flake is fixed (supersedes "Known flaky unit test")
 
 `HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.

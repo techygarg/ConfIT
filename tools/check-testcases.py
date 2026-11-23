@@ -557,6 +557,10 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
     if "bodyText" in response and not isinstance(response["bodyText"], str):
         report.error(path, name, "api.response.bodyText must be text (the raw response text, compared exactly) — "
                                  "quote it")
+    for mock_only in ("delayMs", "fault", "contentType"):
+        if mock_only in response:
+            report.error(path, name, "api.response.%s applies to mock responses only; remove it from the test's own "
+                                     "expectation" % mock_only)
 
     if case.get("mock") is not None:
         if suite_kind == "integration":
@@ -570,6 +574,47 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
         report.warn(path, name, "no 'tags:' — this test is skipped whenever the tag filter is active")
 
     check_fixture_files(path, name, case, folders, root, report)
+
+
+# The fault names are read from the library for the same reason as the matcher and generator names.
+FAULT_SOURCE = "src/ConfIT/Runner/Mock/MockFault.cs"
+
+
+def mock_faults():
+    """Names from MockFault's Kinds dictionary, or None when the source is unavailable."""
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, FAULT_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', open(path, encoding="utf-8-sig").read())
+    return set(names) or None
+
+
+def check_mock_response(path, name, response, where, report):
+    """One mock response (a stub's `response`, or an entry of `responses`): the rules of MockResponseRules.Validate
+    (src/ConfIT/Runner/Mock/MockResponseRules.cs), reported before the suite runs."""
+    if not isinstance(response, dict):
+        return
+    fault = response.get("fault")
+    if fault is None and response.get("statusCode") is None:
+        report.error(path, name, "%s: a mock response needs a 'statusCode' (or a 'fault')" % where)
+    if "delayMs" in response and (not whole_milliseconds(response["delayMs"]) or response["delayMs"] < 0):
+        report.error(path, name, "%s: delayMs must be a whole number, 0 or more, got '%s'" % (where, response["delayMs"]))
+    if fault is not None:
+        faults = mock_faults()
+        if not isinstance(fault, str) or (faults is not None and fault.lower() not in {f.lower() for f in faults}):
+            report.error(path, name, "%s: fault '%s' is not supported; use %s (a connection reset is not offered)"
+                         % (where, fault, " or ".join(sorted(faults)) if faults else "a supported fault"))
+        if response.get("body") is not None or response.get("bodyText") is not None or response.get("bodyFromFile"):
+            report.error(path, name, "%s: 'fault' cannot be combined with 'body' or 'bodyText'; a faulted call has no body" % where)
+    if response.get("bodyText") is not None and not isinstance(response["bodyText"], str):
+        report.error(path, name, "%s: bodyText must be text — quote it" % where)
+    if response.get("bodyText") is not None and (response.get("body") is not None or response.get("bodyFromFile")):
+        report.error(path, name, "%s: has both 'body' and 'bodyText'; a stub returns one body" % where)
+    headers = response.get("headers")
+    if (response.get("contentType") is not None and isinstance(headers, dict)
+            and any(str(key).strip().lower() == "content-type" for key in headers)):
+        report.error(path, name, "%s: has both 'contentType' and a Content-Type header; use one" % where)
 
 
 def check_mock(path, name, mock, report):
@@ -588,14 +633,17 @@ def check_mock(path, name, mock, report):
         responses = interaction.get("responses")
         if has_response and responses is not None:
             report.error(path, name, "%s has both 'response' and 'responses' — use one of them" % where)
+        if has_response:
+            check_mock_response(path, name, interaction["response"], where + ".response", report)
         if responses is not None:
             if not isinstance(responses, list) or not responses:
                 report.error(path, name, "%s: 'responses' must be a list with at least one response" % where)
             else:
-                for entry in responses:
-                    if not isinstance(entry, dict) or entry.get("statusCode") is None:
-                        report.error(path, name, "%s: every entry of 'responses' needs a 'statusCode'" % where)
-                        break
+                for number, entry in enumerate(responses):
+                    if not isinstance(entry, dict):
+                        report.error(path, name, "%s: responses[%d] must be a mapping" % (where, number))
+                    else:
+                        check_mock_response(path, name, entry, "%s.responses[%d]" % (where, number), report)
 
         verify = interaction.get("verify")
         if verify is None:

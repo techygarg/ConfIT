@@ -287,6 +287,8 @@ Each interaction declares what incoming request to match and what response to re
 
 Mock interactions also support `bodyFromFile` and `override` on both the request and response sides.
 
+Four more fields on a mock response make a stub slow, broken or non-JSON — `delayMs`, `fault` (`emptyResponse` or `malformedChunk`: the connection is dropped), `bodyText` and `contentType` — see [Slow and broken dependencies](./mock-interactions.md#slow-and-broken-dependencies) and [Text and XML stubs](./mock-interactions.md#text-and-xml-stubs); `delayMs`, `fault` and `contentType` belong to mock responses only and are rejected on `api.response`.
+
 Three more keys check and shape what the service does with its dependencies — `responses` (a list served in call order, the last repeating, instead of `response`), `verify` (`count`, or `min` and/or `max`, optionally narrowed by `body` and `headers`) and `mock.strict` (fail on a call no stub matched). They are described, with examples, in [Mock Interactions](./mock-interactions.md#serving-several-responses-in-order--responses).
 
 📄 Live example: [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)

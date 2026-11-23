@@ -109,8 +109,12 @@ The `response` object declares what WireMock returns when the request matches.
 | `bodyFromFile` | string | Load the response body from a file — see [test-file-format.md](./test-file-format.md) |
 | `override` | object | Deep-merge on top of `bodyFromFile` — see [test-file-format.md](./test-file-format.md) |
 | `headers` | object | Additional response headers to include |
+| `bodyText` | string | A text or XML body, sent as written — see [Text and XML stubs](#text-and-xml-stubs) |
+| `contentType` | string | The stub's `Content-Type` — see [Text and XML stubs](#text-and-xml-stubs) |
+| `delayMs` | integer | Wait this many milliseconds before answering — see [Slow and broken dependencies](#slow-and-broken-dependencies) |
+| `fault` | string | Drop the connection instead of answering: `emptyResponse` or `malformedChunk` |
 
-`Content-Type: application/json` is always added automatically. Headers declared in `headers` are merged on top of it.
+The `Content-Type` is `contentType` when set, otherwise the one in the stub's own `headers`, otherwise `application/json` — so every JSON stub is unchanged, and a stub is never forced to JSON against its own header. Setting both `contentType` and a `Content-Type` header is an error.
 
 **Example — return a specific status with a body and custom header:**
 
@@ -131,6 +135,50 @@ The `response` object declares what WireMock returns when the request matches.
 📄 Live example: [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)
 
 ---
+
+## Slow and broken dependencies
+
+A dependency that never fails or slows down is not the dependency you have. Two fields on a mock response (a stub's `response`, or an entry of `responses`) make a stub behave like the real thing on a bad day:
+
+```yaml
+- request: { method: GET, path: /api/demo }
+  response:
+    statusCode: 200
+    delayMs: 1500            # answer after 1.5 s
+- request: { method: GET, path: /api/other }
+  response:
+    fault: emptyResponse     # drop the connection
+```
+
+- **`delayMs`** waits that long from receiving the request until the response starts; `0` or absent adds nothing. A delay also applies to a `fault` (slow, then dropped). Use it with the service's own timeout: a stub slower than the timeout shows what the service does when it gives up.
+- **`fault: emptyResponse`** drops the connection before any byte of a response; **`fault: malformedChunk`** sends the status line and the start of the body, then drops it. Either way the service's HTTP client reports a **failed call**, not a response, which is the path a timeout-and-fallback or error-mapping branch takes. A faulted call needs no `statusCode`, and `fault` cannot be combined with `body` or `bodyText`.
+- **The limit:** no *connection reset* is offered, and the exact exception the client raises depends on the client (an `HttpRequestException` for .NET). WireMock.Net 2.8's own fault types were not used: they answer a normal `200` (an empty body, or garbage bytes), so a service would handle them as responses; ConfIT drops the connection itself.
+- A faulted or delayed call is still counted by [`verify`](#checking-what-the-service-called--verify) and by `strict` mode, except that the server records a *delayed* call only once it has answered, so a test that gives up before then should not `verify` that stub.
+- Both work inside `responses`: a sequence can be slow and then fast, or faulty and then healthy, which is how a dependency that fails once and recovers is written.
+- `delayMs` below 0, an unsupported `fault` (the error names the supported ones), `fault` with a body, and `body` together with `bodyText` fail the test before any request, naming the interaction. They belong to mock responses only: on `api.response` they fail the test with an error naming the field.
+
+## Text and XML stubs
+
+A stub answers JSON unless told otherwise. For a dependency that answers with plain text or XML, give the text as `bodyText` and its type as `contentType`:
+
+```yaml
+- request: { method: GET, path: /api/health }
+  response:
+    statusCode: 200
+    contentType: text/plain
+    bodyText: OK                       # sent as OK, not as the JSON string "OK"
+- request: { method: GET, path: /api/user/7 }
+  response:
+    statusCode: 200
+    contentType: application/xml
+    bodyText: "<user><id>7</id></user>"
+```
+
+- `bodyText` is sent as written and takes `{{variables}}` like any mock body. A stub has one body: `body` and `bodyText` together is an error.
+- Set `contentType` whenever you use `bodyText`: without it the stub is served as `application/json`, like every stub that sets no type.
+- Setting the type through `headers: { Content-Type: text/csv }` works too, and is no longer overwritten with JSON.
+
+📄 Live example: [`User.ComponentTests/TestCase/16-mock-faults.yaml`](../example/User.ComponentTests/TestCase/16-mock-faults.yaml) (also run against the service as a real process in [`User.ComponentTests.AppLauncher/TestCase/05-mock-faults.yaml`](../example/User.ComponentTests.AppLauncher/TestCase/05-mock-faults.yaml))
 
 ## Serving several responses in order — `responses`
 
@@ -362,3 +410,6 @@ Each unmatched entry is one outbound call, with its method, path, query and body
 | `verify.count` / `min` / `max` | interaction | no | How many times the service must have called the stub |
 | `verify.body` / `headers` | interaction | no | Count only calls carrying these |
 | `mock.strict` | mock | no | Fail the test on any call no stub matched |
+| `delayMs` | response | no | Wait before answering, in milliseconds |
+| `fault` | response | no | `emptyResponse` or `malformedChunk`: drop the connection |
+| `bodyText` / `contentType` | response | no | A text or XML body and its `Content-Type` |

@@ -73,12 +73,20 @@ public class HttpMockServer : IDisposable
             throw new InvalidDataException($"{label}: 'responses' is empty; list at least one response");
         if (interaction.Responses?.Any(entry => entry is null) == true)
             throw new InvalidDataException($"{label}: an entry of 'responses' is empty");
+        ValidateResponseFields(interaction, label);
         if (interaction.Verify is null) return;
 
         if (interaction.ResponseEntries.Count == 0)
             throw new InvalidDataException($"{label}: 'verify' needs a 'response' or 'responses' to count calls to");
 
         CallChecker.Validate(interaction.Verify, label);
+    }
+
+    private static void ValidateResponseFields(MockInteraction interaction, string label)
+    {
+        for (var index = 0; index < interaction.ResponseEntries.Count; index++)
+            MockResponseRules.Validate(interaction.ResponseEntries[index],
+                interaction.Responses is null ? label : $"{label} responses[{index}]");
     }
 
     private MockStub SetUpMock(MockInteraction interaction)
@@ -103,12 +111,27 @@ public class HttpMockServer : IDisposable
         return new MockStub(id, MockStub.Describe(interaction.Request), interaction.Verify);
     }
 
-    private static IResponseProvider BuildResponse(HttpTestResponse response) =>
-        (IResponseProvider)Response.Create()
+    // A fault drops the connection; anything else is a WireMock reply. Either may wait first (`delayMs`). The
+    // Content-Type is the stub's `contentType`, else its own Content-Type header, else JSON, so a text or XML stub
+    // is never sent as JSON and an existing JSON stub is unchanged.
+    private static IResponseProvider BuildResponse(HttpTestResponse response)
+    {
+        var delay = TimeSpan.FromMilliseconds(response.DelayMs ?? 0);
+        if (response.Fault is { } fault)
+            return new FaultResponseProvider(MockFault.Parse(fault, "fault"), delay);
+
+        var reply = Response.Create()
             .WithStatusCode(response.StatusCode)
             .WithHeadersIfProvided(response.Headers)
-            .WithHeader("Content-Type", "application/json")
-            .WithBodyIfProvided(response.Body);
+            .WithHeader("Content-Type", response.ContentType?.Trim() ?? MockResponseRules.ContentTypeHeader(response) ?? "application/json");
+
+        if (delay > TimeSpan.Zero)
+            reply.WithDelay(delay);
+
+        return (IResponseProvider)(response.BodyText is not null
+            ? reply.WithBody(response.BodyText)
+            : reply.WithBodyIfProvided(response.Body));
+    }
 
     #region Verification
 

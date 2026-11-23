@@ -100,6 +100,9 @@ Component-specific instincts:
   service really called it, and how often, is `verify:` (`count`, or `min`/`max`); a call the test did not declare
   fails the test with `mock.strict: true`. All three run once, after the last attempt. See
   `User.ComponentTests/TestCase/15-mock-verification.yaml` and `doc/mock-interactions.md`.
+- A dependency that is slow, drops the line or answers in the wrong format is `delayMs`, `fault` (`emptyResponse` or
+  `malformedChunk`) and `bodyText` + `contentType` on the stub's response, alone or inside `responses:`. Pair a delay
+  with the service's own timeout setting. See `User.ComponentTests/TestCase/16-mock-faults.yaml`.
 
 ## Step 5 — Verify
 

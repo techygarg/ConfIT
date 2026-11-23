@@ -93,6 +93,8 @@ public static class VariableInjector
         {
             response.Body = InjectIntoJToken(response.Body, scope);
             response.Headers = InjectIntoDictionary(response.Headers, scope);
+            response.BodyText = InjectIntoString(response.BodyText, scope);
+            response.ContentType = InjectIntoString(response.ContentType, scope);
         }
 
         if (interaction.Verify is { } verify)
