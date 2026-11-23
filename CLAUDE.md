@@ -58,7 +58,7 @@ make test         # unit + component tests only
 make unit         # unit tests only
 make component    # component tests only (service in-process)
 make component.applauncher  # component tests with User.Api started as a real process
-make integration  # wipe DB, start services, run integration tests, stop services
+make integration  # wipe DB, start services, run integration tests, run the `rerunnable` tests again, stop services
 make skills       # validate the agent skills' scripts against every example suite
 make ci           # full pipeline: build + unit + component + component.applauncher + skills + integration
 make clean        # stop services, remove build artefacts and SQLite DB
@@ -261,6 +261,8 @@ Full structure reference:
 - **`body` (on `api.response`)** — omitted or `null` expects an *empty* body: a `204` passes with no `body` key, and a response that carries a body fails with `expected an empty body`. `body: {}` against an empty response fails with `response body was empty`; a body that is not JSON fails with `response body is not JSON`. The status code is always checked first; `extract` works on a bodyless response for `$.statusCode` and `$.headers[...]`
 - **`matcher.ignore`** — fields removed from both sides before comparison; use `__` as path separator for nesting (e.g., `address__city`)
 - **`matcher.pattern`** — field validated against regex, then excluded from structural diff; same `__` separator for nesting
+- **`vars`** — a test-level map of named values, evaluated once per test in declaration order before anything else is injected and stored even when the test fails; reached as `{{name}}` inside the test (a test's own var wins over a same-named extracted one) and as `{{Test.name}}` from other tests, never by short name. The same name in both `vars` and `extract` is a `VariableCollisionException`; a name repeated inside `vars` is not detected (the file format keeps the last of a repeated key)
+- **`{{$generator}}`** — `$uuid`, `$now` / `$now(+1d)`, `$timestamp`, `$randomInt(a,b)`, `$randomString(n)`, `$randomEmail`, `$runId`; usable wherever `{{variable}}` is, evaluated afresh per occurrence (`$runId` is stable per process; `CONFIT_RUN_ID` overrides it). A whole-value generator keeps its type (`$randomInt` and `$timestamp` are numbers, `$now` is a string — assert a response time with `isIsoDateTime`). `$`-names are recognised before any variable lookup; an unknown one, or a bad argument, throws `InvalidGeneratorException`. The names are the `["name"] =` dictionary in `Variable/ValueGenerators.cs`, which `tools/check-testcases.py` reads
 - **`tags`** — matched against the env var named by `filter.envVariable` (`TEST_TAGS` in the examples); tests without matching tags are skipped
 
 ---
@@ -307,6 +309,7 @@ Recently shipped along this direction:
 - **YAML test definition support** — `.yaml`/`.yml` files are read alongside JSON via `YamlConverter`
 - **Semantic response matchers** — `matcher.semantic` resolves built-in named matchers (`isUuid`, `isIsoDate`, `isEmail`, ...) plus consumer-registered matchers via `SuiteConfig.CustomMatchers`, alongside `ignore` and `pattern`
 - **Array-wildcard matcher segments** — a literal `*` segment in `ignore`/`pattern` paths (e.g. `errors__*__path`) matches across every element of an array regardless of length; see `Matching/ResultMatcher.cs`
+- **Generated data and test variables** — `{{$uuid}}`/`{{$randomEmail}}`/... generators and a test-level `vars:` block (`Variable/ValueGenerators.cs`, `Variable/VariableInjector.cs`), so a suite can run twice against an environment that keeps its data; `make integration` runs the `rerunnable`-tagged tests a second time to prove it
 - **GraphQL request support** — a `graphql` block (`query`/`queryFromFile`/`variables`/`operationName`) on `api.request` or a mock interaction's `request` compiles to the standard `{ query, variables, operationName }` body at hydration time (`Reader/TestCaseResolver.cs`), not execution time; see `doc/graphql-support.md`
 
 Still ahead:

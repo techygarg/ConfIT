@@ -1,7 +1,7 @@
 ---
 feature: Generated Data and Test Variables
 epic: Remove the Capability Ceiling
-status: approved
+status: complete
 priority: P1
 depends_on: []
 personas: [integration-test-author, component-test-author]
@@ -149,9 +149,9 @@ The same suite can be run twice against services that keep their data, with no c
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [flow-005-generated-data-and-vars.md](../../context/flow-005-generated-data-and-vars.md)
+- Design override: one — the spec's "same name defined twice … in `vars`" collision case is not enforced. A test file is parsed into a mapping first, and both YAML (YamlDotNet) and JSON (Newtonsoft) keep the last of a repeated key without an error, so the injector never sees two entries. The `vars`/`extract` collision is enforced. Closing the gap means rejecting repeated keys in the reader for every key of every file, a library-wide behaviour change recorded as a question for the user.
+- Design alignment: L4 contracts confirmed consistent with this spec (blueprint written after the build; see its process note)
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 10 (FLOW-005); injection design in section 3.4; rerun proof in section 3.5
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 5 (generated data)
 - Builds on (shipped): [FLOW-001 Variable Extraction + Injection](extraction-and-injection.md) — the variable store and `{{variable}}` syntax this feature extends

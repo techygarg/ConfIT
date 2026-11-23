@@ -154,7 +154,7 @@ test case (name + body)
   • method, path, headers from test definition
   • params URL-encoded and appended to path as the query string
   • body from inline body or bodyFromFile
-  • {{injected}} variables substituted
+  • {{injected}} variables and {{$generated}} values substituted
   • ${ENV} variables substituted
         │
         ▼

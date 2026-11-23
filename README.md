@@ -21,7 +21,7 @@ Component and integration tests share a large common surface — how tests are d
 - **No repeated boilerplate.** Adding a test is editing a file — not creating a new class, wiring up a factory, and writing assertions by hand.
 - **One format across both test levels.** The same test definition works in a component suite (with mocks) and an integration suite (without) by changing only the fixture configuration.
 - **Rich assertion model.** `ignore`, `pattern` regex, and `semantic` type-aware matchers handle dynamic fields (IDs, timestamps, server-assigned values) declaratively.
-- **Declarative data flow.** `extract` captures values from responses; `{{inject}}` passes them forward — no C# required for the typical create-then-retrieve pattern.
+- **Declarative data flow.** `extract` captures values from responses; `{{inject}}` passes them forward — no C# required for the typical create-then-retrieve pattern. Generators (`{{$uuid}}`, `{{$randomEmail}}`, …) and per-test `vars` keep the data unique, so a suite can run twice against the same environment.
 - **Language-agnostic.** With [AppLauncher](doc/app-launcher.md), ConfIT runs any shell command and speaks HTTP — test a Go API, a Node.js service, or a Python microservice using the same test files. Your API manages its own test environment; ConfIT just invokes the command.
 
 ---
@@ -59,7 +59,7 @@ Codex has its own manifest; more agents are added over time. The skills read the
 | Document | What it covers |
 |---|---|
 | [Matchers and Patterns](doc/matchers-and-patterns.md) | `ignore`, `pattern` regex, `semantic` named matchers (`isUuid`, `greaterThan`, `isEmail`, …), array-wildcard (`*`) segments, custom matchers |
-| [Variable Extraction + Injection](doc/variable-extraction-and-injection.md) | `extract` from responses, `{{varName}}` injection into later tests, `${ENV}` for environment values |
+| [Variable Extraction + Injection](doc/variable-extraction-and-injection.md) | `extract` from responses, `{{varName}}` injection into later tests, `{{$generator}}` values, per-test `vars`, `${ENV}` for environment values |
 | [Test Dependency Graph](doc/test-dependency-graph.md) | `depends:` field — skip dependents when a prerequisite fails, cascading skip propagation, load-time validation |
 
 ### Suite Startup Modes
@@ -103,7 +103,7 @@ The `example/` directory contains working reference implementations of all three
 ```bash
 make              # build + unit + component tests (default)
 make component    # component tests only
-make integration  # wipe DB, start services, run integration tests, stop
+make integration  # wipe DB, start services, run integration tests (then the rerunnable ones again), stop
 make unit         # library unit tests only
 make ci           # full pipeline
 make help         # list all targets

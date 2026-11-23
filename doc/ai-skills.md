@@ -152,7 +152,7 @@ skills/
     SKILL.md                             contract → environment/auth → matrix → write → verify
     references/environments-and-auth.md  environment precedence, the three auth profiles,
                                            the OAuth2 no-refresh caveat, auth tests worth writing
-    references/state-and-data.md         shared state, ${RUN_ID} uniqueness, trailing-DELETE
+    references/state-and-data.md         shared state, generated data and `vars`, trailing-DELETE
                                            cleanup, what the library does not support
     references/writing-tests.md          the same skeleton, tailored to black-box instincts
 ```
@@ -176,5 +176,5 @@ demo-specific. Keep it accurate when the example projects change; it is what sto
 copying `UserDbInitializer` or a port number into someone else's project.
 
 One caveat that is easy to forget: `example/User.IntegrationTests` is not a template for a
-deployed environment. It uses hardcoded data and relies on `make integration` wiping the database
-first. The integration skill says so explicitly — keep that warning in place.
+deployed environment. Most of it uses hardcoded data and relies on `make integration` wiping the
+database first; `11-generated-data.yaml` is the exception, and the pattern to copy. The integration skill says so explicitly — keep that warning in place.

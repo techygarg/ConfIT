@@ -41,9 +41,15 @@ component.applauncher: ## Run AppLauncher component tests (starts User.Api as a 
 
 test: unit component ## Run unit + component tests (default test suite, no live services)
 
-integration: services-start ## Run integration tests (handles full service lifecycle)
+integration: services-start ## Run integration tests, then rerun the 'rerunnable' ones (handles full service lifecycle)
 	@$(DOTNET) test example/User.IntegrationTests $(TEST_OPTS); \
-	 EXIT=$$?; $(MAKE) -s services-stop; exit $$EXIT
+	 EXIT=$$?; \
+	 if [ $$EXIT -eq 0 ]; then \
+	   echo "Rerun pass: tests tagged 'rerunnable' against the same running services (no database wipe)"; \
+	   TEST_TAGS=rerunnable $(DOTNET) test example/User.IntegrationTests --no-build $(TEST_OPTS); \
+	   EXIT=$$?; \
+	 fi; \
+	 $(MAKE) -s services-stop; exit $$EXIT
 
 # ── Service lifecycle ───────────────────────────────────────────────────────────
 services-start: services-stop ## Wipe DB, start services, block until both ports are ready

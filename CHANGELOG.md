@@ -8,6 +8,16 @@ ConfIT uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Generated values and test-level `vars`** — a test file could not produce a unique value, so an integration suite that created a user with a fixed email passed once and collided on its second run; the only workaround was a `${RUN_ID}` environment variable the caller had to set. `{{$name}}` generators are now evaluated each time a test runs, anywhere `{{variable}}` works (request path, params, headers and body, the expected response, mock interactions): `{{$uuid}}`, `{{$now}}` and `{{$now(+1d)}}` (UTC ISO 8601; offsets use `s`, `m`, `h` or `d`), `{{$timestamp}}` (Unix seconds), `{{$randomInt(a,b)}}`, `{{$randomString(n)}}`, `{{$randomEmail}}` (an `@example.com` address) and `{{$runId}}` (stable for the process; `CONFIT_RUN_ID` overrides it). Every occurrence is fresh except `$runId`; a generator that is the whole value keeps its type (`$randomInt` and `$timestamp` are numbers, the rest are strings). A new test-level `vars:` block declares values once, in order, so the request, the expected response and the mocks share one generated email; later tests read a var as `{{Test.var}}`, and a test's own var wins over a same-named extracted variable. Vars are stored even when the test fails. An unknown generator or a bad argument throws `InvalidGeneratorException` before the request is sent, naming the generator and listing the supported ones. See [Generated Values](doc/variable-extraction-and-injection.md#generated-values) and [Test Variables](doc/variable-extraction-and-injection.md#test-variables-vars).
+
+  **Reserved syntax:** a `{{...}}` reference that starts with `$` is now always a generator (it could previously only have been an undefined variable), and `vars` is a new test-level key.
+
+  **`$now` is a string**, not a date token: to assert a response field that holds a time use `isIsoDateTime` or a `pattern`.
+
+  Regression coverage: both example suites gain a `generated-data` file whose tests create users with a generated email and check every generator as the service received it; `make integration` now runs the tests tagged `rerunnable` a second time against the same running services, which only passes because nothing in them is fixed. `tools/check-testcases.py` reads the generator names from `Variable/ValueGenerators.cs`, understands `vars` and local precedence, and reports a name defined in both `vars` and `extract`.
+
 ### Fixed
 
 - **`api.request.params` is now sent** — `TestHttpClient` built every request from `path` alone, so `params` on an API request was injected with variables and then dropped; it only ever took effect on mock interactions, where it matches the query string of an outbound call. Every key and value is now percent-encoded and appended to the request URI — after `?`, or after `&` when `path` already carries a query — so a value such as `a&b` or an extracted `{{var}}` cannot end its own parameter or add another. A key present in both `path`'s query and `params` is sent once, with the `params` value. Missing or empty `params` leave the URI untouched, and mock-side `params` matching is unchanged. See [`params` and the query string](doc/test-file-format.md#params-and-the-query-string).

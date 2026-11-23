@@ -9,42 +9,59 @@ the failure looks like a bug in the service, not in the test.
 
 ---
 
-## Make created data unique per run — no C# required
+## Make created data unique per run — generators and `vars`
 
-`${ENV_VAR}` interpolation resolves inside test definitions, not just in `suite.config.yaml`. Put
-a run-scoped value into any created identifier:
+A generator in a test definition is computed each time the test runs, so the second run creates
+different records instead of colliding with the first. Declare the value once in `vars` when the
+request, the expected response and later tests must all see the same one:
 
 ```yaml
 CreateOrder:
-  tags: [orders, smoke]
+  tags: [orders, smoke, rerunnable]
+  vars:
+    email: "qa-{{$runId}}-{{$randomString(6)}}@example.com"
   api:
     request:
       method: POST
       path: /api/order
       body:
-        reference: "qa-${RUN_ID}-001"
-        email: "qa-${RUN_ID}@example.com"
+        reference: "qa-{{$runId}}-{{$randomInt(1000,9999)}}"
+        email: "{{email}}"
     response:
       statusCode: 201
+      body:
+        email: "{{email}}"
       extract:
         orderId: $.body.id
       matcher:
         semantic:
           id: isNotNull
+        ignore:
+          - reference
 ```
 
-Set `RUN_ID` from whatever the runner already has:
+The generators are `{{$uuid}}`, `{{$now}}` / `{{$now(+1d)}}`, `{{$timestamp}}`,
+`{{$randomInt(a,b)}}`, `{{$randomString(n)}}`, `{{$randomEmail}}` (an `@example.com` address) and
+`{{$runId}}`. Every occurrence is fresh except `{{$runId}}`, which is the same for the whole run.
+Another test reads a var as `{{CreateOrder.email}}`. A generator that is a whole value keeps its
+type (`$randomInt`, `$timestamp` are numbers); `$now` is a string, so assert a time in a response
+with `isIsoDateTime`, not against a generated value.
+
+`{{$runId}}` differs on every process start. To make it identifiable — everything the suite created
+is greppable by run, which matters when someone has to clean up a shared environment by hand — set it
+from whatever the runner already has:
 
 ```bash
-RUN_ID=$GITHUB_RUN_ID dotnet test          # CI
-RUN_ID=$(date +%s) dotnet test             # locally
+CONFIT_RUN_ID=$GITHUB_RUN_ID dotnet test   # CI
+CONFIT_RUN_ID=$(date +%s) dotnet test      # locally
 ```
 
-An unset variable fails loudly at the point the test runs, so a forgotten export never silently
-degrades into a collision.
+`${ENV_VAR}` interpolation is still there for values that must come from outside, such as a
+tenant name or a secret; an unset variable fails loudly at the point the test runs.
 
-This also makes the data **identifiable**: everything the suite created is greppable by run, which
-matters when someone has to clean up a shared environment by hand later.
+Tag the tests that are safe to run twice `rerunnable` and run them again after the first pass, as
+`make integration` does for the example suite (`TEST_TAGS=rerunnable`). A suite that passes twice
+against the same environment has proved its data really is unique.
 
 ## Cleanup — a trailing test
 
@@ -78,10 +95,10 @@ Caveats worth stating to the user rather than hiding:
   fails on variable injection instead of skipping, adding a second failure that obscures the
   first. With it, a failed create means nothing was created, so cleanup skips and nothing leaks.
 - If the create passed but an assertion in the middle failed, this still runs. That is the point.
-- If the run is killed outright, it does not run. Unique data is what limits the damage.
+- If the run is killed outright, it does not run. Unique, run-tagged data is what limits the damage.
 
 Where the environment offers a bulk cleanup endpoint, a single trailing call scoped to
-`${RUN_ID}` beats one delete per entity.
+`{{$runId}}` beats one delete per entity.
 
 ## Read-only and shared environments
 
@@ -121,7 +138,6 @@ Verified against the library. Do not design a suite around any of these.
 | cleanup / teardown hooks | **no** | trailing delete test, above |
 | retry / polling for eventual consistency | **no** | no honest workaround — say so; do not add sleeps to the DSL, there is nowhere to put them |
 | per-request timeout config | **no** | inherits `HttpClient`'s 100-second default |
-| unique / random data generation | **no** | `${RUN_ID}`, above |
 | read-only guard | **no** | tag-based separation, above |
 | latency assertions | **no** | durations appear in the summary but cannot be asserted |
 | parallel execution controls | **no** | only "sequential within a file" is guaranteed |
@@ -134,12 +150,14 @@ Two traps:
   entirely when the request throws or the body fails to parse, so it cannot be repurposed as
   reliable cleanup. The interface is documented as legacy and may be removed.
 
-## The shipped example is not a template for this
+## The shipped example is only partly a template for this
 
 `<root>/example/User.IntegrationTests` is worth reading for DSL mechanics — matchers, `depends`,
-`bodyFromFile`, arrays, GraphQL. **Do not copy its data strategy.** It uses hardcoded emails
-(`test@test.com`) and relies on cross-file ordering, which only works because `make integration`
-runs `rm -f` on the database before every run. It is a freshly-provisioned-environment suite
-wearing the "integration" label.
+`bodyFromFile`, arrays, GraphQL. **Do not copy most of its data strategy.** Its older files use
+hardcoded emails (`test@test.com`) and rely on cross-file ordering, which only works because
+`make integration` runs `rm -f` on the database before every run. Against a deployed environment,
+those files fail on their second run.
 
-Against a deployed environment, that same file fails on its second run.
+The exception is `11-generated-data.yaml`: every user it creates has a generated email, and
+`make integration` runs it a second time against the same running services. That file is the
+pattern to copy.

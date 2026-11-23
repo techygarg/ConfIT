@@ -411,6 +411,24 @@ def builtin_matchers():
     return set(names) or None
 
 
+# Generator names are read from the library for the same reason: {{$name}} references are validated
+# against the dictionary in ValueGenerators.cs, never against a list kept here.
+GENERATOR_SOURCE = "src/ConfIT/Variable/ValueGenerators.cs"
+
+GEN_REF = re.compile(r"\{\{(\s*)\$([A-Za-z][A-Za-z0-9]*)(\([^}]*\))?(\s*)\}\}")
+
+
+def builtin_generators():
+    """Names from ValueGenerators' dictionary, or None when source is unavailable."""
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, GENERATOR_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    text = open(path, encoding="utf-8-sig").read()
+    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', text)
+    return set(names) or None
+
+
 def custom_matchers(root):
     """Keys inside a 'Dictionary<string, SemanticMatcherFunc>' initializer in the project's C#,
     so registered custom matchers pass. Scoped to that type specifically — not every dictionary-key
@@ -585,15 +603,39 @@ def check_depends(path, cases, report):
 
 def check_variables(files, report):
     extracted = {}          # short name -> [(position, test name)]
+    declared = {}           # test name -> names declared in its `vars` block
+    positions = {}          # test name -> position in run order
+    generators = builtin_generators()
+
     for position, (path, name, case) in enumerate(flatten(files)):
+        positions[name] = position
         block = ((case.get("api") or {}).get("response") or {}).get("extract") or {}
         if isinstance(block, dict):
             for variable in block:
                 extracted.setdefault(variable, []).append((position, name))
+        own = case.get("vars")
+        if isinstance(own, dict):
+            declared[name] = set(own)
+            for variable in sorted(set(own) & set(block if isinstance(block, dict) else {})):
+                report.error(path, name, "var '%s' is also extracted by this test — a name can only be "
+                                         "defined once per test" % variable)
+        elif own is not None:
+            report.error(path, name, "'vars' must be a mapping of names to values")
 
     for position, (path, name, case) in enumerate(flatten(files)):
+        mine = declared.get(name, set())
         seen = set()
         for text in walk_strings(case):
+            for match in GEN_REF.finditer(text):
+                reference = match.group(0)
+                if reference in seen:
+                    continue
+                seen.add(reference)
+                if match.group(1) or match.group(4):
+                    report.error(path, name, "%s — spaces inside {{ }} are not supported" % reference)
+                elif generators is not None and match.group(2) not in generators:
+                    report.error(path, name, "%s — unknown generator (supported: %s)"
+                                 % (reference, ", ".join("$" + g for g in sorted(generators))))
             for match in VAR_REF.finditer(text):
                 prefix, suffix = match.group(1), match.group(2)
                 reference = match.group(0)
@@ -602,12 +644,16 @@ def check_variables(files, report):
                 seen.add(reference)
                 if suffix:                                    # {{TestName.var}}
                     sources = [s for s in extracted.get(suffix, []) if s[1] == prefix]
-                    if not sources:
-                        report.error(path, name, "%s — test '%s' does not extract '%s'"
+                    is_var = suffix in declared.get(prefix, set())
+                    if not sources and not is_var:
+                        report.error(path, name, "%s — test '%s' neither extracts nor declares '%s'"
                                      % (reference, prefix, suffix))
-                    elif sources[0][0] >= position:
-                        report.error(path, name, "%s is extracted by a test that runs later"
-                                     % reference)
+                    elif prefix == name and is_var:
+                        continue                              # a test's own var, evaluated before it runs
+                    elif positions.get(prefix, position) >= position:
+                        report.error(path, name, "%s is defined by a test that runs later" % reference)
+                    continue
+                if prefix in mine:                            # a test's own var wins over the store
                     continue
                 sources = extracted.get(prefix, [])
                 if not sources:

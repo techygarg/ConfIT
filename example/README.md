@@ -85,7 +85,7 @@ demonstrated.
 ```bash
 make component               # in-process component suite
 make component.applauncher   # command mode — starts User.Api as a real process on 5170
-make integration             # wipes the DB, starts both services, runs, tears down
+make integration             # wipes the DB, starts both services, runs, then reruns the `rerunnable` tests, tears down
 make ci                      # everything
 ```
 

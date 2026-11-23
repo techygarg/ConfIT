@@ -40,7 +40,9 @@ Two consequences:
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
 | `{{var}}` | injects an extracted value into path, body, headers, params |
-| `${ENV}` | process environment — secrets, and run-scoped values like `${RUN_ID}` |
+| `vars` | test-level named values, declared once and evaluated in order: `vars: { email: "{{$randomEmail}}" }`. Another test reads one as `{{Test.email}}` |
+| `{{$uuid}}` … | generators — `$uuid`, `$now`, `$now(+1d)`, `$timestamp`, `$randomInt(a,b)`, `$randomString(n)`, `$randomEmail`, `$runId`. Fresh on every occurrence except `$runId` |
+| `${ENV}` | process environment — secrets and values that must come from outside the suite |
 
 Nested paths use `__`: `address__city`. A bare key name in `ignore`/`pattern` matches at **every**
 depth; a `__` path is anchored to the root.
@@ -54,7 +56,7 @@ The instinct is the opposite of a component suite's. **You do not control the da
 what the contract guarantees rather than what the environment holds today.
 
 1. **Did this suite create the value, this run?** Then it is deterministic and you may assert the
-   literal — that is what `${RUN_ID}`-scoped data buys you.
+   literal — that is what generated data (`{{$randomEmail}}`, `{{$runId}}`) buys you.
 2. **Otherwise, does a built-in `semantic` matcher describe it?** This is the default here:
    `isUuid`, `isIsoDate`, `isIsoDateTime`, `isEmail`, `isNull`, `isNotNull`, `isEmpty`,
    `isNotEmpty`, `greaterThan(n)`, `lessThan(n)`, `hasLength(n)`, `hasLength(min,max)`.
@@ -77,7 +79,7 @@ without `depends` a dependent test fails on a missing variable and hides the rea
 must be in the same file, prerequisites first — files load alphabetically, and `depends` is
 file-scoped.
 
-In this mode the chain usually starts with a create that owns its own `${RUN_ID}`-scoped data, so
+In this mode the chain usually starts with a create that owns its own generated data, so
 the rest of the file operates on something the run definitely owns.
 
 ## Which example shows what

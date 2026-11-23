@@ -13,7 +13,7 @@ TestCase/
 
 ## File Structure
 
-A test file at the top level is a mapping of test names to test case objects. Each test case can have four sections:
+A test file at the top level is a mapping of test names to test case objects. Each test case can have five sections:
 
 | Field | Required | Description |
 |---|---|---|
@@ -21,6 +21,7 @@ A test file at the top level is a mapping of test names to test case objects. Ea
 | `tags` | — | Strings used to filter which tests run — see [Test Filtering](./test-filtering.md) |
 | `mock` | — | WireMock stubs registered before the request fires — component tests only |
 | `depends` | — | Prerequisite test names — test is skipped if any prerequisite did not pass |
+| `vars` | — | Named values declared once for this test, such as a generated email — see [`vars`](#vars) |
 
 ```json
 {
@@ -250,6 +251,38 @@ GetUserById:
 All entries in `depends:` must name tests that exist in the **same file** and appear **earlier** in definition order — forward references are rejected at load time.
 
 See [Test Dependency Graph](./test-dependency-graph.md) for the full reference including cascading skips, load-time validation, and interaction with `extract:`.
+
+---
+
+## `vars`
+
+Declare values once and use them in the request, the expected response and the mock interactions of this test, and in later tests. A var is usually a [generated value](./variable-extraction-and-injection.md#generated-values):
+
+```yaml
+CreateUser:
+  vars:
+    email: "{{$randomEmail}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        email: "{{email}}"
+    response:
+      statusCode: 201
+
+GetUser:
+  depends:
+    - CreateUser
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{CreateUser.email}}"
+```
+
+Vars are evaluated in the order written, once per test, and are stored even when the test fails. Another test reads them as `{{Test.var}}`, never by the short name. See [Test Variables](./variable-extraction-and-injection.md#test-variables-vars) for the full rules, including precedence and collisions with `extract`.
+
+📄 Live example: [`User.ComponentTests/TestCase/08-generated-data.yaml`](../example/User.ComponentTests/TestCase/08-generated-data.yaml)
 
 ---
 

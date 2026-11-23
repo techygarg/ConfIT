@@ -9,9 +9,20 @@ public sealed class VariableStore
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, JToken>> _store = new();
 
+    // A test's own `vars`. Kept apart from extracted values so they are reachable only as {{Test.var}}:
+    // a short name never resolves to, or becomes ambiguous with, another test's var.
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, JToken>> _vars = new();
+
     public void Set(string testName, string varName, JToken value)
     {
         var bucket = _store.GetOrAdd(testName, _ => new ConcurrentDictionary<string, JToken>());
+        if (!bucket.TryAdd(varName, value))
+            throw new VariableCollisionException(testName, varName);
+    }
+
+    public void SetLocal(string testName, string varName, JToken value)
+    {
+        var bucket = _vars.GetOrAdd(testName, _ => new ConcurrentDictionary<string, JToken>());
         if (!bucket.TryAdd(varName, value))
             throw new VariableCollisionException(testName, varName);
     }
@@ -35,6 +46,8 @@ public sealed class VariableStore
     {
         if (_store.TryGetValue(testName, out var bucket) && bucket.TryGetValue(varName, out var value))
             return value;
+        if (_vars.TryGetValue(testName, out var vars) && vars.TryGetValue(varName, out var local))
+            return local;
         throw UndefinedVariableException.ForFullPrefix(testName, varName);
     }
 }

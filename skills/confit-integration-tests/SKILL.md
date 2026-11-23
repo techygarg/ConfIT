@@ -106,7 +106,7 @@ Every test file needs a `<None Update>` entry with
 ## What ConfIT does not do for you
 
 Do not design tests around features that are not there. There are no cleanup hooks, no retry or
-polling for eventual consistency, no per-request timeout configuration, no unique-data helpers,
+polling for eventual consistency, no per-request timeout configuration,
 no read-only guard, and no latency assertions. The workarounds that do work — and the ones that
 do not exist at all — are in `references/state-and-data.md`.
 
@@ -114,7 +114,7 @@ do not exist at all — are in `references/state-and-data.md`.
 
 - **`references/environments-and-auth.md`** — environment selection and precedence, the three auth
   profiles, the OAuth2 refresh caveat, `${ENV_VAR}` secrets, auth tests worth writing.
-- **`references/state-and-data.md`** — shared persistent state, per-run unique data, cleanup,
+- **`references/state-and-data.md`** — shared persistent state, generated per-run data (`{{$randomEmail}}`, `vars`), cleanup,
   the verified list of what the library does not support.
 - **`references/writing-tests.md`** — DSL field table, matcher decision order, example index,
   diagnosing failures.

@@ -92,7 +92,7 @@ Component-specific instincts:
   real `name`, `email`, `age`; reach for `semantic`/`ignore` only for genuinely server-generated
   fields such as an id or a timestamp. Fixed literal test data is fine under the same condition —
   do not copy that habit into an integration suite, and do not assume it here without checking.
-  When freshness is not confirmed, use the same run-unique-data approach as integration tests
+  When freshness is not confirmed, use generated data (`{{$randomEmail}}`, `vars`) as integration tests do
   (`confit-integration-tests`' `references/state-and-data.md`).
 - Mocks go in the `mock:` block of the same test. Reuse a repeated response body with a YAML
   anchor rather than restating it.

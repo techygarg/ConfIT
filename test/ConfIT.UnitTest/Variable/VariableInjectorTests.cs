@@ -288,4 +288,265 @@ public class VariableInjectorTests
     }
 
     #endregion
+
+    #region Generators and test vars
+
+    private static TestCase WithVars(TestCase testCase, string varsJson)
+    {
+        testCase.Vars = JObject.Parse(varsJson);
+        return testCase;
+    }
+
+    [Fact]
+    public void Inject_GeneratorTwiceInOneString_ProducesDifferentValues()
+    {
+        // Given
+        var testCase = BuildTestCase("/api/{{$uuid}}/{{$uuid}}");
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        var segments = result.Api.Request.Path!.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        segments.Should().HaveCount(3);
+        segments[1].Should().NotBe(segments[2]);
+    }
+
+    [Fact]
+    public void Inject_GeneratorAsWholeValue_KeepsTheJsonType()
+    {
+        // Given
+        var body = JObject.Parse("""{ "whole": "{{$randomInt(1,5)}}", "embedded": "n-{{$randomInt(1,5)}}", "epoch": "{{$timestamp}}" }""");
+        var testCase = BuildTestCase(requestBody: body);
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        var sent = (JObject)result.Api.Request.Body!;
+        sent["whole"]!.Type.Should().Be(JTokenType.Integer);
+        sent["embedded"]!.Type.Should().Be(JTokenType.String);
+        sent["epoch"]!.Type.Should().Be(JTokenType.Integer);
+    }
+
+    [Fact]
+    public void Inject_VarsDeclaredInOrder_LaterVarBuildsOnEarlierOne()
+    {
+        // Given
+        var testCase = WithVars(
+            BuildTestCase(requestBody: JObject.Parse("""{ "a": "{{a}}", "b": "{{b}}" }""")),
+            """{ "a": "{{$uuid}}", "b": "id-{{a}}" }""");
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        var sent = (JObject)result.Api.Request.Body!;
+        sent["b"]!.Value<string>().Should().Be("id-" + sent["a"]!.Value<string>());
+    }
+
+    [Fact]
+    public void Inject_VarUsedInRequestAndExpectedBody_SameValueBothPlaces()
+    {
+        // Given
+        var testCase = WithVars(
+            BuildTestCase(
+                requestBody: JObject.Parse("""{ "email": "{{email}}" }"""),
+                responseBody: JObject.Parse("""{ "email": "{{email}}" }""")),
+            """{ "email": "{{$randomEmail}}" }""");
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        var sent     = result.Api.Request.Body!["email"]!.Value<string>();
+        var expected = result.Api.Response.Body!["email"]!.Value<string>();
+        sent.Should().EndWith("@example.com");
+        expected.Should().Be(sent);
+    }
+
+    [Fact]
+    public void Inject_VarUsedInMockAndApi_SameValueBothPlaces()
+    {
+        // Given
+        var testCase = WithVars(
+            BuildTestCase("/api/user", "POST", requestBody: JObject.Parse("""{ "email": "{{email}}" }""")),
+            """{ "email": "{{$randomEmail}}" }""");
+        testCase.Mock = new TestMock
+        {
+            Interactions =
+            [
+                new MockInteraction
+                {
+                    Request  = new HttpTestRequest { Method = "GET", Path = "/api/demo/{{email}}" },
+                    Response = new HttpTestResponse { StatusCode = 200, Body = JObject.Parse("""{ "for": "{{email}}" }""") }
+                }
+            ]
+        };
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        var email       = result.Api.Request.Body!["email"]!.Value<string>()!;
+        var interaction = result.Mock!.Interactions[0];
+        interaction.Request.Path.Should().Be($"/api/demo/{email}");
+        interaction.Response.Body!["for"]!.Value<string>().Should().Be(email);
+    }
+
+    [Fact]
+    public void Inject_NestedVar_IsEvaluatedOnceAndCopiedForEachUse()
+    {
+        // Given
+        var testCase = WithVars(
+            BuildTestCase(
+                requestBody: JObject.Parse("""{ "profile": "{{profile}}" }"""),
+                responseBody: JObject.Parse("""{ "profile": "{{profile}}" }""")),
+            """{ "profile": { "id": "{{$uuid}}" } }""");
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        var sent     = (JObject)result.Api.Request.Body!["profile"]!;
+        var expected = (JObject)result.Api.Response.Body!["profile"]!;
+        Guid.TryParse(sent["id"]!.Value<string>(), out _).Should().BeTrue();
+        expected["id"]!.Value<string>().Should().Be(sent["id"]!.Value<string>());
+
+        sent["id"] = "changed";
+        expected["id"]!.Value<string>().Should().NotBe("changed");
+    }
+
+    [Fact]
+    public void Inject_VarWithSameNameAsAnotherTestsVariable_OwnVarWins()
+    {
+        // Given
+        var store    = StoreWith("OtherTest", "id", new JValue("from-other-test"));
+        var testCase = WithVars(
+            BuildTestCase(requestBody: JObject.Parse("""{ "id": "{{id}}" }""")),
+            """{ "id": "mine" }""");
+
+        // When
+        var result = VariableInjector.Inject(testCase, store, "ThisTest");
+
+        // Then
+        result.Api.Request.Body!["id"]!.Value<string>().Should().Be("mine");
+    }
+
+    [Fact]
+    public void Inject_OwnTestNamePrefix_ResolvesTheOwnVar()
+    {
+        // Given
+        var testCase = WithVars(
+            BuildTestCase(requestBody: JObject.Parse("""{ "email": "{{CreateUser.email}}" }""")),
+            """{ "email": "{{$randomEmail}}" }""");
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore(), "CreateUser");
+
+        // Then
+        result.Api.Request.Body!["email"]!.Value<string>().Should().EndWith("@example.com");
+    }
+
+    [Fact]
+    public void Inject_WithTestName_RecordsVarsForOtherTestsToReachByFullName()
+    {
+        // Given
+        var store    = new VariableStore();
+        var testCase = WithVars(BuildTestCase(), """{ "email": "{{$randomEmail}}" }""");
+
+        // When
+        var result = VariableInjector.Inject(testCase, store, "CreateUser");
+
+        // Then
+        var used = result.Vars!["email"]!.Value<string>();
+        store.Resolve("CreateUser", "email").Value<string>().Should().Be(used);
+    }
+
+    [Fact]
+    public void Inject_WithTestName_VarIsNotReachableByShortName()
+    {
+        // Given
+        var store    = new VariableStore();
+        var testCase = WithVars(BuildTestCase(), """{ "email": "{{$randomEmail}}" }""");
+        VariableInjector.Inject(testCase, store, "CreateUser");
+
+        // When
+        Action act = () => store.Resolve("email");
+
+        // Then
+        act.Should().Throw<UndefinedVariableException>();
+    }
+
+    [Fact]
+    public void Inject_WithoutTestName_DoesNotRecordVars()
+    {
+        // Given
+        var store    = new VariableStore();
+        var testCase = WithVars(BuildTestCase(), """{ "email": "{{$randomEmail}}" }""");
+
+        // When
+        VariableInjector.Inject(testCase, store);
+
+        // Then
+        Action act = () => store.Resolve("CreateUser", "email");
+        act.Should().Throw<UndefinedVariableException>();
+    }
+
+    [Fact]
+    public void Inject_VarNamedLikeAnExtractedVariable_ThrowsTheCollisionError()
+    {
+        // Given
+        var testCase = WithVars(BuildTestCase(), """{ "userId": "{{$uuid}}" }""");
+        testCase.Api.Response.Extract = new Dictionary<string, string> { ["userId"] = "$.body.id" };
+
+        // When
+        Action act = () => VariableInjector.Inject(testCase, new VariableStore(), "CreateUser");
+
+        // Then
+        act.Should().Throw<VariableCollisionException>().WithMessage("*'userId'*'CreateUser'*");
+    }
+
+    [Fact]
+    public void Inject_VarReferencingAnUndefinedVariable_ThrowsTheUndefinedVariableError()
+    {
+        // Given
+        var testCase = WithVars(BuildTestCase(), """{ "x": "{{nope}}" }""");
+
+        // When
+        Action act = () => VariableInjector.Inject(testCase, new VariableStore(), "CreateUser");
+
+        // Then
+        act.Should().Throw<UndefinedVariableException>().WithMessage("*'nope'*");
+    }
+
+    [Fact]
+    public void Inject_UnknownGenerator_ThrowsNamingIt()
+    {
+        // Given
+        var testCase = BuildTestCase("/api/{{$uuidd}}");
+
+        // When
+        Action act = () => VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        act.Should().Throw<InvalidGeneratorException>().WithMessage("*'$uuidd'*Supported generators*");
+    }
+
+    [Fact]
+    public void Inject_TestWithoutVars_BehavesAsBefore()
+    {
+        // Given
+        var store    = StoreWith("CreateUser", "userId", new JValue("42"));
+        var testCase = BuildTestCase("/api/users/{{userId}}");
+
+        // When
+        var result = VariableInjector.Inject(testCase, store, "GetUser");
+
+        // Then
+        result.Api.Request.Path.Should().Be("/api/users/42");
+        result.Vars.Should().BeNull();
+    }
+
+    #endregion
 }

@@ -13,126 +13,183 @@ public static class VariableInjector
     private static readonly Regex ExactRuntimePattern =
         new(@"^\{\{([^}]+)\}\}$", RegexOptions.Compiled);
 
-    public static TestCase Inject(TestCase testCase, VariableStore store)
-    {
-        var json = JsonConvert.SerializeObject(testCase);
-        var clone = JsonConvert.DeserializeObject<TestCase>(json)!;
+    public static TestCase Inject(TestCase testCase, VariableStore store) => Inject(testCase, store, null);
 
-        InjectIntoApi(clone.Api, store);
+    /// <summary>
+    ///     Resolves <c>{{variable}}</c>, <c>{{$generator}}</c> and <c>${ENV}</c> references in a copy of the test case.
+    ///     The test's <c>vars</c> are evaluated first, once and in order; with a <paramref name="testName" /> they
+    ///     are also recorded in <paramref name="store" />, so other tests reach them as <c>{{Test.var}}</c>.
+    /// </summary>
+    public static TestCase Inject(TestCase testCase, VariableStore store, string? testName)
+    {
+        var json  = JsonConvert.SerializeObject(testCase);
+        var clone = JsonConvert.DeserializeObject<TestCase>(json)!;
+        var scope = new Scope(store, testName);
+
+        DeclareVars(clone, scope, testName);
+        InjectIntoApi(clone.Api, scope);
 
         if (clone.Mock?.Interactions != null)
             foreach (var interaction in clone.Mock.Interactions)
-                InjectIntoInteraction(interaction, store);
+                InjectIntoInteraction(interaction, scope);
 
         return clone;
     }
 
-    private static void InjectIntoApi(TestApi api, VariableStore store)
+    #region Test vars
+
+    private static void DeclareVars(TestCase testCase, Scope scope, string? testName)
     {
-        api.Request.Path = InjectIntoString(api.Request.Path, store);
-        api.Request.Params = InjectIntoDictionary(api.Request.Params, store);
-        api.Request.Headers = InjectIntoDictionary(api.Request.Headers, store);
-        api.Request.Body = InjectIntoJToken(api.Request.Body, store);
-        api.Response.Body = InjectIntoJToken(api.Response.Body, store);
-        api.Response.Headers = InjectIntoDictionary(api.Response.Headers, store);
+        if (testCase.Vars is not { Count: > 0 } vars) return;
+
+        foreach (var prop in vars.Properties().ToList())
+        {
+            if (testCase.Api.Response.Extract?.ContainsKey(prop.Name) == true)
+                throw new VariableCollisionException(testName ?? "(unnamed test)", prop.Name);
+
+            ReplacePropertyValue(prop, scope);
+            scope.Declare(prop.Name, prop.Value);
+        }
     }
 
-    private static void InjectIntoInteraction(MockInteraction interaction, VariableStore store)
+    #endregion
+
+    #region Injection targets
+
+    private static void InjectIntoApi(TestApi api, Scope scope)
     {
-        interaction.Request.Path = InjectIntoString(interaction.Request.Path, store);
-        interaction.Request.Params = InjectIntoDictionary(interaction.Request.Params, store);
-        interaction.Request.Headers = InjectIntoDictionary(interaction.Request.Headers, store);
-        interaction.Request.Body = InjectIntoJToken(interaction.Request.Body, store);
-        interaction.Response.Body = InjectIntoJToken(interaction.Response.Body, store);
-        interaction.Response.Headers = InjectIntoDictionary(interaction.Response.Headers, store);
+        api.Request.Path = InjectIntoString(api.Request.Path, scope);
+        api.Request.Params = InjectIntoDictionary(api.Request.Params, scope);
+        api.Request.Headers = InjectIntoDictionary(api.Request.Headers, scope);
+        api.Request.Body = InjectIntoJToken(api.Request.Body, scope);
+        api.Response.Body = InjectIntoJToken(api.Response.Body, scope);
+        api.Response.Headers = InjectIntoDictionary(api.Response.Headers, scope);
     }
 
-    private static string? InjectIntoString(string? value, VariableStore store)
+    private static void InjectIntoInteraction(MockInteraction interaction, Scope scope)
+    {
+        interaction.Request.Path = InjectIntoString(interaction.Request.Path, scope);
+        interaction.Request.Params = InjectIntoDictionary(interaction.Request.Params, scope);
+        interaction.Request.Headers = InjectIntoDictionary(interaction.Request.Headers, scope);
+        interaction.Request.Body = InjectIntoJToken(interaction.Request.Body, scope);
+        interaction.Response.Body = InjectIntoJToken(interaction.Response.Body, scope);
+        interaction.Response.Headers = InjectIntoDictionary(interaction.Response.Headers, scope);
+    }
+
+    private static string? InjectIntoString(string? value, Scope scope)
     {
         if (value == null || (!value.Contains("{{") && !value.Contains("${")))
             return value;
 
-        return CombinedPattern.Replace(value, match => ResolveToString(match, store));
+        return CombinedPattern.Replace(value, match => ResolveToString(match, scope));
     }
 
     private static Dictionary<string, string>? InjectIntoDictionary(
-        Dictionary<string, string>? dict, VariableStore store)
+        Dictionary<string, string>? dict, Scope scope)
     {
         if (dict == null) return null;
-        return dict.ToDictionary(kvp => kvp.Key, kvp => InjectIntoString(kvp.Value, store) ?? kvp.Value);
+        return dict.ToDictionary(kvp => kvp.Key, kvp => InjectIntoString(kvp.Value, scope) ?? kvp.Value);
     }
 
-    private static JToken? InjectIntoJToken(JToken? token, VariableStore store)
+    private static JToken? InjectIntoJToken(JToken? token, Scope scope)
     {
         if (token == null) return null;
-        InjectIntoJTokenInPlace(token, store);
+        InjectIntoJTokenInPlace(token, scope);
         return token;
     }
 
-    private static void InjectIntoJTokenInPlace(JToken token, VariableStore store)
+    private static void InjectIntoJTokenInPlace(JToken token, Scope scope)
     {
         switch (token)
         {
             case JObject obj:
                 foreach (var prop in obj.Properties().ToList())
-                    ReplacePropertyValue(prop, store);
+                    ReplacePropertyValue(prop, scope);
                 break;
             case JArray arr:
                 for (var i = 0; i < arr.Count; i++)
-                    ReplaceArrayElement(arr, i, store);
+                    ReplaceArrayElement(arr, i, scope);
                 break;
         }
     }
 
-    private static void ReplacePropertyValue(JProperty prop, VariableStore store)
+    private static void ReplacePropertyValue(JProperty prop, Scope scope)
     {
         if (prop.Value is JValue { Type: JTokenType.String } strVal)
         {
             var str = strVal.Value<string>()!;
             var exactMatch = ExactRuntimePattern.Match(str);
             if (exactMatch.Success)
-                prop.Value = ResolveToJToken(exactMatch.Groups[1].Value, store);
+                prop.Value = scope.Resolve(exactMatch.Groups[1].Value);
             else if (str.Contains("{{") || str.Contains("${"))
-                prop.Value = new JValue(InjectIntoString(str, store));
+                prop.Value = new JValue(InjectIntoString(str, scope));
         }
         else
         {
-            InjectIntoJTokenInPlace(prop.Value, store);
+            InjectIntoJTokenInPlace(prop.Value, scope);
         }
     }
 
-    private static void ReplaceArrayElement(JArray arr, int index, VariableStore store)
+    private static void ReplaceArrayElement(JArray arr, int index, Scope scope)
     {
         if (arr[index] is JValue { Type: JTokenType.String } strVal)
         {
             var str = strVal.Value<string>()!;
             var exactMatch = ExactRuntimePattern.Match(str);
             if (exactMatch.Success)
-                arr[index] = ResolveToJToken(exactMatch.Groups[1].Value, store);
+                arr[index] = scope.Resolve(exactMatch.Groups[1].Value);
             else if (str.Contains("{{") || str.Contains("${"))
-                arr[index] = new JValue(InjectIntoString(str, store));
+                arr[index] = new JValue(InjectIntoString(str, scope));
         }
         else
         {
-            InjectIntoJTokenInPlace(arr[index], store);
+            InjectIntoJTokenInPlace(arr[index], scope);
         }
     }
 
-    private static JToken ResolveToJToken(string reference, VariableStore store)
-    {
-        var dot = reference.IndexOf('.');
-        return dot > 0
-            ? store.Resolve(reference[..dot], reference[(dot + 1)..])
-            : store.Resolve(reference);
-    }
-
-    private static string ResolveToString(Match match, VariableStore store)
+    private static string ResolveToString(Match match, Scope scope)
     {
         if (match.Groups[1].Success)
-            return ResolveToJToken(match.Groups[1].Value, store).ToString();
+            return scope.Resolve(match.Groups[1].Value).ToString();
 
         var envVar = match.Groups[2].Value;
         return Environment.GetEnvironmentVariable(envVar)
                ?? throw UndefinedVariableException.ForEnvironmentVariable(envVar);
+    }
+
+    #endregion
+
+    /// <summary>
+    ///     What a <c>{{reference}}</c> can resolve to while one test is injected: a generator, then the test's own
+    ///     vars, then the shared store. Own vars are looked up before the store, so they win over a same-named
+    ///     variable another test extracted, without the store's own rules changing for anyone else.
+    /// </summary>
+    private sealed class Scope(VariableStore store, string? testName)
+    {
+        private readonly Dictionary<string, JToken> _own = new();
+
+        public void Declare(string name, JToken value)
+        {
+            _own[name] = value.DeepClone();
+            if (testName != null)
+                store.SetLocal(testName, name, value.DeepClone());
+        }
+
+        public JToken Resolve(string reference)
+        {
+            if (ValueGenerators.IsGenerator(reference))
+                return ValueGenerators.Generate(reference);
+
+            var dot = reference.IndexOf('.');
+            if (dot > 0)
+            {
+                var (owner, name) = (reference[..dot], reference[(dot + 1)..]);
+                return owner == testName && _own.TryGetValue(name, out var mine)
+                    ? mine.DeepClone()
+                    : store.Resolve(owner, name);
+            }
+
+            return _own.TryGetValue(reference, out var local) ? local.DeepClone() : store.Resolve(reference);
+        }
     }
 }

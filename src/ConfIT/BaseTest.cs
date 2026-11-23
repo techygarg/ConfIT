@@ -122,7 +122,7 @@ public abstract class BaseTest : IDisposable
             LogHeader(testName);
 
             var testProcessor = Factory?.GetTestProcessor(testName);
-            var resolvedCase  = VariableInjector.Inject(testCase, VariableStore.Instance);
+            var resolvedCase  = VariableInjector.Inject(testCase, VariableStore.Instance, testName);
 
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
             HttpMockServer?.Initialize(resolvedCase.Mock);

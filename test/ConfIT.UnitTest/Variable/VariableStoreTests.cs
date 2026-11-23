@@ -127,4 +127,79 @@ public class VariableStoreTests
         result.Type.Should().Be(JTokenType.Integer);
         result.Value<int>().Should().Be(42);
     }
+
+    #region Test vars
+
+    [Fact]
+    public void SetLocal_AndResolveFullPrefix_ReturnsValue()
+    {
+        // Given
+        var store = new VariableStore();
+        store.SetLocal("CreateUser", "email", new JValue("a@example.com"));
+
+        // When
+        var result = store.Resolve("CreateUser", "email");
+
+        // Then
+        result.Value<string>().Should().Be("a@example.com");
+    }
+
+    [Fact]
+    public void SetLocal_ResolveShortName_IsNotReachable()
+    {
+        // Given
+        var store = new VariableStore();
+        store.SetLocal("CreateUser", "email", new JValue("a@example.com"));
+
+        // When
+        Action act = () => store.Resolve("email");
+
+        // Then
+        act.Should().Throw<UndefinedVariableException>();
+    }
+
+    [Fact]
+    public void SetLocal_SameNameAsAnExtractedVariableOfAnotherTest_DoesNotMakeTheShortNameAmbiguous()
+    {
+        // Given
+        var store = new VariableStore();
+        store.Set("TestA", "id", new JValue("extracted"));
+        store.SetLocal("TestB", "id", new JValue("declared"));
+
+        // When
+        var result = store.Resolve("id");
+
+        // Then
+        result.Value<string>().Should().Be("extracted");
+    }
+
+    [Fact]
+    public void SetLocal_SameNameTwice_ThrowsTheCollisionError()
+    {
+        // Given
+        var store = new VariableStore();
+        store.SetLocal("CreateUser", "email", new JValue("a@example.com"));
+
+        // When
+        Action act = () => store.SetLocal("CreateUser", "email", new JValue("b@example.com"));
+
+        // Then
+        act.Should().Throw<VariableCollisionException>();
+    }
+
+    [Fact]
+    public void Resolve_FullPrefixOfUnknownVar_ThrowsTheUndefinedVariableError()
+    {
+        // Given
+        var store = new VariableStore();
+        store.SetLocal("CreateUser", "email", new JValue("a@example.com"));
+
+        // When
+        Action act = () => store.Resolve("CreateUser", "other");
+
+        // Then
+        act.Should().Throw<UndefinedVariableException>();
+    }
+
+    #endregion
 }
