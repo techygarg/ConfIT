@@ -80,13 +80,58 @@ orders[0].lines[2].sku
 
 ## Status Code Failure
 
-Status code mismatches are reported by FluentAssertions directly, before any body diff runs:
+Status code mismatches are reported by FluentAssertions directly, before the response body is looked at:
 
 ```
 Expected response.StatusCode to be NotFound (404), but found OK (200).
 ```
 
-Nothing unusual to interpret here. If the status code matches, execution continues to the body diff.
+Nothing unusual to interpret here. This holds whatever the body is: a `500` that answers with an empty body, an HTML error page, or a `charset` .NET cannot decode (read as UTF-8) still reports the status mismatch. If the status code matches, execution continues to the body comparison.
+
+---
+
+## Empty and Non-JSON Bodies
+
+When a body is missing where one is expected, present where none is expected, or not JSON at all, ConfIT reports that instead of a field diff. The failure sits under the same `Response body mismatch:` header, with `expected:` and `actual:` lines and a hint. `<empty body>` stands for "no content".
+
+**The test expects an empty body, but the response has one.** `response.body` is omitted or `null`, which asserts an empty response:
+
+```
+Response body mismatch:
+
+expected an empty body, but the response has a body
+  expected: <empty body>
+  actual:   {"id":7,"name":"alice"}
+  response.body is omitted or null; set it to assert this body (use `body: {}` when matchers claim every field)
+```
+
+Either set `response.body` to assert what the service sends, or fix the service if it should not send a body.
+
+**The test expects a body, but the response is empty.** A `204`, or any response with no content (or only whitespace), has nothing to compare:
+
+```
+Response body mismatch:
+
+response body was empty, but the test expects a body
+  expected: {"name":"alice"}
+  actual:   <empty body>
+  to expect an empty response, omit response.body
+```
+
+**The response is not JSON.** A proxy's HTML error page, a plain-text message or a malformed body cannot be compared with `response.body`:
+
+```
+Response body mismatch:
+
+response body is not JSON (content type: text/html; charset=utf-8)
+  expected: {"id":7}
+  actual:   <html><body>Bad Gateway</body></html>
+  only JSON response bodies can be asserted
+```
+
+`actual` shows the start of the text — about 200 characters, collapsed onto one line — and the full body is in the `Actual:` line printed above the failure. A non-JSON body never matches `response.body`, even when its text equals a JSON string such as `body: OK`. If the status code is wrong as well, the status mismatch is reported first and this comparison does not run.
+
+📄 Live example: [`User.IntegrationTests/TestCase/10-delete-user.yaml` — `DeleteUser`](../example/User.IntegrationTests/TestCase/10-delete-user.yaml)
 
 ---
 

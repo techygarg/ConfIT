@@ -128,9 +128,8 @@ public abstract class BaseTest : IDisposable
             HttpMockServer?.Initialize(resolvedCase.Mock);
             testProcessor?.Before(resolvedCase.Api);
 
-            var response   = await HttpClient.Execute(resolvedCase.Api);
-            var content    = await response.Content.ReadAsStringAsync();
-            var actualBody = JToken.Parse(content);
+            var response     = await HttpClient.Execute(resolvedCase.Api);
+            var actualBody   = await ResponseBodyReader.Read(response);
             var expectedBody = resolvedCase.Api.Response.Body;
 
             Log(actualBody, expectedBody, resolvedCase);
@@ -245,6 +244,7 @@ public abstract class BaseTest : IDisposable
     protected virtual void SaveApiResponse(string apiResponseFolder, string testName, JToken response)
     {
         if (string.IsNullOrWhiteSpace(apiResponseFolder)) return;
+        if (ResponseBodyInfo.Of(response) is { Kind: ResponseBodyKind.Empty }) return;
         File.WriteAllText($"{GetFullPath(apiResponseFolder)}/{testName.ToLower()}.json", response.ToString());
     }
 

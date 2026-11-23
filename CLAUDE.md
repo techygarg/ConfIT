@@ -22,16 +22,19 @@ src/ConfIT/              # Core library
   Contract/              # Public interfaces (extension points)
   Extension/             # Extension methods
   Matching/              # Response validation (ResultMatcher, SemanticMatcher, MatchResult)
-  Model/                 # Test definition data model (TestCase, TestApi, HttpPayload, Matcher, ...)
+  Model/                 # Test definition data model (TestCase, TestApi, HttpPayload, Matcher, ...), plus the
+                         # internal response-body annotation types (ResponseBodyInfo, ResponseBodyKind)
   Reader/                # Test file loading/parsing (TestReader, TestCaseResolver, YamlConverter)
   Reporting/             # Test result collection/output (TestResultCollector, ITestReporter)
   Runner/
-    Http/                # HTTP client + in-process server initializer
+    Http/                # HTTP client, in-process server initializer, response body reader
     Mock/                # WireMock.Net integration
     Boot/                # Out-of-process service launcher (AppLauncher, readiness probes)
   Variable/              # Cross-test variable store/inject/extract
 
 test/ConfIT.UnitTest/    # Unit tests for the library itself
+  Pipeline/              # Harness H: PipelineHarness runs a test definition (YAML/JSON text) through the real
+                         # BaseTest pipeline against a stub HTTP handler — where negative paths are proven
 
 example/
   User.Api/              # Sample ASP.NET Core service (net10.0)
@@ -119,10 +122,10 @@ Abstract base class. Orchestrates test execution via template method pattern:
 2. Variable injection (`VariableInjector.Inject`) and semantic-matcher spec validation
 3. Mock server setup (`HttpMockServer.Initialize`)
 4. `ITestProcessor.Before(testApi)` — pre-request hook
-5. HTTP call (`TestHttpClient.Execute`), then the response body is parsed
+5. HTTP call (`TestHttpClient.Execute`), then the response body is read (`ResponseBodyReader`): empty or whitespace-only → JSON null, not JSON → its raw text flagged so it can never match `body`; reading never throws, so the status is checked before the body
 6. `ITestProcessor.After(testApi, actualResponse)` — post-response hook
 7. Status code and body validation (`Verify`)
-8. Variable extraction (`VariableExtractor.Extract`), then the response body is saved (`SaveApiResponse`)
+8. Variable extraction (`VariableExtractor.Extract`), then the response body is saved (`SaveApiResponse`; nothing is written for an empty body)
 
 **`SuiteConfig` (`src/ConfIT/Config/SuiteConfig.cs`)**  
 Configuration bag carried by `TestSuiteContext.Config` and passed to `BaseTest`:
@@ -147,6 +150,9 @@ Executes HTTP calls. Static factory: `TestHttpClient.Create(serverUrl, IAuthToke
 Supports GET, POST, PUT, PATCH, DELETE. Injects auth header if provider returns a value.  
 Sends `api.request.params` as a percent-encoded query string appended to `path` (a private URI builder in `Execute`): joined with `&` to any query already in `path`, and a key present in both is sent once with the `params` value.
 
+**`ResponseBodyReader` (`src/ConfIT/Runner/Http/ResponseBodyReader.cs`, internal)**  
+Turns a response into the `JToken` the pipeline passes to `After`, `Log`, `Verify`, `Extract` and `SaveApiResponse`, annotated with a `ResponseBodyInfo` (`src/ConfIT/Model/`): its `Kind` (`Empty`, `Json`, `NotJson`), `Content-Type` and raw text. An empty body is a null token marked `Empty`, which stays distinguishable from the JSON literal `null`; a non-JSON body is a string token marked `NotJson`; a `charset` .NET does not know is read as UTF-8 instead of throwing. Read the annotation with `ResponseBodyInfo.Of(token)` — a cloned token loses it.
+
 **`TestSuiteInitializer<TStartup>` (`src/ConfIT/Runner/Http/TestSuiteInitializer.cs`)**  
 Bootstraps an in-process `TestServer` from a `Startup` class. Use for component tests.  
 Exposes `TestServer` and `TestHttpClient` after construction.
@@ -156,6 +162,7 @@ Wraps WireMock.Net. Called by `BaseTest` to register mock interactions before ea
 
 **`ResultMatcher` (`src/ConfIT/Matching/ResultMatcher.cs`)**  
 Static response validation. `MatchResponseBody(actual, expected, matcher, customMatchers)` returns a `MatchResult` record (`bool Passed`, `string? Description`) rather than asserting directly:
+0. Decides the empty-body and non-JSON cases first via `BodyPresence.Check` (`Matching/BodyPresence.cs`): an omitted or null expected body expects an empty response; a body against an empty response fails with `response body was empty`, a body against an omitted one with `expected an empty body`, a non-JSON body with `response body is not JSON`. This runs before the matchers because it needs the `ResponseBodyInfo` annotation, which `DeepClone` drops
 1. Applies `semantic` matchers first via `SemanticMatcher.Apply` — short-circuits with a failed `MatchResult` on the first mismatch
 2. Applies `pattern` — validates each field with regex, then removes before diff
 3. Applies `ignore` — removes listed fields from both sides
@@ -251,6 +258,7 @@ Full structure reference:
 - **`bodyFromFile`** — loads JSON from `RequestBodyFolder` or `ResponseBodyFolder`; merged with `body` if both present
 - **`override`** — deep-merges on top of whatever `bodyFromFile` loaded; allows per-test variation over shared fixture files
 - **`params`** — on `api.request`, sent as the URL query string: keys and values are percent-encoded (write them plain) and appended to `path`, joined with `&` to a query already there; a key in both is sent once, with the `params` value. On a mock interaction `params` is *matched* against the service's outbound call instead
+- **`body` (on `api.response`)** — omitted or `null` expects an *empty* body: a `204` passes with no `body` key, and a response that carries a body fails with `expected an empty body`. `body: {}` against an empty response fails with `response body was empty`; a body that is not JSON fails with `response body is not JSON`. The status code is always checked first; `extract` works on a bodyless response for `$.statusCode` and `$.headers[...]`
 - **`matcher.ignore`** — fields removed from both sides before comparison; use `__` as path separator for nesting (e.g., `address__city`)
 - **`matcher.pattern`** — field validated against regex, then excluded from structural diff; same `__` separator for nesting
 - **`tags`** — matched against the env var named by `filter.envVariable` (`TEST_TAGS` in the examples); tests without matching tags are skipped
@@ -320,6 +328,7 @@ When adding matchers: `Matching/ResultMatcher.cs` (and `Matching/SemanticMatcher
   - BDD flat naming (`Given_X_When_Y_Then_Z`) and nested class BDD were explicitly considered and rejected — this library tests parsing/validation/matching logic, not a business domain; BDD ceremony has no payoff here
 - Test structure: Given / When / Then with blank line separation; `// Given`, `// When`, `// Then` inline comments on non-trivial tests
 - Shared test helpers (builders, port allocation, file helpers) extracted to file-level static helpers — never duplicated across classes in the same file
+- Prove negative paths (failure messages, error handling) with the pipeline harness in `test/ConfIT.UnitTest/Pipeline/`, not in the example suites — those must pass. `new PipelineHarness(new StubResponse(...))` runs a YAML/JSON test definition through the real `BaseTest.Execute` and `Run` returns an outcome holding the exception, so a test asserts on the message. It renames each run with a GUID (the variable and dependency stores are process-wide singletons), so give extracted variables names no other test uses
 
 ## Keeping Examples in Sync
 

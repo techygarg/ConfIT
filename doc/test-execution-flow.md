@@ -163,11 +163,19 @@ test case (name + body)
         ◄──────────────────  HTTP response
         │
         ▼
+  Response body read
+  • empty or whitespace-only → JSON null
+  • not JSON → the raw text, flagged so it can never match `body`
+  • never throws — the status code is checked before the body
+        │
+        ▼
   ITestProcessor.After()    (if registered — legacy, optional)
         │
         ▼
   Response validation
-  ├── status code: FluentAssertions exact match
+  ├── status code: FluentAssertions exact match — always first
+  ├── empty body: an omitted `body` expects an empty response;
+  │   an empty or non-JSON response against a `body` fails
   ├── semantic matchers: isUuid, isIsoDate, greaterThan, …
   ├── pattern matchers: regex on named fields
   ├── ignore: fields stripped from both sides before diff

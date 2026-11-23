@@ -436,4 +436,224 @@ public class ResultMatcherTests
     }
 
     #endregion
+
+    #region Empty and non-JSON bodies
+
+    [Fact]
+    public void MatchResponseBody_EmptyBodyAndNullExpected_Passes()
+    {
+        // When
+        var result = ResultMatcher.MatchResponseBody(EmptyBody(), JValue.CreateNull(), null);
+
+        // Then
+        result.Passed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchResponseBody_EmptyBodyAndOmittedExpected_Passes()
+    {
+        // When
+        var result = ResultMatcher.MatchResponseBody(EmptyBody(), null, null);
+
+        // Then
+        result.Passed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchResponseBody_EmptyBodyAndNullExpectedWithIgnoreMatcher_Passes()
+    {
+        // Given
+        var matcher = new Matcher { Ignore = ["id"] };
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(EmptyBody(), JValue.CreateNull(), matcher);
+
+        // Then
+        result.Passed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchResponseBody_EmptyBodyAndOmittedExpectedWithSemanticMatcher_ThrowsNamingTheAbsentField()
+    {
+        // Given — an empty body does not short-circuit the matchers, so a semantic matcher on a field that is not
+        // there cannot pass silently
+        var matcher = new Matcher { Semantic = new Dictionary<string, string> { ["id"] = "isUuid" } };
+
+        // When
+        var act = () => ResultMatcher.MatchResponseBody(EmptyBody(), null, matcher);
+
+        // Then
+        act.Should().Throw<InvalidOperationException>().WithMessage("*field 'id' was absent from the response*");
+    }
+
+    [Fact]
+    public void MatchResponseBody_JsonNullLiteralAndNullExpected_Passes()
+    {
+        // Given — the literal null is a JSON body, not an empty one, and matched a null expectation before
+        var actual = JToken.Parse("null");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, JValue.CreateNull(), null);
+
+        // Then
+        result.Passed.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("\"\"")]
+    [InlineData("0")]
+    [InlineData("false")]
+    [InlineData("{'name': 'alice'}")]
+    public void MatchResponseBody_EmptyBodyAndNonNullExpected_FailsNamingEmptyBody(string expectedJson)
+    {
+        // When
+        var result = ResultMatcher.MatchResponseBody(EmptyBody(), JToken.Parse(expectedJson), null);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("response body was empty").And.Contain("<empty body>");
+    }
+
+    [Fact]
+    public void MatchResponseBody_EmptyBodyAndObjectExpected_ShowsTheExpectedBody()
+    {
+        // When
+        var result = ResultMatcher.MatchResponseBody(EmptyBody(), JToken.Parse("{'name': 'alice'}"), null);
+
+        // Then
+        result.Description.Should().Contain("""{"name":"alice"}""");
+    }
+
+    [Fact]
+    public void MatchResponseBody_JsonObjectAndNullExpected_FailsNamingExpectedEmptyBodyAndShowsActual()
+    {
+        // Given
+        var actual = JToken.Parse("{'id': 7, 'name': 'alice'}");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, JValue.CreateNull(), null);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("expected an empty body").And.Contain("""{"id":7,"name":"alice"}""");
+    }
+
+    [Fact]
+    public void MatchResponseBody_NotJsonBody_FailsWithContentTypeAndExcerpt()
+    {
+        // Given
+        var actual = NotJsonBody("<html>Bad Gateway</html>", "text/html; charset=utf-8");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, JToken.Parse("{'ok': true}"), null);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("not JSON").And.Contain("text/html; charset=utf-8")
+            .And.Contain("<html>Bad Gateway</html>").And.Contain("""{"ok":true}""");
+    }
+
+    [Fact]
+    public void MatchResponseBody_NotJsonBodyEqualToJsonStringExpected_StillFails()
+    {
+        // Given — the raw text OK is also the JSON string "OK"; the annotation keeps it from matching
+        var actual = NotJsonBody("OK");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, new JValue("OK"), null);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("not JSON");
+    }
+
+    [Fact]
+    public void MatchResponseBody_NotJsonBodyAndNullExpected_FailsNamingExpectedEmptyBody()
+    {
+        // When
+        var result = ResultMatcher.MatchResponseBody(NotJsonBody("OK"), JValue.CreateNull(), null);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("expected an empty body").And.Contain("OK");
+    }
+
+    [Fact]
+    public void MatchResponseBody_NotJsonBodyWithoutContentType_NamesNoContentType()
+    {
+        // When
+        var result = ResultMatcher.MatchResponseBody(NotJsonBody("OK", contentType: null), JToken.Parse("{}"), null);
+
+        // Then
+        result.Description.Should().Contain("content type: none");
+    }
+
+    [Fact]
+    public void MatchResponseBody_LongNotJsonBody_ShowsTheFirst200CharactersOnly()
+    {
+        // Given
+        var actual = NotJsonBody(new string('a', 500));
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, JToken.Parse("{}"), null);
+
+        // Then
+        result.Description.Should().Contain(new string('a', 200) + "…").And.NotContain(new string('a', 201));
+    }
+
+    [Fact]
+    public void MatchResponseBody_MultiLineNotJsonBody_ShowsTheExcerptOnOneLine()
+    {
+        // Given
+        var actual = NotJsonBody("<html>\n  <body>Bad Gateway</body>\r\n</html>");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, JToken.Parse("{}"), null);
+
+        // Then
+        result.Description.Should().Contain("<html> <body>Bad Gateway</body> </html>");
+    }
+
+    [Fact]
+    public void MatchResponseBody_BodyKindWithoutARule_ThrowsInsteadOfComparingAsJson()
+    {
+        // Given — a kind added later (text, XML) must get a rule in BodyPresence, not fall into the structural diff
+        var actual = Annotated(new JValue("OK"), (ResponseBodyKind)99, "text/plain", "OK");
+
+        // When
+        var act = () => ResultMatcher.MatchResponseBody(actual, new JValue("OK"), null);
+
+        // Then
+        act.Should().Throw<NotSupportedException>().WithMessage("*'99'*");
+    }
+
+    [Fact]
+    public void MatchResponseBody_JsonNullLiteralAndObjectExpected_ReportsRootDiffNotEmptyBody()
+    {
+        // Given — the literal null is a JSON body, so it keeps the structural diff it always had
+        var actual = JToken.Parse("null");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, JToken.Parse("{'name': 'alice'}"), null);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("(root)").And.NotContain("response body was empty");
+    }
+
+    private static JToken EmptyBody() =>
+        Annotated(JValue.CreateNull(), ResponseBodyKind.Empty, "application/json", string.Empty);
+
+    private static JToken NotJsonBody(string text, string? contentType = "text/plain") =>
+        Annotated(new JValue(text), ResponseBodyKind.NotJson, contentType, text);
+
+    private static JToken Annotated(JToken token, ResponseBodyKind kind, string? contentType, string text)
+    {
+        token.AddAnnotation(new ResponseBodyInfo(kind, contentType, text));
+        return token;
+    }
+
+    #endregion
 }

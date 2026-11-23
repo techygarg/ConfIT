@@ -58,6 +58,8 @@ Examples:
 - `$.headers['x-request-id']` — response header (all header names are lowercased)
 - `$.statusCode` — e.g. `201`
 
+A response with no body — a `204`, or a `201` that answers only with a `Location` header — still has a status code and headers, so `$.statusCode` and `$.headers[...]` extract normally. A `$.body...` path matches nothing there and fails the extraction. See [Empty responses](./test-file-format.md#empty-responses).
+
 ---
 
 ## Injecting Values

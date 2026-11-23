@@ -5,20 +5,24 @@ check-testcases.py — static validation of ConfIT test definition files.
 Catches, without a build or a test run, the errors ConfIT raises at load time or on the
 first failing assertion:
 
-  * a response with no expected body (the structural diff always reports a difference)
   * depends: naming an unknown test, a later test, or a test in another file
   * {{variables}} that are never extracted, extracted later, or ambiguous
   * graphql blocks with neither query nor queryFromFile
   * bodyFromFile / queryFromFile pointing at a file that does not exist
   * mock: blocks in an integration suite, or with no mock server configured
   * test files and fixtures missing their <None Update> csproj registration
+
+and warns about:
+
+  * a 2xx response other than 204 with no expected body — an omitted body expects an EMPTY
+    response, so the test fails when the service sends one (a 204 normally has none)
   * untagged tests in a suite that filters by tag
 
 Usage:
     python3 check-testcases.py [TEST_PROJECT_DIR]      # defaults to the current directory
 
-Exit code 1 when any ERROR is reported. PyYAML is used when installed; otherwise a bundled
-subset parser handles the YAML dialect the ConfIT DSL uses.
+Exit code 1 when any ERROR is reported; warnings never fail the run. PyYAML is used when
+installed; otherwise a bundled subset parser handles the YAML dialect the ConfIT DSL uses.
 """
 
 import fnmatch
@@ -440,6 +444,15 @@ def walk_strings(node):
         yield node
 
 
+def usually_has_body(status):
+    """A 2xx other than 204 normally carries a body, so an omitted one is worth a second look."""
+    try:
+        code = int(status)
+    except (TypeError, ValueError):
+        return False
+    return 200 <= code < 300 and code != 204
+
+
 def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, root, report):
     api = case.get("api")
     if not isinstance(api, dict):
@@ -465,13 +478,15 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
     if not isinstance(response, dict):
         report.error(path, name, "api.response is missing")
         return
-    if response.get("statusCode") is None:
+    status = response.get("statusCode")
+    if status is None:
         report.error(path, name, "api.response.statusCode is missing")
-    if "body" not in response and "bodyFromFile" not in response:
-        report.error(
+    elif usually_has_body(status) and "body" not in response and "bodyFromFile" not in response:
+        report.warn(
             path, name,
-            "api.response has no 'body' — the structural diff compares the response against "
-            "nothing and always fails. Use 'body: {}' when every field is claimed by a matcher.")
+            "api.response has no 'body' — an omitted body expects an EMPTY response, so this test "
+            "fails when the %s response carries one. Use 'body: {}' when every field is claimed "
+            "by a matcher." % status)
 
     if case.get("mock") is not None:
         if suite_kind == "integration":

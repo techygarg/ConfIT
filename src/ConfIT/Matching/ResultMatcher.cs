@@ -16,13 +16,20 @@ public static class ResultMatcher
         Matcher? matcher,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null)
     {
+        // Before DeepClone: a clone drops the annotation that says the body was empty or not JSON.
+        var bodyPresenceFailure = BodyPresence.Check(actualResponse, expectedResponse);
+        if (bodyPresenceFailure is not null)
+            return bodyPresenceFailure;
+
         var actual          = actualResponse.DeepClone();
         var semanticFailure = SemanticMatcher.Apply(actual, expectedResponse, matcher?.Semantic, customMatchers);
         if (semanticFailure is not null)
             return new MatchResult(false, semanticFailure);
 
         var response  = ApplyMatcher(actual, matcher);
-        expectedResponse = ApplyIgnoreMatcher(expectedResponse, matcher?.Ignore);
+        // Only for a direct caller that passes an omitted body as C# null: JsonDiffPatch reads that as an empty
+        // string, which differs from a null token. The pipeline always passes a null token (JSON round-trip).
+        expectedResponse = ApplyIgnoreMatcher(expectedResponse, matcher?.Ignore) ?? JValue.CreateNull();
         var diff      = new JsonDiffPatch().Diff(response, expectedResponse);
         if (diff is null)
             return MatchResult.Ok;

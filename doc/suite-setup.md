@@ -337,7 +337,7 @@ public class TestSuiteFixture : IDisposable
 | `EnableMockServerLogs` | Print WireMock request logs to the console. Set from YAML with `mock.enableLogs`. Useful when debugging a stub that will not match, or to discover what a service calls — see [Mock Interactions](./mock-interactions.md#discovering-what-a-service-calls). |
 | `RequestBodyFolder` | Folder to resolve `bodyFromFile` paths in request definitions. |
 | `ResponseBodyFolder` | Folder to resolve `bodyFromFile` paths in expected response definitions. |
-| `ApiResponseFolder` | Folder where actual responses are written after each test. |
+| `ApiResponseFolder` | Folder where actual responses are written after each test. An empty response (a `204`) writes no file. |
 | `CustomMatchers` | Additional named matchers — see [Extending ConfIT](./extending-confit.md#domain-specific-matchers--custommatchers). |
 
 ### `TestSuiteInitializer`

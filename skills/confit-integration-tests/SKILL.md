@@ -92,9 +92,10 @@ Two instincts that are the opposite of the component mode's:
 python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
-Catches a response with no expected body, `depends:` naming an unknown or later test,
-unresolvable `{{variables}}`, unknown or malformed matcher names, `mock:` blocks that do not
-belong in an integration suite, and unregistered test files.
+Catches `depends:` naming an unknown or later test, unresolvable `{{variables}}`, unknown or
+malformed matcher names, `mock:` blocks that do not belong in an integration suite, and
+unregistered test files. It warns about a `2xx` other than `204` with no expected body — an omitted
+`body` expects an empty response.
 
 Then run it against the environment — twice. **A suite that passes once and fails the second time
 is the characteristic integration-suite bug**, and it means data is not unique per run.

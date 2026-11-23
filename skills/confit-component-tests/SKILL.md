@@ -103,9 +103,10 @@ Component-specific instincts:
 python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
-Catches what ConfIT would otherwise raise at load time or on first failure: a response with no
-expected body, `depends:` naming an unknown or later test, unresolvable `{{variables}}`, unknown
-or malformed matcher names, unregistered test files.
+Catches what ConfIT would otherwise raise at load time or on first failure: `depends:` naming an
+unknown or later test, unresolvable `{{variables}}`, unknown or malformed matcher names,
+unregistered test files. It warns about a `2xx` other than `204` with no expected body — an omitted
+`body` expects an empty response.
 
 Then run the suite. Every new test file needs a `<None Update>` entry with
 `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime and the

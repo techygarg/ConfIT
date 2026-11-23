@@ -71,7 +71,7 @@ The core of every test: what request to send and what response to expect.
 | Field | Required | Description |
 |---|---|---|
 | `statusCode` | ✅ | Expected HTTP status code |
-| `body` | — | Inline expected response body |
+| `body` | — | Inline expected response body. Omit it (or write `body: ~`) to expect an **empty** body — see [Empty responses](#empty-responses) |
 | `bodyFromFile` | — | Load expected body from a file in `ResponseBodyFolder` |
 | `override` | — | Deep-merge on top of `bodyFromFile` |
 | `headers` | — | Expected response headers as a key/value map |
@@ -134,6 +134,32 @@ The request goes to `/api/user/search?email=alice%40example.com&minAge=18`.
 On a mock interaction `params` does a different job: it is matched against the query string of the call the service makes, not sent, so ConfIT does not encode it — see [Mock Interactions](./mock-interactions.md).
 
 📄 Live example: [`User.IntegrationTests/TestCase/09-query-params.yaml` — `SearchUser_ByQuery`](../example/User.IntegrationTests/TestCase/09-query-params.yaml)
+
+### Empty responses
+
+Leave `body` out to assert that the response has no body — a `204 No Content`, or a `201 Created` that answers with only a `Location` header:
+
+```yaml
+DeleteUser:
+  api:
+    request:
+      method: DELETE
+      path: /api/user/7
+    response:
+      statusCode: 204
+```
+
+An omitted or `null` `body` means "expect an empty body". A body that is empty or only whitespace counts as empty. ConfIT always checks the status code first, then the body:
+
+- **A response that has a body fails an omitted `body`.** The failure says `expected an empty body` and shows what arrived. Set `body` to assert it — use `body: {}` when matchers claim every field.
+- **`body: {}`, or any other body, fails against an empty response.** The failure says `response body was empty`. To expect an empty response, omit `body`.
+- **A body that is not JSON** (an HTML error page, plain text) cannot be compared with `body`. It fails with `response body is not JSON`, the response's content type and the start of the text — never with a parser exception, and never as a pass against a JSON string such as `body: OK`. Only JSON response bodies can be asserted.
+- **`extract` works without a body** for `$.statusCode` and `$.headers[...]`; a `$.body...` path matches nothing and fails.
+- Nothing is written to `ApiResponseFolder` for an empty response, and `ITestProcessor.After` receives a JSON null token.
+
+A `204` only proves the status, so follow a delete with a read that proves it happened. See [Reading Failure Output](./failure-output.md#empty-and-non-json-bodies) for the messages.
+
+📄 Live example: [`User.IntegrationTests/TestCase/10-delete-user.yaml` — `DeleteUser`](../example/User.IntegrationTests/TestCase/10-delete-user.yaml)
 
 ---
 

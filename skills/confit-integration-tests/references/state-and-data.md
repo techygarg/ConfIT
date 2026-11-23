@@ -67,6 +67,10 @@ DeleteOrder_Cleanup:
       body: { deleted: true }
 ```
 
+A delete that answers `204 No Content` needs no `body` — omitting it asserts an empty response. Follow
+such a delete with a read that expects the `404`, as `User.IntegrationTests/TestCase/10-delete-user.yaml`
+does.
+
 Caveats worth stating to the user rather than hiding:
 
 - It needs `{{orderId}}`, which only exists if the create passed — hence `depends: CreateOrder`.

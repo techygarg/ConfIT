@@ -13,10 +13,13 @@ neither listed in `body` nor claimed by a matcher fails as `expected: <absent>`.
 
 Two consequences:
 
-- **Omitting `body` fails the test.** With no expected body the diff compares the response against
-  nothing and reports a difference. Use `body: {}` when every field is claimed by a matcher.
-- **An empty response body cannot be asserted.** A `204`, or any zero-length body, fails while
-  being parsed as JSON. Verify such an endpoint through a follow-up request instead.
+- **Omitting `body` asserts an empty response.** A `204` passes with no `body` key. Against a
+  response that has a body it fails with `expected an empty body` — use `body: {}` when every
+  field is claimed by a matcher.
+- **Only JSON bodies can be asserted.** A non-JSON body (an HTML error page, plain text) fails with
+  `response body is not JSON`, and a `body` against an empty response fails with
+  `response body was empty`. A `204` only proves the status, so follow a delete with a read that
+  proves it.
 
 ## Field reference
 
@@ -79,6 +82,7 @@ a paraphrase.
 | cascading skips | `User.ComponentTests/TestCase/04-depends.yaml` |
 | GraphQL query, mutation, error arrays, wildcards | `User.ComponentTests/TestCase/05-graphql.yaml` |
 | the test's own query string via `params`, merged with a query already in `path` | `User.ComponentTests/TestCase/06-query-params.yaml` |
+| a `204` with no `body`, verified by a follow-up read | `User.ComponentTests/TestCase/07-delete-user.yaml` |
 | OAuth2 against a stubbed token endpoint | `User.ComponentTests.AppLauncher/TestCase/03-oauth2.yaml` |
 | `bodyFromFile` + `override` | `User.IntegrationTests/TestCase/04-body-fixtures.yaml` |
 | array responses | `User.IntegrationTests/TestCase/05-array-responses.yaml` |

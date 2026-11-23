@@ -17,9 +17,13 @@ the test against reality, and tell the user the spec is out of date.
 
 Two consequences:
 
-- **Omitting `body` fails the test.** Use `body: {}` when every field is claimed by a matcher.
-- **An empty response body cannot be asserted.** A `204`, or any zero-length body, fails while
-  being parsed as JSON. Verify such an endpoint through a follow-up request instead.
+- **Omitting `body` asserts an empty response.** A `204` passes with no `body` key. Against a
+  response that has a body it fails with `expected an empty body` — use `body: {}` when every
+  field is claimed by a matcher.
+- **Only JSON bodies can be asserted.** A non-JSON body (an HTML error page, plain text) fails with
+  `response body is not JSON`, and a `body` against an empty response fails with
+  `response body was empty`. A `204` only proves the status, so follow a delete with a read that
+  proves it.
 
 ## Field reference
 
@@ -94,6 +98,7 @@ environment.
 | cascading skips | `User.IntegrationTests/TestCase/07-depends.yaml` |
 | GraphQL query, mutation, error arrays | `User.IntegrationTests/TestCase/08-graphql.yaml` |
 | query string via `params`, merged with a query already in `path` | `User.IntegrationTests/TestCase/09-query-params.yaml` |
+| a `204` with no `body`, verified by a follow-up read | `User.IntegrationTests/TestCase/10-delete-user.yaml` |
 | multi-environment config with per-environment auth | `User.IntegrationTests/suite.config.yaml` |
 
 ---

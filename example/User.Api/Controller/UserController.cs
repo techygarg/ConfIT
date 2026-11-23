@@ -29,5 +29,12 @@ namespace User.Api.Controller
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateUserCommand user) =>
             CreatedResult(await _mediator.Send(user));
+
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> Delete([FromRoute, Required] int id)
+        {
+            await _mediator.Send(new DeleteUserCommand { Id = id });
+            return NoContent();
+        }
     }
 }
