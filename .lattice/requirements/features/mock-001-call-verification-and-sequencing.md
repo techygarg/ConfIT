@@ -124,16 +124,15 @@ Mock checks are part of the one verdict on a test, not a separate failure.
 
 ## Open Questions
 
-- [ ] What is the exact YAML spelling of `verify` (the count, the minimum and maximum, and the body and header restrictions)? Non-blocking: the scenarios use `count`, `min` and `max` as proposals, the spelling changes no scope or behaviour, and it is fixed at the design checkpoint and recorded in the context doc.
+- [x] What is the exact YAML spelling of `verify` (the count, the minimum and maximum, and the body and header restrictions)? Non-blocking: the scenarios use `count`, `min` and `max` as proposals, the spelling changes no scope or behaviour, and it is fixed at the design checkpoint and recorded in the context doc.
 - [x] What is counted when `verify` carries a body or headers? Decision: calls that matched the stub and also match those constraints. Reason: it lets one stub answer many calls while a test still asserts how many carried a specific body.
 - [x] What happens when `response` and `responses` are both present? Decision: a definition error naming the interaction. Reason: a silently ignored field is the inert-field defect the repository's operational learnings warn against.
 - [x] Does `mock.strict` fail a stub that was never called? Decision: no; `verify` with a count requires calls. Reason: strict mode covers calls the test did not declare, and requiring calls is what `verify` is for.
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [mock-001-call-verification-and-sequencing.md](../../context/mock-001-call-verification-and-sequencing.md)
+- Design alignment: L4 consistent with this spec, no overrides. The open question on the `verify` spelling is settled as `count`, `min`, `max`, `body`, `headers`. Sequencing uses a library-owned counter rather than WireMock scenarios (same behaviour, no determinism risk).
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 13 (MOCK-001); mock proof strategy in section 3.5
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 7 (verify outbound calls) and Gap 8 (sequenced responses, delays, faults)
 - Depends on (no spec file): FIX-003 Drop FluentAssertions 8; report every failure

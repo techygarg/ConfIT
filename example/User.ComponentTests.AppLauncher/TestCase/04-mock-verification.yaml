@@ -1,0 +1,161 @@
+# What the service did with its dependencies, not only what it answered.
+#
+# `verify:` on a mock interaction asserts how many times the service called that stub: `count` (exactly, `0` =
+# never called) or `min` and/or `max`. `body` / `headers` narrow which calls are counted. `responses:` replaces
+# `response:` with a list served in call order, the last entry repeating. `mock.strict: true` fails the test on any
+# outbound call no stub matched, naming the closest stub. Mock checks run once, after the last attempt, and join
+# the one failure list with the status and body checks.
+#
+# The example provider tries a dependency call a second time when it gets a 5xx, so a stub that answers
+# 500 then 200 is a dependency that fails once and recovers, and `verify: count: 2` proves both calls were made.
+# `body: &valid_body` is a YAML anchor, as in 01-user-lifecycle.yaml.
+
+CreateUser_DependencyFailsOnce:
+  tags:
+    - mock-verification
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        responses:
+          - statusCode: 500
+          - statusCode: 200
+            body: &valid_body
+              isValid: true
+        verify:
+          count: 2
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: mock-verification
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+CreateUser_StrictMockEveryCallDeclared:
+  tags:
+    - mock-verification
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    strict: true
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: mock-strict
+        email: "{{email}}"
+        age: 31
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+CreateUser_VerifyCountRestrictedToABody:
+  # The POST stub answers any body; `verify.body` counts only the calls that carried this email.
+  tags:
+    - mock-verification
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: POST
+          path: /api/demo
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+          body:
+            email: "{{email}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: mock-body-count
+        email: "{{email}}"
+        age: 32
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)

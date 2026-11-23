@@ -132,6 +132,69 @@ The `response` object declares what WireMock returns when the request matches.
 
 ---
 
+## Serving several responses in order — `responses`
+
+A stub that always answers the same way cannot exercise a service's retry or fallback logic. Give an interaction `responses` instead of `response`: a list, served in call order, where the **last entry repeats** once the list is used up.
+
+```yaml
+- request:
+    method: GET
+    path: "/api/demo/{{email}}"
+  responses:
+    - statusCode: 500                  # the first call: the dependency fails
+    - statusCode: 200                  # every call after: it recovers
+      body:
+        isValid: true
+```
+
+- Each entry has the same fields as `response`, including `bodyFromFile`, `override`, `headers` and `{{variables}}`.
+- Two interactions with `responses` advance independently, and a test always starts at the first entry: the position resets with the mock server before every test.
+- An interaction has **either** `response` **or** `responses`; both, or an empty list, fail the test before any request is sent, naming the interaction.
+
+## Checking what the service called — `verify`
+
+A component test normally asserts what the service *answered*. `verify` asserts what it *did*: how many times it called a stub.
+
+```yaml
+- request: { method: GET, path: /api/demo/a@b.c }
+  responses: [ { statusCode: 500 }, { statusCode: 200, body: { isValid: true } } ]
+  verify:
+    count: 2                    # exactly twice; 0 means "never called"
+- request: { method: POST, path: /api/demo }
+  response: { statusCode: 200, body: { isValid: true } }
+  verify:
+    min: 1                      # a range: min and/or max
+    max: 3
+    body:                       # count only calls that carried this body …
+      email: a@b.c
+    headers:                    # … and these headers
+      X-Tenant: blue
+```
+
+- Give `count`, **or** `min` and/or `max` — not both kinds, and at least one. A stub with no `verify` is never checked for how often it was called.
+- `body` and `headers` narrow *which calls are counted*: only calls that matched the stub **and** carry them (the body is matched the same way a stub's request body is). The stub can answer many calls while the test asserts how many carried a particular body.
+- A wrong count fails the test with the stub named and both numbers: `Mock call count for GET /api/demo: expected 2 calls, got 1`. The mock checks join the status, header and body failures in the **one** failure list, so a single run reports everything wrong.
+- The checks run **once, after the last attempt**: with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) the calls of every attempt are counted together, so a retry can never be used to reach a `verify` count.
+
+## `strict` — fail on a call no stub matched
+
+```yaml
+mock:
+  strict: true
+  interactions:
+    - request: { method: GET, path: /api/demo }
+      response: { statusCode: 200, body: { isValid: true } }
+```
+
+With `strict: true` any outbound request that matches **no** stub fails the test, listing the request (method, path and query, with a count when it repeats) and naming the **closest stub**: `Unmatched outbound request: GET /api/other?x=1 — closest stub: GET /api/demo`. A request that matches a stub's path but not its method, query, headers or body is unmatched too, which is how a typo in a stub shows up.
+
+- Strict mode does not make an *uncalled* stub fail; use `verify` with a count for that.
+- It applies only to a test that has a `mock:` block. A test with no `mock:` block keeps the behaviour in [What happens when no mock matches](#what-happens-when-no-mock-matches).
+
+📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) (also run as a real process in [`User.ComponentTests.AppLauncher/TestCase/04-mock-verification.yaml`](../example/User.ComponentTests.AppLauncher/TestCase/04-mock-verification.yaml))
+
+---
+
 ## `bodyFromFile` for mocks
 
 Both the request `body` and the response `body` in a mock interaction can be loaded from a file using `bodyFromFile`. The mechanics are identical to the `api` section — the filename is resolved against the folder configured in `SuiteConfig`. The `override` field merges on top of the loaded body after the file is read.
@@ -251,7 +314,7 @@ This is the primary reason to prefer YAML when a test has several interactions s
 
 ## What happens when no mock matches
 
-If the service makes an outbound call that does not match any declared interaction, WireMock returns a `404` response with no body. The service will handle that response however it is coded — but in most cases the test will fail on the `api.response` assertion, reporting an unexpected status code or body.
+If the service makes an outbound call that does not match any declared interaction, WireMock returns a `404` response with no body. The service will handle that response however it is coded — but in most cases the test will fail on the `api.response` assertion, reporting an unexpected status code or body. To make an undeclared call fail the test directly, with the call named, set [`mock.strict`](#strict--fail-on-a-call-no-stub-matched).
 
 This is the intended behaviour: an unmatched call surfaces immediately as a test failure rather than silently passing or hanging. To diagnose it, set `enableLogs` on the `mock:` block — WireMock will print each incoming request and whether it matched a stub.
 
@@ -295,3 +358,7 @@ Each unmatched entry is one outbound call, with its method, path, query and body
 | `response.bodyFromFile` | interaction | no | Load response body from file |
 | `response.override` | interaction | no | Merge on top of `bodyFromFile` |
 | `response.headers` | interaction | no | Additional headers to return |
+| `responses` | interaction | no | Instead of `response`: a list served in call order, the last repeating |
+| `verify.count` / `min` / `max` | interaction | no | How many times the service must have called the stub |
+| `verify.body` / `headers` | interaction | no | Count only calls carrying these |
+| `mock.strict` | mock | no | Fail the test on any call no stub matched |

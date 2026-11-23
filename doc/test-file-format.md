@@ -19,7 +19,7 @@ A test file at the top level is a mapping of test names to test case objects. Ea
 |---|---|---|
 | `api` | ✅ | The HTTP request to send and the response to assert against |
 | `tags` | — | Strings used to filter which tests run — see [Test Filtering](./test-filtering.md) |
-| `mock` | — | WireMock stubs registered before the request fires — component tests only |
+| `mock` | — | WireMock stubs registered before the request fires — component tests only; `strict`, and per interaction `responses` and `verify`, see [Mock Interactions](./mock-interactions.md) |
 | `depends` | — | Prerequisite test names — test is skipped if any prerequisite did not pass |
 | `api.retry` | — | Send again and verify again until the test passes — see [Retry, delays and timeouts](#retry-delays-and-timeouts) |
 | `api.delayBeforeMs` / `api.delayAfterMs` | — | Pause before the first attempt / after the test |
@@ -286,6 +286,8 @@ Each interaction declares what incoming request to match and what response to re
 ```
 
 Mock interactions also support `bodyFromFile` and `override` on both the request and response sides.
+
+Three more keys check and shape what the service does with its dependencies — `responses` (a list served in call order, the last repeating, instead of `response`), `verify` (`count`, or `min` and/or `max`, optionally narrowed by `body` and `headers`) and `mock.strict` (fail on a call no stub matched). They are described, with examples, in [Mock Interactions](./mock-interactions.md#serving-several-responses-in-order--responses).
 
 📄 Live example: [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)
 

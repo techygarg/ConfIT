@@ -88,8 +88,18 @@ public static class VariableInjector
         interaction.Request.Params = InjectIntoDictionary(interaction.Request.Params, scope);
         interaction.Request.Headers = InjectIntoDictionary(interaction.Request.Headers, scope);
         interaction.Request.Body = InjectIntoJToken(interaction.Request.Body, scope);
-        interaction.Response.Body = InjectIntoJToken(interaction.Response.Body, scope);
-        interaction.Response.Headers = InjectIntoDictionary(interaction.Response.Headers, scope);
+
+        foreach (var response in interaction.ResponseEntries)
+        {
+            response.Body = InjectIntoJToken(response.Body, scope);
+            response.Headers = InjectIntoDictionary(response.Headers, scope);
+        }
+
+        if (interaction.Verify is { } verify)
+        {
+            verify.Body = InjectIntoJToken(verify.Body, scope);
+            verify.Headers = InjectIntoDictionary(verify.Headers, scope);
+        }
     }
 
     private static string? InjectIntoString(string? value, Scope scope)

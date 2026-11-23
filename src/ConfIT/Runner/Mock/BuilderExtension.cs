@@ -9,10 +9,13 @@ internal static class BuilderExtension
     public static IRequestBuilder WithBodyIfProvided(this IRequestBuilder builder, JToken body)
     {
         if (body != null && body.Type != JTokenType.Null)
-            builder.WithBody(new JsonMatcher(MatchBehaviour.AcceptOnMatch, body, true, true));
+            builder.WithBody(JsonBodyMatcher(body));
 
         return builder;
     }
+
+    /// <summary>How a stub's request body is matched; a <c>verify</c> body narrows the counted calls the same way.</summary>
+    internal static JsonMatcher JsonBodyMatcher(JToken body) => new(MatchBehaviour.AcceptOnMatch, body, true, true);
 
     public static IRequestBuilder WithQueryParams(this IRequestBuilder builder, Dictionary<string, string> queryParams)
     {

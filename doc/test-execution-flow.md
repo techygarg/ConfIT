@@ -198,6 +198,12 @@ test case (name + body)
       Every failure is collected and thrown together as one ConfITAssertionException
   └─────────────────────────────────────────────────────────────────────────────────────┘
         │
+        ▼
+  Mock checks   (once, after the last attempt — a retry can never satisfy a count)
+  ├── `verify`: how many times the service called each stub that declares one
+  └── `mock.strict`: any outbound request no stub matched, with the closest stub named
+      Their failures follow the response failures in the same ConfITAssertionException
+        │
         ├── pass ──→ extract, save the response, TestResultCollector.Record(Passed)
         │
         └── fail ──→ field-level error output printed

@@ -238,6 +238,33 @@ These four were put to the user and approved; they are recorded so the later fea
 **Decision:** the unit-test stub (`StubHandler`) now stops waiting when the request is cancelled, like a real handler; no other test changed.
 **Why:** otherwise a timeout test would wait out the stub's delay instead of the limit under test.
 
+## MOCK-001 (call verification, sequenced responses, strict mocks)
+
+**Decision:** sequenced responses use a library-owned `SequencedResponseProvider` (one mapping, one guid, an atomic counter), not WireMock scenarios.
+**Options:** `InScenario` / `WhenStateIs` / `WillSetStateTo` with one mapping per entry (what the roadmap named); `WithCallback` (a hand-built response message).
+**Why:** scenarios mean N mappings and N guids per interaction and shared named state, which is exactly the determinism risk the roadmap flagged as a reason to defer. A counter in the provider is deterministic by construction, resets with the server per test, and keeps counting and strict mode to one guid per interaction. The DSL is unchanged by this choice.
+**Review if:** you would rather have WireMock's own scenario state visible in its admin API or logs while debugging.
+
+**Decision:** the YAML spelling (the spec's open question): `verify: { count | min and/or max, body, headers }`, `responses:`, `mock.strict`. `count` excludes `min`/`max`; `verify` needs one of them; `verify` needs a response to count calls to.
+**Options:** `times` / `atLeast` / `atMost`; a separate `expect:` block.
+**Why:** the spec's proposal, one key per meaning; a `verify: {}` that checks nothing would be an inert field.
+
+**Decision:** mock verification runs once after the attempt loop and merges after the response failures into one `ConfITAssertionException`; a non-assertion exception from the loop (transport error, timeout, a consumer's own `Verify`) propagates unchanged and gets no mock failures.
+**Options:** verify inside each attempt (a retry could satisfy a `verify` count); always wrap (disguises the exception type).
+**Why:** the spec says after the last attempt, and the single-verdict rule of FIX-003 is about assertion failures.
+
+**Decision:** `VerifyAsync` re-reads a failing result for up to 300 ms before believing it.
+**Options:** read once (a rare false failure when the service returns before the server has logged its last call); wait always (slows every passing test).
+**Why:** WireMock logs a request just after writing the response. A passing test never waits; a failing one pays 300 ms. The window is also why an extra late call after a passing check cannot be caught.
+**Review if:** 300 ms per failing mock check is too much or too little for your CI.
+
+**Decision:** `strict` with no interactions still rejects every outbound call ("no stubs are registered"); an interaction with neither `response` nor `responses` and no `verify` is still skipped silently, as before.
+**Options:** treat a stub-less strict mock as off; make a response-less interaction an error.
+**Why:** the first is the only way an empty strict mock means anything; the second would be a breaking change outside this feature.
+
+**Decision:** the example provider (`JustAnotherServiceProvider`) now tries a dependency call a second time on a 5xx, with a fresh request each time. The integration suite is unaffected (the real dependency does not fail); all existing component tests pass unchanged.
+**Why:** the spec requires it so the examples can prove a 500-then-200 sequence; the red proof (provider without the retry makes `CreateUser_DependencyFailsOnce` fail) is recorded in the context doc.
+
 ## Update: the readiness-probe flake is fixed (supersedes "Known flaky unit test")
 
 `HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.

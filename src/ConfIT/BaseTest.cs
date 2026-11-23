@@ -27,6 +27,7 @@ public abstract class BaseTest : IDisposable
     // failure reporter and MSBuild's error reporter replay it, causing visible duplication.
     // Output is buffered per-test and flushed atomically in Execute's finally block so
     // one test's console block never interleaves with the next test's.
+    private static readonly TimeSpan MockLogSettleTime = TimeSpan.FromMilliseconds(300);
     private readonly List<string>         _consoleBuffer = new();
     private readonly TestResultCollector? _resultCollector;
     private readonly SuiteConfig          _config;
@@ -161,7 +162,7 @@ public abstract class BaseTest : IDisposable
             testProcessor?.Before(resolvedCase.Api);
 
             await Task.Delay(plan.DelayBefore);
-            var (response, actualBody) = await SendUntilVerified(resolvedCase, testProcessor, plan, exchange);
+            var (response, actualBody) = await SendVerifyAndCheckMocks(resolvedCase, testProcessor, plan, exchange);
 
             VariableExtractor.Extract(testName, response, actualBody,
                 resolvedCase.Api.Response.Extract, VariableStore.Instance);
@@ -187,6 +188,38 @@ public abstract class BaseTest : IDisposable
 
             await Task.Delay(delayAfter);
         }
+    }
+
+    // The mock server is judged once, after the last attempt: inside the loop a `verify` count would be met by retrying.
+    // The response failures come first and the mock failures follow in the same exception. Any other exception from the
+    // loop (a transport error, a timeout, a consumer's own Verify) propagates unchanged: it must not be disguised.
+    private async Task<(HttpResponseMessage Response, JToken Body)> SendVerifyAndCheckMocks(
+        TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
+    {
+        (HttpResponseMessage Response, JToken Body) sent = default;
+        ConfITAssertionException? responseFailure        = null;
+        try
+        {
+            sent = await SendUntilVerified(testCase, testProcessor, plan, exchange);
+        }
+        catch (ConfITAssertionException failure)
+        {
+            responseFailure = failure;
+        }
+
+        var mockFailures = HttpMockServer is null
+            ? new List<string>()
+            : (await HttpMockServer.VerifyAsync(MockLogSettleTime)).ToList();
+
+        if (mockFailures.Count == 0)
+            return responseFailure is null ? sent : throw responseFailure;
+        if (responseFailure is null)
+            throw new ConfITAssertionException(mockFailures);
+
+        var failures = responseFailure.Failures.Concat(mockFailures).ToList();
+        throw plan.Attempts > 1
+            ? new ConfITAssertionException(failures, plan.Attempts, responseFailure)
+            : new ConfITAssertionException(failures);
     }
 
     // Sends the request and verifies the response, again and again up to the plan's attempts. Anything that goes wrong

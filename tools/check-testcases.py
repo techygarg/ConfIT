@@ -564,10 +564,61 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
         elif suite_kind == "component" and not mock_url:
             report.error(path, name, "'mock:' block but suite.config.yaml sets no component.mock.url")
 
+    check_mock(path, name, case.get("mock"), report)
+
     if strategy == "tags" and not case.get("tags"):
         report.warn(path, name, "no 'tags:' — this test is skipped whenever the tag filter is active")
 
     check_fixture_files(path, name, case, folders, root, report)
+
+
+def check_mock(path, name, mock, report):
+    """mock.strict, and per interaction: one of response / responses and a well-formed verify — the rules of
+    HttpMockServer.Initialize and CallChecker.Validate (src/ConfIT/Runner/Mock/), reported before the suite runs."""
+    if not isinstance(mock, dict):
+        return
+    if "strict" in mock and not isinstance(mock["strict"], bool):
+        report.error(path, name, "mock.strict must be true or false, got '%s'" % (mock["strict"],))
+
+    for index, interaction in enumerate(mock.get("interactions") or []):
+        if not isinstance(interaction, dict):
+            continue
+        where = "mock.interactions[%d]" % index
+        has_response = interaction.get("response") is not None
+        responses = interaction.get("responses")
+        if has_response and responses is not None:
+            report.error(path, name, "%s has both 'response' and 'responses' — use one of them" % where)
+        if responses is not None:
+            if not isinstance(responses, list) or not responses:
+                report.error(path, name, "%s: 'responses' must be a list with at least one response" % where)
+            else:
+                for entry in responses:
+                    if not isinstance(entry, dict) or entry.get("statusCode") is None:
+                        report.error(path, name, "%s: every entry of 'responses' needs a 'statusCode'" % where)
+                        break
+
+        verify = interaction.get("verify")
+        if verify is None:
+            continue
+        if not isinstance(verify, dict):
+            report.error(path, name, "%s: 'verify' must be a mapping with 'count', or 'min' and/or 'max'" % where)
+            continue
+        if not has_response and responses is None:
+            report.error(path, name, "%s: 'verify' needs a 'response' or 'responses' to count calls to" % where)
+        counts = {key: verify.get(key) for key in ("count", "min", "max") if key in verify}
+        if not counts:
+            report.error(path, name, "%s: verify needs 'count', or 'min' and/or 'max'" % where)
+        elif "count" in counts and len(counts) > 1:
+            report.error(path, name, "%s: verify 'count' cannot be combined with 'min' or 'max'" % where)
+        for key, value in counts.items():
+            if not whole_milliseconds(value) or value < 0:
+                report.error(path, name, "%s: verify.%s must be a whole number, 0 or more, got '%s'" % (where, key, value))
+        if (whole_milliseconds(counts.get("min")) and whole_milliseconds(counts.get("max"))
+                and counts["min"] > counts["max"]):
+            report.error(path, name, "%s: verify.min (%s) is larger than verify.max (%s)"
+                         % (where, counts["min"], counts["max"]))
+        if "headers" in verify and not isinstance(verify["headers"], dict):
+            report.error(path, name, "%s: verify.headers must be a mapping of header name to value" % where)
 
 
 def check_fixture_files(path, name, case, folders, root, report):
@@ -601,6 +652,8 @@ def check_fixture_files(path, name, case, folders, root, report):
         if isinstance(interaction, dict):
             check(interaction.get("request"), request_dir, "mock.request")
             check(interaction.get("response"), response_dir, "mock.response")
+            for entry in interaction.get("responses") or []:
+                check(entry, response_dir, "mock.responses")
 
 
 # The allowed values of matcher.mode and matcher.arrayOrder are the dictionaries in MatchSettings.cs, read here for

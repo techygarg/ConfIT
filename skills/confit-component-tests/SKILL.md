@@ -96,6 +96,10 @@ Component-specific instincts:
   (`confit-integration-tests`' `references/state-and-data.md`).
 - Mocks go in the `mock:` block of the same test. Reuse a repeated response body with a YAML
   anchor rather than restating it.
+- A dependency that fails and then recovers is `responses:` (a list in call order, the last repeating); that the
+  service really called it, and how often, is `verify:` (`count`, or `min`/`max`); a call the test did not declare
+  fails the test with `mock.strict: true`. All three run once, after the last attempt. See
+  `User.ComponentTests/TestCase/15-mock-verification.yaml` and `doc/mock-interactions.md`.
 
 ## Step 5 — Verify
 
