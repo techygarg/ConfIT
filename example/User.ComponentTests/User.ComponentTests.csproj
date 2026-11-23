@@ -65,6 +65,9 @@
       <None Update="TestCase\12-non-json-bodies.yaml">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
+      <None Update="TestCase\13-teardown.yaml">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
       <None Update="TestCase\json-format-reference.json">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>

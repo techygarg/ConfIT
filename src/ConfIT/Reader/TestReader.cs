@@ -25,21 +25,60 @@ public static class TestReader
         return files.SelectMany(GetTestsFromParsedFile);
     }
 
+    internal const string TeardownKey = "teardown";
+
     private static IEnumerable<object[]> GetTestsFromParsedFile(string filePath)
     {
-        var content     = File.ReadAllText(filePath);
-        var fileContent = IsYaml(filePath) ? LoadYaml(content, filePath) : JObject.Parse(content);
+        var fileContent = ParseFile(filePath);
         var fileName    = Path.GetFileName(filePath);
 
         var tests = fileContent.Properties()
+            .Where(p => p.Name != TeardownKey)
             .Select(p => (Name: p.Name, Token: p.Value))
             .ToList();
+        var steps = TeardownSteps(fileContent, filePath, tests.Select(test => test.Name).ToList());
 
-        DependencyValidator.Validate(tests, filePath);
-        MatcherSettingsValidator.Validate(tests, filePath);
+        // Steps follow the tests, so a step may depend on a test or on an earlier step but never on a later one.
+        var everything = tests.Concat(steps).ToList();
+        DependencyValidator.Validate(everything, filePath);
+        MatcherSettingsValidator.Validate(everything, filePath);
 
-        foreach (var (name, token) in tests)
+        foreach (var (name, token) in everything)
             yield return [name, token, fileName];
+    }
+
+    // `teardown` is a reserved top-level key holding the file's cleanup steps (name -> step, the same DSL as a test).
+    // The steps become ordinary rows after the file's tests; the markers tell BaseTest to run them whatever the
+    // filter says, and only when one of the file's tests ran.
+    private static List<(string Name, JToken Token)> TeardownSteps(JObject fileContent, string filePath, List<string> testNames)
+    {
+        if (!fileContent.TryGetValue(TeardownKey, out var block))
+            return new List<(string, JToken)>();
+
+        if (block is not JObject steps || steps.ContainsKey("api"))
+            throw new InvalidDataException(
+                $"'{TeardownKey}' is a reserved key in '{filePath}': it holds the file's teardown steps " +
+                "(step name -> step). A test cannot be named 'teardown'; rename it.");
+
+        var marked = new List<(string, JToken)>();
+        foreach (var step in steps.Properties())
+        {
+            if (step.Value is not JObject token || !token.ContainsKey("api"))
+                throw new InvalidDataException(
+                    $"Teardown step '{step.Name}' in '{filePath}' needs an 'api' block, like a test.");
+
+            token["$teardown"]    = true;
+            token["$teardownFor"] = new JArray(testNames);
+            marked.Add((step.Name, token));
+        }
+
+        return marked;
+    }
+
+    internal static JObject ParseFile(string filePath)
+    {
+        var content = File.ReadAllText(filePath);
+        return IsYaml(filePath) ? LoadYaml(content, filePath) : JObject.Parse(content);
     }
 
     private static JObject LoadYaml(string content, string filePath)

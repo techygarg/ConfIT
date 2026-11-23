@@ -43,6 +43,7 @@ public static class SuiteBootstrapper
         where TStartup : class
     {
         var cfg          = SuiteConfiguration.LoadComponent(configFile);
+        var hooks        = SuiteHooks.Load(cfg.Hooks);          // before anything starts: a bad hook file leaves nothing running
         var authProvider = cfg.ToAuthTokenProvider();
         var initializer  = new TestSuiteInitializer<TStartup>(cfg.Startup.Settings!, configureServices, authProvider);
 
@@ -57,7 +58,8 @@ public static class SuiteBootstrapper
             Filter:          cfg.ToTestFilter(),
             ResultCollector: resultCollector);
 
-        return new BootstrappedSuite(context, initializer, resultCollector, initializer.Services);
+        hooks?.Bind(context);
+        return RunSetup(new BootstrappedSuite(context, initializer, resultCollector, initializer.Services, hooks: hooks), hooks);
     }
 
     /// <summary>
@@ -74,6 +76,7 @@ public static class SuiteBootstrapper
         Dictionary<string, SemanticMatcherFunc>? customMatchers = null)
     {
         var cfg          = SuiteConfiguration.LoadComponent(configFile);
+        var hooks        = SuiteHooks.Load(cfg.Hooks);          // before the application is launched
         var launcher     = AppLauncher.Start(cfg.ToAppLauncherConfig());
         var authProvider = cfg.ToAuthTokenProvider();
         var httpClient   = TestHttpClient.Create(cfg.Api.Url!, authProvider);
@@ -87,7 +90,8 @@ public static class SuiteBootstrapper
             Filter:          cfg.ToTestFilter(),
             ResultCollector: resultCollector);
 
-        return new BootstrappedSuite(context, launcher, resultCollector, ownedHttpClient: httpClient);
+        hooks?.Bind(context);
+        return RunSetup(new BootstrappedSuite(context, launcher, resultCollector, ownedHttpClient: httpClient, hooks: hooks), hooks);
     }
 
     /// <summary>
@@ -105,6 +109,7 @@ public static class SuiteBootstrapper
         Dictionary<string, SemanticMatcherFunc>? customMatchers = null)
     {
         var cfg          = SuiteConfiguration.LoadIntegration(configFile, environment);
+        var hooks        = SuiteHooks.Load(cfg.Hooks);
         var authProvider = cfg.ToAuthTokenProvider();
         var httpClient   = TestHttpClient.Create(cfg.Api.Url!, authProvider);
 
@@ -117,7 +122,24 @@ public static class SuiteBootstrapper
             Filter:          cfg.ToTestFilter(),
             ResultCollector: resultCollector);
 
-        return new BootstrappedSuite(context, infrastructure: null, resultCollector, ownedHttpClient: httpClient);
+        hooks?.Bind(context);
+        return RunSetup(new BootstrappedSuite(context, infrastructure: null, resultCollector, ownedHttpClient: httpClient, hooks: hooks), hooks);
+    }
+
+    // Runs the setup hook once the suite is built. A failing step aborts the startup, which disposes whatever the
+    // bootstrap started (in-process host, launched application), and the error reaches the fixture's constructor.
+    private static BootstrappedSuite RunSetup(BootstrappedSuite suite, SuiteHooks? hooks)
+    {
+        try
+        {
+            hooks?.RunSetup();
+            return suite;
+        }
+        catch
+        {
+            suite.AbortStartup();
+            throw;
+        }
     }
 
     // Resolves the response folder to an absolute path and ensures it exists.

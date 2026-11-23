@@ -1,0 +1,28 @@
+# Suite teardown hook — named by `hooks.teardown` in suite.config.yaml.
+#
+# Runs when the suite is disposed: after the last test, before the summary prints, and while the service is
+# still running. A step that uses a variable nobody extracted (the setup hook failed, or was filtered out
+# of the run) is skipped, not failed. A step that fails is reported in the summary and the rest still run.
+
+DeleteSuiteUser:
+  api:
+    request:
+      method: DELETE
+      path: "/api/user/{{suiteUserId}}"
+    response:
+      statusCode: 204
+
+GetDeletedSuiteUser:
+  depends:
+    - DeleteSuiteUser
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{suiteUserId}}"
+    response:
+      statusCode: 404
+      body:
+        error:
+          status: 404
+          code: NotFound
+          description: "User doesn't exist with Id : {{suiteUserId}}"

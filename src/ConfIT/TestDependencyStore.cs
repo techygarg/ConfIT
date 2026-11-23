@@ -11,6 +11,10 @@ public sealed class TestDependencyStore
     public void RecordStatus(string testName, TestRunStatus status)
         => _status[testName] = status;
 
+    /// <summary>True when at least one of the named tests passed or failed; a skipped or unrecorded test did not run.</summary>
+    internal bool HasRun(IEnumerable<string> testNames) =>
+        testNames.Any(name => _status.TryGetValue(name, out var status) && status is TestRunStatus.Passed or TestRunStatus.Failed);
+
     public (string Name, TestRunStatus Status)? CheckPrerequisites(List<string>? depends)
     {
         if (depends is not { Count: > 0 }) return null;

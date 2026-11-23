@@ -26,7 +26,7 @@ internal sealed class PipelineHarness : BaseTest
         ITestProcessorFactory? processors    = null,
         IAuthTokenProvider?    tokenProvider = null,
         TestFilter?            filter        = null)
-        : this(new StubHandler(response), configure, processors, tokenProvider, filter)
+        : this(new StubHandler(response), configure, processors, tokenProvider, filter, new CapturingLogger())
     {
     }
 
@@ -37,17 +37,28 @@ internal sealed class PipelineHarness : BaseTest
         ITestProcessorFactory?                    processors    = null,
         IAuthTokenProvider?                       tokenProvider = null,
         TestFilter?                               filter        = null)
-        : this(new StubHandler(respond), configure, processors, tokenProvider, filter)
+        : this(new StubHandler(respond), configure, processors, tokenProvider, filter, new CapturingLogger())
     {
     }
 
     private PipelineHarness(
         StubHandler stub, Action<SuiteConfig>? configure, ITestProcessorFactory? processors,
-        IAuthTokenProvider? tokenProvider, TestFilter? filter)
-        : base(BuildContext(stub, configure, processors, tokenProvider, filter))
+        IAuthTokenProvider? tokenProvider, TestFilter? filter, CapturingLogger logger)
+        : base(BuildContext(stub, configure, processors, tokenProvider, filter), logger)
     {
         _stub         = stub;
+        Logged        = logger.Lines;
         ConsoleWriter = Output;
+    }
+
+    /// <summary>What the run logged to the test output logger: the skip messages, with their reasons.</summary>
+    public IReadOnlyList<string> Logged { get; }
+
+    private sealed class CapturingLogger : ITestOutputLogger
+    {
+        public List<string> Lines { get; } = new();
+
+        public void Log(string msg) => Lines.Add(msg);
     }
 
     /// <summary>Everything the run would have written to the console, in order.</summary>

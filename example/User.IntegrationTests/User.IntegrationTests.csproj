@@ -24,6 +24,12 @@
       <ProjectReference Include="..\..\src\ConfIT\ConfIT.csproj" />
     </ItemGroup>
 
+    <!-- Hooks/ holds the suite's setup and teardown hook files, which sit outside TestCase/ (the folder the test class
+         scans), so they are listed here for the same automatic copy. -->
+    <PropertyGroup>
+      <ConfITTestFolders>TestCase;Hooks</ConfITTestFolders>
+    </PropertyGroup>
+
     <!-- ConfIT's build targets copy suite.config.yaml and every .yaml, .yml, .json and .graphql file under TestCase/
          to the output folder, so this project lists no file. A PackageReference receives the targets
          automatically; this project uses a ProjectReference, which does not, so it imports them. The component

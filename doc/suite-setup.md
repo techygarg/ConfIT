@@ -86,6 +86,30 @@ integration:
       envVariable: TEST_TAGS
 ```
 
+#### Suite hooks
+
+`hooks.setup` and `hooks.teardown` name DSL files of steps (written like tests: step name -> step) that run once per suite, in the `component:` section or an integration environment:
+
+```yaml
+integration:
+  local:
+    api:
+      url: http://localhost:5170
+    hooks:
+      setup: Hooks/setup.yaml          # before the suite's first test
+      teardown: Hooks/teardown.yaml    # when the suite is disposed
+```
+
+- **Setup** runs right after the suite is built (after `onStarted` for an in-process suite) and before the first test; **teardown** runs when the suite is disposed — after the last test, before the summary prints, while the service under test is still running. Both ignore the tag filter, and their steps appear in the summary as rows.
+- **Variables** a hook step extracts go in the same store as any test's, so a teardown hook can delete what a setup hook created (`{{suiteUserId}}`).
+- **A failed setup step stops the suite from starting**: the error names `hooks.setup`, the file and the step, and whatever the bootstrap had already started (the in-process host, the launched application) is stopped. A failed teardown step is reported in the summary and the rest still run.
+- **A teardown step is skipped, not failed,** when a variable it uses was never defined. A missing or malformed hook file fails the bootstrap before anything starts, naming the config key and the file.
+- **Paths** are relative to the test output folder, like `folders`, and the files live outside the folder `TestReader` scans (`TestCase/`), so they are not also run as tests. Make sure they are copied: list their folder in `ConfITTestFolders` (`TestCase;Hooks`) or add `<None Update>` entries.
+- **Hooks run once per bootstrapped suite, which is once per fixture instance:** a test class using `IClassFixture<TestSuiteFixture>` bootstraps its own suite, so two such classes run the setup hook twice. Keep hook steps idempotent or generated (`{{$randomEmail}}`), and share one fixture across classes (an xUnit collection fixture) if setup must run once.
+- **Only a suite created by `SuiteBootstrapper` runs hooks.** A suite wired by hand gets a file's `teardown:` but no hooks. The hook steps run on the suite's own HTTP client with no filter, through the same pipeline as tests; the hook runner is disposed before the first test starts, so a component suite's mock server port is free.
+
+📄 Live example: [`User.IntegrationTests/Hooks/`](../example/User.IntegrationTests/Hooks) and [`suite.config.yaml`](../example/User.IntegrationTests/suite.config.yaml)
+
 #### `matcher` defaults
 
 How response bodies are compared can be set once for the suite, in the `component:` section or an integration environment, and any test can override it with its own `matcher.mode` / `matcher.arrayOrder`:

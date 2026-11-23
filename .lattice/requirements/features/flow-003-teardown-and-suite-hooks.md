@@ -12,7 +12,7 @@ source_docs: [.lattice/insights/must-have-roadmap.md, .lattice/insights/competit
 
 ## Problem Statement
 
-A test that creates data in a persistent environment has no guaranteed cleanup. Today the workaround is a trailing DELETE test in the same file. It is skipped when a prerequisite fails (`depends:`) or when a tag or name filter hides it, so a failing run leaves orphaned records that break the next run, and it needs a DELETE that returns a body, because a 204 cannot be asserted. Suite-wide fixtures have the same gap: creating a record that every test needs, and removing it afterwards, takes C# code in the consumer's fixture, which the declarative workflow is meant to avoid.
+A test that creates data in a persistent environment has no guaranteed cleanup. Today the workaround is a trailing DELETE test in the same file. It is skipped when a prerequisite fails (`depends:`) or when a tag or name filter hides it, so a failing run leaves orphaned records that break the next run, and it needed a DELETE that returns a body, because a 204 could not be asserted (FIX-002 removed that limit). Suite-wide fixtures have the same gap: creating a record that every test needs, and removing it afterwards, takes C# code in the consumer's fixture, which the declarative workflow is meant to avoid.
 
 ## User / Personas
 
@@ -148,9 +148,9 @@ Neither capability changes what a suite that does not use it sees.
 
 ## Links
 
-- Design: *(link added by design-blueprint when context doc is created)*
-- Design override: *(added by design-blueprint — one bullet per field, type, or behavior changed from this spec during design, with the reason; none means L4 contracts are fully consistent with this spec)*
-- Design alignment: *(added by design-blueprint when L4 contracts confirmed consistent with this spec and no overrides exist)*
+- Design: [flow-003-teardown-and-suite-hooks.md](../../context/flow-003-teardown-and-suite-hooks.md)
+- Design override: one — the spec's `teardown:` "list of steps" is a mapping of step name to step (a step needs a name for its summary row, `depends` and variables); the order of the mapping is the order of the steps
+- Design alignment: L4 consistent with the requirement spec apart from the override above.
 - Roadmap plan: [must-have-roadmap.md](../../insights/must-have-roadmap.md) — section 4, item 11 (FLOW-003); row design in section 3.4
 - Competitive analysis: [competitive-analysis.md](../../insights/competitive-analysis.md) — Gap 4 (always-run setup and teardown)
 - Depends on: [FLOW-005 Generated Data and Test Variables](flow-005-generated-data-and-vars.md) (cross-epic: Remove the Capability Ceiling); FIX-002 Empty and bodyless responses (no spec file)

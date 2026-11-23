@@ -21,6 +21,7 @@ A test file at the top level is a mapping of test names to test case objects. Ea
 | `tags` | — | Strings used to filter which tests run — see [Test Filtering](./test-filtering.md) |
 | `mock` | — | WireMock stubs registered before the request fires — component tests only |
 | `depends` | — | Prerequisite test names — test is skipped if any prerequisite did not pass |
+| `teardown` | — | *(a top-level key of the file, not of a test)* Cleanup steps that run after the file's tests — see [`teardown`](#teardown) |
 | `vars` | — | Named values declared once for this test, such as a generated email — see [`vars`](#vars) |
 
 ```json
@@ -355,6 +356,42 @@ GetUser:
 Vars are evaluated in the order written, once per test, and are stored even when the test fails. Another test reads them as `{{Test.var}}`, never by the short name. See [Test Variables](./variable-extraction-and-injection.md#test-variables-vars) for the full rules, including precedence and collisions with `extract`.
 
 📄 Live example: [`User.ComponentTests/TestCase/08-generated-data.yaml`](../example/User.ComponentTests/TestCase/08-generated-data.yaml)
+
+---
+
+## `teardown`
+
+A file can end with a `teardown:` block of cleanup steps, written like tests (step name -> step) and run in order after the file's tests:
+
+```yaml
+CreateUser:
+  api: ...                          # extracts userId
+GetUser:
+  depends: [CreateUser]
+  api: ...
+
+teardown:
+  DeleteUser:
+    depends: [CreateUser]
+    api:
+      request: { method: DELETE, path: "/api/user/{{userId}}" }
+      response: { statusCode: 204 }
+  GetDeletedUser:
+    depends: [DeleteUser]
+    api:
+      request: { method: GET, path: "/api/user/{{userId}}" }
+      response: { statusCode: 404, body: { ... } }
+```
+
+- **They run whenever at least one test of the file ran**, passed or failed, and they ignore tag and name filters — the point is that cleanup is not skipped when a test failed or a filter hid it. If every test of the file was skipped, the steps are skipped too ("no test of this file ran").
+- **Steps may use** what the file's tests extracted and the `vars` they stored, including from tests that failed (`{{CreateUser.email}}`).
+- **A step is skipped, not failed,** when a variable it uses was never defined (the test that creates the data never extracted it, so there is nothing to clean up) or when its own `depends` did not pass. `depends` may name the file's tests and earlier steps.
+- **A step that fails** is reported as its own row; earlier results do not change and later steps still run.
+- **`teardown` is reserved:** a test cannot be named `teardown`, and loading fails naming the file if one is.
+- The steps come back from `TestReader` as ordinary 3-column rows after the file's tests, so an existing `[MemberData]` test class runs them with no change.
+- For suite-wide setup and teardown see [suite hooks](./suite-setup.md#suite-hooks).
+
+📄 Live example: [`User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml`](../example/User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml)
 
 ---
 

@@ -1,3 +1,5 @@
+using Newtonsoft.Json;
+
 namespace ConfIT.Model;
 
 public class TestCase
@@ -7,6 +9,18 @@ public class TestCase
 
     /// <summary>Named values declared once per test, in order; a JObject keeps the declaration order.</summary>
     public JObject? Vars { get; set; }
+
+    /// <summary>
+    ///     Set by <c>TestReader</c> on the steps of a file's <c>teardown:</c> block, never written in a test file: the
+    ///     step runs after the file's tests whatever the filter says, and is skipped, not failed, when the data it
+    ///     cleans up was never created.
+    /// </summary>
+    [JsonProperty("$teardown")]
+    public bool Teardown { get; set; }
+
+    /// <summary>The test names of the step's file; the step runs only when at least one of them passed or failed.</summary>
+    [JsonProperty("$teardownFor")]
+    public List<string>? TeardownFor { get; set; }
 
     public TestMock? Mock { get; set; }
     public TestApi Api { get; set; }

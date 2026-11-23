@@ -152,7 +152,7 @@ skills/
     SKILL.md                             contract → environment/auth → matrix → write → verify
     references/environments-and-auth.md  environment precedence, the three auth profiles,
                                            the OAuth2 no-refresh caveat, auth tests worth writing
-    references/state-and-data.md         shared state, generated data and `vars`, trailing-DELETE
+    references/state-and-data.md         shared state, generated data and `vars`, `teardown:` and suite hooks
                                            cleanup, what the library does not support
     references/writing-tests.md          the same skeleton, tailored to black-box instincts
 ```

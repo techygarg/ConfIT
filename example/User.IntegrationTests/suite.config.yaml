@@ -11,6 +11,9 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
+    hooks:
+      setup: Hooks/setup.yaml
+      teardown: Hooks/teardown.yaml
 
   qa:
     api:
@@ -25,3 +28,6 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
+    hooks:
+      setup: Hooks/setup.yaml
+      teardown: Hooks/teardown.yaml

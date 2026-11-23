@@ -184,6 +184,31 @@ These four were put to the user and approved; they are recorded so the later fea
 **Why:** one documented rule, no guessing; assertions on a collection that may have one element should use `count` on a path known to repeat.
 **Review if:** single-versus-repeated is too surprising for your XML services (then XPath is the next step).
 
+## FLOW-003 (always-run teardown and suite hooks)
+
+**Decision:** `teardown:` is a mapping of step name -> step (like the file's tests), not the spec's "list of steps"; it is a reserved top-level key, and a test named `teardown` is rejected at load, naming the file.
+**Options:** a list of anonymous steps; a different key that cannot collide (`$teardown`).
+**Why:** a step needs a name for its result row, its `depends` and its variables, so a mapping reuses the whole test DSL and every existing validator. A list would need a second naming scheme.
+**Review if:** you would rather keep `teardown` available as a test name and reserve a `$`-prefixed key (a bigger break for new files, none for old ones).
+
+**Decision:** hooks run once per bootstrapped suite, which is once per fixture instance (per `IClassFixture` test class).
+**Options:** a process-wide guard so setup runs once per run; documenting it.
+**Why:** a process-wide guard would run teardown at an unknowable moment (xUnit has no "last class finished" signal without a collection fixture) and hide a real xUnit property. The examples have one class per suite; the docs say to share a collection fixture otherwise.
+**Review if:** your suites have several test classes and you want a once-per-process guarantee; that needs a library-owned singleton and a process-exit teardown.
+
+**Decision:** a failed setup stops the suite and does not run the teardown hook; a failed teardown-hook step is a failed row and never throws.
+**Options:** run teardown after a failed setup; throw from `Dispose`.
+**Why:** teardown would try to remove data setup never finished creating, and an exception from `Dispose` would mask the test results and leave infrastructure running.
+
+**Decision:** hook steps run on a thread-pool thread, awaited synchronously, and the runner is disposed straight away.
+**Options:** run on the fixture constructor's thread; keep one runner for setup and teardown.
+**Why:** a fixture constructor runs under xUnit's synchronization context, where awaiting the pipeline deadlocks (proved red/green with an asynchronous stub); a long-lived runner would hold the mock server's port against the first test class.
+
+**Decision:** manual wiring (a suite built without `SuiteBootstrapper`) gets file-level `teardown:` but no hooks.
+**Options:** a public step-runner API.
+**Why:** it would commit the library to a public surface for a use that has a documented alternative (a `BaseTest` subclass in the fixture).
+**Review if:** consumers who wire suites by hand need hooks.
+
 ## Update: the readiness-probe flake is fixed (supersedes "Known flaky unit test")
 
 `HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.

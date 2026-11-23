@@ -339,12 +339,26 @@ def read_suite(root):
 # ---------------------------------------------------------------------------- discovery
 
 
+TEARDOWN_KEY = "teardown"       # a file's cleanup steps: a reserved top-level key, name -> step
+
+
 def is_test_file(data):
+    if not isinstance(data, dict):
+        return False
+    tests = {k: v for k, v in data.items() if k != TEARDOWN_KEY}
+    steps = data.get(TEARDOWN_KEY)
     return (
-        isinstance(data, dict)
-        and len(data) > 0
-        and all(isinstance(v, dict) and "api" in v for v in data.values())
+        (len(tests) > 0 or isinstance(steps, dict))
+        and all(isinstance(v, dict) and "api" in v for v in tests.values())
+        and (steps is None or (isinstance(steps, dict)
+                               and all(isinstance(v, dict) and "api" in v for v in steps.values())))
     )
+
+
+def cases_of(data):
+    """The file's tests, then its teardown steps: the order they run in, and the order `depends` may look back."""
+    steps = data.get(TEARDOWN_KEY) if isinstance(data.get(TEARDOWN_KEY), dict) else {}
+    return [(k, v) for k, v in data.items() if k != TEARDOWN_KEY] + list(steps.items())
 
 
 def discover(root, report):
@@ -387,7 +401,7 @@ def discover(root, report):
             for case_name, case in data.items():
                 if not (isinstance(case, dict) and "api" in case):
                     report.error(path, case_name, "not a valid test case — missing an 'api' section")
-        found += [(path, list(data.items())) for path, data in test_shaped]
+        found += [(path, cases_of(data)) for path, data in test_shaped]
     return sorted(found, key=lambda item: (os.path.dirname(item[0]), os.path.basename(item[0])))
 
 

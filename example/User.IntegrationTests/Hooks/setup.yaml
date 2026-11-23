@@ -1,0 +1,29 @@
+# Suite setup hook — named by `hooks.setup` in suite.config.yaml.
+#
+# These steps are written like tests (name -> step) and run in order before the suite's first test, whatever
+# the tag filter selects. Values they extract go into the same variable store as any test's, so tests, and the
+# teardown hook, can use {{suiteUserId}}. If a step fails the suite does not start: nothing runs, and the failed
+# step is named in the error.
+#
+# The file lives outside TestCase/, the folder the test class scans, so it is never also run as ordinary tests;
+# the csproj lists the Hooks folder in ConfITTestFolders so it is copied to the output folder.
+
+CreateSuiteUser:
+  vars:
+    email: "{{$randomEmail}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: suite-user
+        email: "{{email}}"
+        age: 41
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        suiteUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)

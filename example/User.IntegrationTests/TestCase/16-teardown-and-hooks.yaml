@@ -1,0 +1,100 @@
+# Cleanup that always runs.
+#
+# `teardown:` is a reserved top-level key holding a file's cleanup steps (name -> step, written like tests). They
+# run after the file's tests whenever at least one of those tests ran, passed or failed, whatever the tag filter says:
+# a filter that selects any test of the file still cleans up after it, one that selects none does not run the
+# steps. A step is skipped, not failed, when a variable it uses was never extracted or its own `depends` did not
+# pass; a step that fails is its own failed row and the steps after it still run. A `204` DELETE can be asserted, and
+# the next step reads the record back to prove it is gone.
+#
+# GetSuiteUser_CreatedBySetupHook reads the user that Hooks/setup.yaml (hooks.setup) created before the first test;
+# Hooks/teardown.yaml deletes it when the suite ends. Together they are why `make integration`'s second pass passes
+# without the database being wiped.
+
+GetSuiteUser_CreatedBySetupHook:
+  tags:
+    - teardown
+    - rerunnable
+    - user
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{suiteUserId}}"
+    response:
+      statusCode: 200
+      body:
+        name: suite-user
+        age: 41
+      matcher:
+        mode: subset
+
+CreateUser_ForTeardown:
+  tags:
+    - teardown
+    - rerunnable
+    - user
+  vars:
+    email: "{{$randomEmail}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: teardown-user
+        email: "{{email}}"
+        age: 52
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        teardownUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+GetUser_ForTeardown:
+  tags:
+    - teardown
+    - rerunnable
+    - user
+  depends:
+    - CreateUser_ForTeardown
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{teardownUserId}}"
+    response:
+      statusCode: 200
+      body:
+        name: teardown-user
+        email: "{{CreateUser_ForTeardown.email}}"
+        age: 52
+      matcher:
+        ignore:
+          - id
+
+teardown:
+  DeleteUser_Cleanup:
+    depends:
+      - CreateUser_ForTeardown
+    api:
+      request:
+        method: DELETE
+        path: "/api/user/{{teardownUserId}}"
+      response:
+        statusCode: 204
+
+  GetUser_AfterCleanup:
+    depends:
+      - DeleteUser_Cleanup
+    api:
+      request:
+        method: GET
+        path: "/api/user/{{teardownUserId}}"
+      response:
+        statusCode: 404
+        body:
+          error:
+            status: 404
+            code: NotFound
+            description: "User doesn't exist with Id : {{teardownUserId}}"

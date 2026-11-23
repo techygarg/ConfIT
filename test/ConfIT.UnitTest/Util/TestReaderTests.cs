@@ -308,6 +308,144 @@ public class TestReaderTests : IDisposable
 
     #endregion
 
+    #region Teardown
+
+    private List<object[]> ReadFile(string fileName, string yaml)
+    {
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), yaml);
+        return TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+    }
+
+    private const string LifecycleWithTeardown = """
+        CreateUser:
+          api:
+            request: { method: POST, path: /api/user }
+            response: { statusCode: 201 }
+        GetUser:
+          depends: [CreateUser]
+          api:
+            request: { method: GET, path: /api/user/1 }
+            response: { statusCode: 200 }
+        teardown:
+          DeleteUser:
+            depends: [CreateUser]
+            api:
+              request: { method: DELETE, path: /api/user/1 }
+              response: { statusCode: 204 }
+          GetDeletedUser:
+            depends: [DeleteUser]
+            api:
+              request: { method: GET, path: /api/user/1 }
+              response: { statusCode: 404 }
+        """;
+
+    [Fact]
+    public void GetTestsForFile_FileWithTeardown_ReturnsTheStepsAfterTheTestsAsOrdinaryRows()
+    {
+        // When
+        var rows = ReadFile("with-teardown.yaml", LifecycleWithTeardown);
+
+        // Then
+        rows.Select(row => (string)row[0]).Should().Equal("CreateUser", "GetUser", "DeleteUser", "GetDeletedUser");
+        rows.Should().OnlyContain(row => row.Length == 3 && (string)row[2] == "with-teardown.yaml");
+    }
+
+    [Fact]
+    public void GetTestsForFile_TeardownStep_IsMarkedWithTheTestsOfItsFile()
+    {
+        // When
+        var step = ReadFile("marked.yaml", LifecycleWithTeardown)[2][1].Should().BeOfType<JObject>().Subject;
+
+        // Then
+        step["$teardown"]!.Value<bool>().Should().BeTrue();
+        step["$teardownFor"]!.Values<string>().Should().Equal("CreateUser", "GetUser");
+    }
+
+    [Fact]
+    public void GetTestsForFile_OrdinaryTests_AreNotMarked()
+    {
+        // When
+        var test = ReadFile("unmarked.yaml", LifecycleWithTeardown)[0][1].Should().BeOfType<JObject>().Subject;
+
+        // Then
+        test.ContainsKey("$teardown").Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetTestsForFile_FileWithoutTeardown_ReturnsExactlyItsTests() =>
+        ReadFile("plain.yaml", LifecycleWithTeardown[..LifecycleWithTeardown.IndexOf("teardown:", StringComparison.Ordinal)])
+            .Select(row => (string)row[0]).Should().Equal("CreateUser", "GetUser");
+
+    [Fact]
+    public void GetTestsForFile_TestNamedTeardown_FailsNamingTheFileAndSayingTheKeyIsReserved()
+    {
+        // Given
+        const string yaml = """
+            teardown:
+              api:
+                request: { method: GET, path: /x }
+                response: { statusCode: 200 }
+            """;
+        File.WriteAllText(Path.Combine(_testFolderPath, "reserved.yaml"), yaml);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "reserved.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'teardown' is a reserved key in '*reserved.yaml'*rename it*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_StepWithoutAnApiBlock_FailsNamingTheStep()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_testFolderPath, "no-api.yaml"), """
+            Create:
+              api:
+                request: { method: GET, path: /x }
+                response: { statusCode: 200 }
+            teardown:
+              Oops:
+                depends: [Create]
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "no-api.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*Teardown step 'Oops'*needs an 'api' block*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_StepDependingOnALaterStep_IsRejectedLikeATest()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_testFolderPath, "forward.yaml"), """
+            Create:
+              api:
+                request: { method: GET, path: /x }
+                response: { statusCode: 200 }
+            teardown:
+              First:
+                depends: [Second]
+                api:
+                  request: { method: GET, path: /x }
+                  response: { statusCode: 200 }
+              Second:
+                api:
+                  request: { method: GET, path: /x }
+                  response: { statusCode: 200 }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "forward.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'First'*depends: [Second]*defined after it*");
+    }
+
+    #endregion
+
     #region Matcher settings
 
     [Fact]

@@ -17,4 +17,7 @@ public sealed class ComponentConfig
 
     /// <summary>Suite-wide defaults for how response bodies are compared.</summary>
     public MatcherConfig? Matcher { get; set; }
+
+    /// <summary>DSL files of steps to run before the first test and when the suite is disposed.</summary>
+    public HooksConfig? Hooks { get; set; }
 }

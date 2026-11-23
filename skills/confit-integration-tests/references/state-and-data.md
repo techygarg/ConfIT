@@ -63,39 +63,49 @@ Tag the tests that are safe to run twice `rerunnable` and run them again after t
 `make integration` does for the example suite (`TEST_TAGS=rerunnable`). A suite that passes twice
 against the same environment has proved its data really is unique.
 
-## Cleanup — a trailing test
+## Cleanup — `teardown:` and suite hooks
 
-There are no teardown hooks. What works instead: tests in a file run in definition order, and a
-test with **no `depends:`** runs regardless of whether earlier tests failed. So a final delete is
-a legitimate declarative teardown.
+Two declarative tools, no C#:
+
+**A file's `teardown:` steps** run after the file's tests whenever at least one of them ran, passed or failed,
+whatever the tag or name filter says. Steps are written like tests (name -> step), in order:
 
 ```yaml
-# ... create / read / update tests above ...
+CreateOrder:
+  api: ...            # extracts orderId
+GetOrder:
+  depends: [CreateOrder]
+  api: ...
 
-DeleteOrder_Cleanup:
-  tags: [orders, cleanup]
-  depends: CreateOrder
-  api:
-    request:
-      method: DELETE
-      path: "/api/order/{{orderId}}"
-    response:
-      statusCode: 200
-      body: { deleted: true }
+teardown:
+  DeleteOrder:
+    depends: [CreateOrder]
+    api:
+      request: { method: DELETE, path: "/api/order/{{orderId}}" }
+      response: { statusCode: 204 }       # a 204 needs no body
+  GetOrder_AfterDelete:
+    depends: [DeleteOrder]
+    api:
+      request: { method: GET, path: "/api/order/{{orderId}}" }
+      response: { statusCode: 404, body: { ... } }   # proves the delete happened
 ```
 
-A delete that answers `204 No Content` needs no `body` — omitting it asserts an empty response. Follow
-such a delete with a read that expects the `404`, as `User.IntegrationTests/TestCase/10-delete-user.yaml`
-does.
+- A step whose variable was never extracted (the create failed before extracting) is **skipped**, not failed; so is one
+  whose own `depends` did not pass.
+- A step that fails is its own failed row; the file's test results are unchanged and later steps still run.
+- If every test of the file was skipped, the steps do not run.
+- `teardown` is a reserved top-level key; a test cannot be named `teardown`.
 
-Caveats worth stating to the user rather than hiding:
+**Suite hooks** create and remove data the whole suite needs. `hooks.setup` and `hooks.teardown` in
+`suite.config.yaml` (under the `integration` environment or `component`) name DSL files outside `TestCase/`
+(for example `Hooks/setup.yaml`). Setup runs before the first test, teardown when the suite is disposed, before
+the summary and while the service is still up; values extracted by setup are ordinary variables for tests and
+teardown. A failed setup step stops the suite from starting and names the step. Hook files must reach the output
+folder: list their folder in `ConfITTestFolders` (`TestCase;Hooks`) or add `<None Update>` entries. Only suites
+created by `SuiteBootstrapper` run hooks. See `User.IntegrationTests/Hooks/` and `16-teardown-and-hooks.yaml`.
 
-- It needs `{{orderId}}`, which only exists if the create passed — hence `depends: CreateOrder`.
-  Without that dependency, a failed create leaves `{{orderId}}` unresolved and the cleanup test
-  fails on variable injection instead of skipping, adding a second failure that obscures the
-  first. With it, a failed create means nothing was created, so cleanup skips and nothing leaks.
-- If the create passed but an assertion in the middle failed, this still runs. That is the point.
-- If the run is killed outright, it does not run. Unique, run-tagged data is what limits the damage.
+What `teardown` cannot do: it does not run if the process is killed outright, so unique, run-tagged data still limits
+the damage, and it has no non-HTTP cleanup (database scripts, queue purges).
 
 Where the environment offers a bulk cleanup endpoint, a single trailing call scoped to
 `{{$runId}}` beats one delete per entity.
@@ -135,7 +145,7 @@ Verified against the library. Do not design a suite around any of these.
 
 | Capability | Supported | What to do instead |
 |---|---|---|
-| cleanup / teardown hooks | **no** | trailing delete test, above |
+| per-test teardown | **no** | a file's `teardown:` runs after the file, above |
 | retry / polling for eventual consistency | **no** | no honest workaround — say so; do not add sleeps to the DSL, there is nowhere to put them |
 | per-request timeout config | **no** | inherits `HttpClient`'s 100-second default |
 | read-only guard | **no** | tag-based separation, above |

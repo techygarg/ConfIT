@@ -128,7 +128,7 @@ Services run out-of-process (started by the CI pipeline or `make integration`). 
 
 ## The Common Execution Loop
 
-Every suite type runs the same loop regardless of startup mode. One iteration per test case.
+Every suite type runs the same loop regardless of startup mode. One iteration per test case. A file's `teardown:` steps are further iterations after its tests ([`teardown`](./test-file-format.md#teardown)); the suite hooks run the same loop before the first test and when the suite is disposed ([suite hooks](./suite-setup.md#suite-hooks)).
 
 ```
 test case (name + body)
@@ -140,6 +140,8 @@ test case (name + body)
         │
         ▼
    Filter check ──── filtered out ──→ ⏭ Skip (logged, not failed)
+   (a teardown step of the file skips this check, and is skipped instead when no test of its
+    file ran; one that uses a variable nobody extracted is skipped, never failed)
         │
         ▼
   ITestProcessor.Before()   (if registered — legacy, optional)

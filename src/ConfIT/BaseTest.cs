@@ -11,6 +11,7 @@ using ConfIT.Reporting;
 using ConfIT.Runner.Http;
 using ConfIT.Runner.Mock;
 using ConfIT.Variable;
+using ConfIT.Variable.Exception;
 using static System.IO.Path;
 
 namespace ConfIT;
@@ -80,9 +81,21 @@ public abstract class BaseTest : IDisposable
 
     protected virtual async Task Execute(string testName, TestCase testCase, string? sourceFile = null)
     {
+        if (TrySkipTeardownOfAFileThatDidNotRun(testName, testCase, sourceFile)) return;
         if (TrySkipForDependency(testName, testCase, sourceFile)) return;
-        if (TrySkipForFilter(testName, testCase, sourceFile)) return;
+        if (!testCase.Teardown && TrySkipForFilter(testName, testCase, sourceFile)) return;   // teardown ignores filters
         await RunTest(testName, testCase, sourceFile);
+    }
+
+    // A file's teardown step runs when at least one of the file's tests ran, passed or failed. When every test was
+    // skipped (by a filter or a dependency) nothing was created, so there is nothing to clean up.
+    private bool TrySkipTeardownOfAFileThatDidNotRun(string testName, TestCase testCase, string? sourceFile)
+    {
+        if (!testCase.Teardown || testCase.TeardownFor is null) return false;
+        if (TestDependencyStore.Instance.HasRun(testCase.TeardownFor)) return false;
+
+        SkipTest(testName, sourceFile, "no test of this file ran");
+        return true;
     }
 
     private bool TrySkipForDependency(string testName, TestCase testCase, string? sourceFile)
@@ -123,7 +136,17 @@ public abstract class BaseTest : IDisposable
             LogHeader(testName);
 
             var testProcessor = Factory?.GetTestProcessor(testName);
-            var resolvedCase  = VariableInjector.Inject(testCase, VariableStore.Instance, testName);
+            TestCase resolvedCase;
+            try
+            {
+                resolvedCase = VariableInjector.Inject(testCase, VariableStore.Instance, testName);
+            }
+            catch (UndefinedVariableException exception) when (testCase.Teardown)
+            {
+                // The test that should have created the data never extracted it: nothing to clean up, not a failure.
+                SkipTest(testName, sourceFile, exception.Message);
+                return;
+            }
 
             ApplySuiteMatcherDefaults(resolvedCase.Api.Response);
             MatchSettings.From(resolvedCase.Api.Response.Matcher);      // a bad value is a definition error: fail before the request
