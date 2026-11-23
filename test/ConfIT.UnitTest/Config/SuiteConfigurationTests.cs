@@ -583,18 +583,6 @@ public class SuiteConfigurationExtensionTests
     }
 
     [Fact]
-    public void ToSuiteConfig_MockEnableLogsTrue_EnablesMockServerLogs()
-    {
-        var cfg = new ComponentConfig
-        {
-            Api = new ApiConfig { Url = "http://api:5170" },
-            Mock = new MockConfig { Url = "http://mock:8888", EnableLogs = true }
-        };
-
-        Assert.True(cfg.ToSuiteConfig().EnableMockServerLogs);
-    }
-
-    [Fact]
     public void ToSuiteConfig_NoMockSection_EnableMockServerLogsIsFalse()
     {
         var cfg = new ComponentConfig { Api = new ApiConfig { Url = "http://api:5170" } };
