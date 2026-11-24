@@ -130,6 +130,23 @@ class EntryPointTests(unittest.TestCase):
         self.assertIn("holds 3", messages[0])
 
 
+class SkillIndexTests(unittest.TestCase):
+    def test_a_skill_without_the_reference_or_a_section_is_an_error_and_a_heading_clears_it(self):
+        repo = Repo().write(".claude/skills/alpha-docs/SKILL.md", "x").write(".claude/skills/beta-examples/SKILL.md", "x")
+        self.assertEqual(repo.messages("skill-index"), ["maintainer skills exist but .claude/skills/README.md does not"])
+        repo.write(".claude/skills/README.md", "# Skills\n\n## alpha-docs\n\nbeta-examples is mentioned only in prose.\n")
+        self.assertEqual(repo.messages("skill-index"), ["skill 'beta-examples' has no section"])
+        repo.write(".claude/skills/README.md", "# Skills\n\n## alpha-docs\n\n### `beta-examples`\n")
+        self.assertEqual(repo.messages("skill-index"), [])
+
+    def test_a_longer_skill_name_does_not_satisfy_a_shorter_one(self):
+        repo = Repo().write(".claude/skills/docs/SKILL.md", "x").write(".claude/skills/README.md", "## confit-docs-extra\n")
+        self.assertEqual(repo.messages("skill-index"), ["skill 'docs' has no section"])
+
+    def test_a_repository_without_maintainer_skills_needs_no_reference(self):
+        self.assertEqual(Repo().write("README.md", "x\n").messages("skill-index"), [])
+
+
 class ChangelogTests(unittest.TestCase):
     NOTE = "## [Unreleased]\n\n### Added\n\n- A feature.\n\n  **Compatibility:** `teardown` is now reserved.\n\n## [1.0.0]\n"
 
@@ -170,12 +187,37 @@ class ExampleTests(unittest.TestCase):
         self.assertEqual(entry["description"], "Array response matching — inline bodies.")
         self.assertEqual(entry["pages"], {"doc/page.md"})
 
-    def test_surface_item_missing_from_every_example_is_a_warning(self):
+
+    def test_demonstration_is_not_this_checks_job(self):
         repo = (self.base().write("src/ConfIT/Matching/AssertionOperators.cs", '["eq"] = 1;\n["endsWith"] = 2;\n')
-                .write("example/P/TestCase/06-x.yaml", "# X.\nT:\n  matcher:\n    eq: 1\n"))
-        messages = repo.messages("examples", severity="warning")
-        self.assertTrue(any("`endsWith`" in m for m in messages))
-        self.assertFalse(any("`eq`" in m for m in messages))
+                .write("doc/page.md", "[ex](../example/P/TestCase/05-array-responses.yaml)\n[hooks](../example/P/Hooks)\n"))
+        self.assertEqual(repo.messages("examples"), [])      # example-coverage.py reports a name no example uses
+
+
+class ManifestTests(unittest.TestCase):
+    ENTRY = "teardown:\n  kind: behaviour\n  means: 'cleanup always runs'\n  where: [component]\n  marker: 'teardown'\n  doc: [filter.md, depends.md]\n  docmark: teardown\n"
+
+    def repo(self):
+        return Repo().write("tools/capabilities.yaml", self.ENTRY)
+
+    def test_every_page_an_entry_names_must_exist_and_say_the_docmark(self):
+        repo = self.repo().write("doc/filter.md", "Teardown steps ignore the filter.\n")
+        messages = repo.messages("manifest", severity="error")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("doc/depends.md does not exist", messages[0])
+        repo.write("doc/depends.md", "A page about prerequisites only.\n")
+        messages = repo.messages("manifest", severity="error")
+        self.assertEqual(len(messages), 1)
+        self.assertIn("never mentions 'teardown'", messages[0])
+        repo.write("doc/depends.md", "A teardown step may depend on a test.\n")
+        self.assertEqual(repo.messages("manifest"), [])
+
+    def test_a_manifest_that_does_not_parse_is_an_error_here_too(self):
+        repo = Repo().write("tools/capabilities.yaml", "broken:\n  kind: syntax\n  where: [component]\n  marker: 'x'\n")
+        self.assertTrue(any("means is required" in m for m in repo.messages("manifest", severity="error")))
+
+    def test_without_a_manifest_the_check_is_silent(self):
+        self.assertEqual(Repo().write("doc/a.md", "x\n").messages("manifest"), [])
 
 
 class StructureTests(unittest.TestCase):

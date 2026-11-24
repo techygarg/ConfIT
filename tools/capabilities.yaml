@@ -1,0 +1,247 @@
+# ConfIT capability manifest: the promises the code scan cannot see.
+#
+# Names that exist in src/ (a DSL key, a matcher, an operator, a generator, a fault, a config key) are found by
+# `make examples.check` and `make docs.check` without being listed here. List something here when it has no such
+# name: a syntax (`a__b`), a behaviour (teardown steps always run), a key too common to search for (`min`), or
+# a way of configuring something (`auth: type: bearer`). Run `make capabilities` for the whole picture, listed or not.
+#
+# One entry is `id:` then two-space `field: value` lines. Values are on one line: plain text, a 'single-quoted'
+# string (use these for patterns: no escaping), or an inline list [a, b]. Only full-line comments, like these.
+#
+#   kind      syntax | behaviour | config | derived
+#   means     (not for derived) one sentence a user can rely on
+#   where     suites that must show it: component, integration, applauncher. A mock feature needs component and
+#             applauncher (integration has no mocks); a command-mode setting needs applauncher.
+#   marker    a pattern (Python regex, multi-line mode) that must match the executable text of at least one test
+#             in each `where` suite. Comments do not count. The pattern says what the example must contain.
+#   config    the same, matched against that suite's suite.config.yaml
+#   covers    names from src/ that this entry stands for, so `min` and `max` are not flagged as unused words
+#   doc       page(s) under doc/ that must explain it: one name or [a.md, b.md]. A behaviour that crosses features
+#             lists every page where a reader would look.
+#   docmark   text that must appear on each doc page (any case), so the page cannot stay silent about it
+#   pending   a known gap, with the reason; reported, not failed. Replace it with marker/config when it is built.
+#   waive     not demonstrable by a passing example, with the reason (a failure path, a run-level behaviour)
+#
+# `kind: derived` is for a name found in src/ that needs an exception: its id is that name, and it carries only
+# where (a different set of suites), pending or waive.
+#
+# A marker shows that the syntax is exercised in an executable test; it does not prove the test fails when the
+# capability breaks. That is the red proof the confit-examples skill performs when it builds an example.
+
+path.nested:
+  kind: syntax
+  means: 'a__b names a nested field in matcher.ignore, pattern and semantic'
+  where: [component, integration]
+  marker: '(?m)^\s+(?:- )?\w+(?:__\w+)+(?::|\s*$)'
+  doc: matchers-and-patterns.md
+  docmark: '__'
+
+path.nested.pattern:
+  kind: syntax
+  means: 'matcher.pattern can address a nested field (a__b) and checks it against a regex'
+  where: [component, integration]
+  marker: '(?m)^(\s+)pattern:\n(?:\1\s+.*\n)*?\1\s+\w+(?:__\w+)+:'
+  doc: matchers-and-patterns.md
+  docmark: pattern
+
+path.wildcard:
+  kind: syntax
+  means: 'a literal * segment (errors__*__code) matches every element of an array, whatever its length'
+  where: [component, integration]
+  marker: '__\*__'
+  doc: matchers-and-patterns.md
+  docmark: '*'
+
+override.array-items:
+  kind: syntax
+  means: 'override merges into every element of an array body loaded with bodyFromFile'
+  where: [component, integration]
+  marker: 'bodyFromFile:\s*[\w-]*array[\w-]*\.json'
+  doc: test-file-format.md
+  docmark: override
+
+variable.inject:
+  kind: syntax
+  means: '{{name}} in a path, params, headers or body is replaced by an extracted or declared value'
+  where: [component, integration, applauncher]
+  marker: '\{\{\w+\}\}'
+  doc: variable-extraction-and-injection.md
+  docmark: '{{'
+
+variable.qualified:
+  kind: syntax
+  means: '{{Test.name}} reads a value another test extracted or declared, by the test that owns it'
+  where: [component, integration]
+  marker: '\{\{[A-Za-z_]\w*\.\w+\}\}'
+  doc: variable-extraction-and-injection.md
+  docmark: '{{'
+
+variable.env:
+  kind: syntax
+  means: '${NAME} reads an environment variable in a test definition or suite config, and fails clearly when it is unset'
+  where: [integration]
+  marker: '\$\{\w+\}'
+  config: '\$\{\w+\}'
+  doc: variable-extraction-and-injection.md
+  docmark: '${'
+
+generator.argument:
+  kind: syntax
+  means: 'a generator takes arguments: $randomInt(1,9), $now(+1d), $randomString(8)'
+  where: [component, integration]
+  marker: '\{\{\$\w+\('
+  doc: variable-extraction-and-injection.md
+  docmark: '$randomInt'
+
+yaml.anchors:
+  kind: syntax
+  means: 'YAML anchors and aliases (&name, *name) share a block inside one test file'
+  where: [component]
+  marker: '(?m)(\s&\w+\b|:\s\*\w+\s*$)'
+  doc: test-file-format.md
+  docmark: anchor
+
+format.json:
+  kind: syntax
+  means: 'a test file may be JSON instead of YAML and behaves the same'
+  where: [component, integration]
+  marker: '"api"\s*:'
+  doc: test-file-format.md
+  docmark: JSON
+
+response.empty:
+  kind: behaviour
+  means: 'an omitted body expects an empty response: a 204 passes with no body key, a body fails'
+  where: [component, integration]
+  marker: 'statusCode:\s*204'
+  doc: [test-file-format.md, failure-output.md]
+  docmark: 'empty body'
+
+header.absent:
+  kind: syntax
+  means: 'a response header expected as ~ (null) asserts that the header is absent'
+  where: [component, integration]
+  marker: '(?m)^\s+[A-Za-z-]+:\s*~\s*$'
+  doc: test-file-format.md
+  docmark: absen
+
+teardown:
+  kind: behaviour
+  means: 'a file teardown block runs after its tests whenever one of them ran, whatever the outcome and the filter'
+  where: [component, integration]
+  marker: '(?m)^teardown:'
+  doc: [test-dependency-graph.md, test-filtering.md]
+  docmark: teardown
+
+depends.skip:
+  kind: behaviour
+  means: 'a test whose prerequisite failed or was skipped is skipped, with the reason, and never fails for it'
+  waive: 'a failure path cannot be a passing example; the unit tests pin it'
+  where: [component]
+  doc: test-dependency-graph.md
+  docmark: skipped
+
+filter.run-level:
+  kind: behaviour
+  means: 'the tag or name filter chosen by an environment variable limits which tests run'
+  waive: 'a run-level behaviour: the second pass of make integration filters to the rerunnable tag'
+  where: [integration]
+  doc: test-filtering.md
+  docmark: tags
+
+failure.output:
+  kind: behaviour
+  means: 'a failing test reports every problem at once, the request, and a curl line'
+  waive: 'a failure cannot be a passing example; the unit tests pin each message'
+  where: [component]
+  doc: failure-output.md
+  docmark: curl
+
+verify.range:
+  kind: syntax
+  means: 'verify: { min, max } asserts a range of calls to a stub instead of an exact count'
+  where: [component, applauncher]
+  marker: '(?m)^\s+(?:min|max):\s*\d+'
+  covers: [min, max]
+  doc: mock-interactions.md
+  docmark: min
+
+verify.body:
+  kind: syntax
+  means: 'verify: { body } counts only the calls whose body matches, like a stub request body'
+  where: [component, applauncher]
+  marker: '(?m)^(\s+)verify:\n(?:\1\s+.*\n)*?\1\s+body:'
+  doc: mock-interactions.md
+  docmark: verify
+
+verify.headers:
+  kind: syntax
+  means: 'verify: { headers } counts only the calls that carry those headers'
+  where: [component, applauncher]
+  pending: 'the sample service sends no custom header to its dependency, so there is nothing to match; give JustAnotherServiceProvider a fixed request header (for example X-Caller) and add the example'
+  doc: mock-interactions.md
+  docmark: headers
+
+mock.request-headers:
+  kind: syntax
+  means: 'a stub answers only a request that carries the listed request.headers'
+  where: [component, applauncher]
+  pending: 'the same reason as verify.headers: the service sends no header a stub could require'
+  doc: mock-interactions.md
+  docmark: headers
+
+matcher.suite-default:
+  kind: config
+  means: 'a suite config section can set matcher.mode and arrayOrder defaults that every test starts from'
+  where: [applauncher]
+  config: '(?m)^\s+matcher:'
+  doc: matchers-and-patterns.md
+  docmark: arrayOrder
+
+auth.oauth2:
+  kind: config
+  means: 'auth: type: oauth2-client-credentials fetches a token once and sends it on every request'
+  where: [applauncher]
+  config: 'type:\s*oauth2'
+  doc: auth-profiles.md
+  docmark: oauth2
+
+auth.bearer:
+  kind: config
+  means: 'auth: type: bearer sends a fixed token as Authorization: Bearer'
+  where: [integration]
+  pending: 'only the qa environment declares it, and make integration runs local; no passing example shows the header'
+  doc: auth-profiles.md
+  docmark: bearer
+
+auth.api-key:
+  kind: config
+  means: 'auth: type: api-key sends a key in a named header'
+  where: [integration]
+  pending: 'no suite configures it'
+  doc: auth-profiles.md
+  docmark: api-key
+
+auth.scope:
+  kind: config
+  means: 'auth.scope is sent in the OAuth2 token request'
+  where: [applauncher]
+  pending: 'the token stub (TestSuiteFixture.cs, C#) ignores the request, so a scope line would pass unchecked'
+  doc: auth-profiles.md
+  docmark: scope
+
+startup.readiness-http:
+  kind: config
+  means: 'a command-mode service can be probed over HTTP instead of TCP before the tests start'
+  where: [applauncher]
+  pending: 'the AppLauncher suite probes a TCP port; no suite uses the HTTP probe'
+  doc: app-launcher.md
+  docmark: readiness
+
+headers:
+  kind: derived
+  where: [component, integration]
+
+enableLogs:
+  kind: derived
+  waive: 'a logging switch: a passing example cannot assert console output, and a unit test pins the parsing'
