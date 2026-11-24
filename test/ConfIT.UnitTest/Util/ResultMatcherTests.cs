@@ -64,6 +64,27 @@ public class ResultMatcherTests
     }
 
     [Fact]
+    public void MatchResponseBody_PathScopedIgnoreAndASameNamedFieldElsewhereDiffers_FailsOnTheOtherField()
+    {
+        // Given — `id` differs under both parents but only data__id is ignored. A rule that ignored every
+        // field called `id` would hide the metadata difference too, which the equal-valued case above can't show.
+        var actual   = JToken.Parse("{'data': {'id': '123'}, 'metadata': {'id': '456'}}");
+        var expected = JToken.Parse("{'data': {'id': '000'}, 'metadata': {'id': '999'}}");
+        var matcher  = new Matcher { Ignore = ["data__id"] };
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, matcher);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("metadata")
+            .And.Contain("\"999\"")
+            .And.Contain("\"456\"")
+            .And.NotContain("\"123\"")
+            .And.NotContain("\"000\"");
+    }
+
+    [Fact]
     public void MatchResponseBody_DeepNestedIgnore_Passes()
     {
         // Given
@@ -418,6 +439,45 @@ public class ResultMatcherTests
 
         // Then
         result.Passed.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MatchResponseBody_NonWildcardIgnoreAndAnArrayEntryFieldOfTheSameNameDiffers_FailsOnTheArrayEntry()
+    {
+        // Given — only data__id is ignored, so the `id` inside the array entry still counts. A rule that
+        // matched on the field name alone would hide it; the equal-valued case above can't show that.
+        var actual   = JToken.Parse("{'data': {'id': '123'}, 'errors': [{'id': 'e1'}]}");
+        var expected = JToken.Parse("{'data': {'id': '000'}, 'errors': [{'id': 'x1'}]}");
+        var matcher  = new Matcher { Ignore = ["data__id"] };
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, matcher);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("errors")
+            .And.Contain("\"x1\"")
+            .And.Contain("\"e1\"")
+            .And.NotContain("\"123\"");
+    }
+
+    [Fact]
+    public void MatchResponseBody_WildcardIgnoreAndAnotherArrayFieldOfTheSameNameDiffers_FailsOnTheOtherArray()
+    {
+        // Given — `errors__*__id` covers the entries of `errors` only; the `id` inside `other` must still be compared
+        var actual   = JToken.Parse("{'errors': [{'id': 'e1'}], 'other': [{'id': 'o1'}]}");
+        var expected = JToken.Parse("{'errors': [{'id': 'x1'}], 'other': [{'id': 'o2'}]}");
+        var matcher  = new Matcher { Ignore = ["errors__*__id"] };
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, matcher);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("other")
+            .And.Contain("\"o2\"")
+            .And.Contain("\"o1\"")
+            .And.NotContain("\"e1\"");
     }
 
     #endregion
