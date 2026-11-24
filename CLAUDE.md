@@ -356,8 +356,11 @@ Documentation is kept in step with the code by the **`confit-docs` skill** (`.cl
 - It audits first and ends in a written gap report (`tmp/docs-audit/gap-report.md`); it changes pages only for gaps you approve.
 - Its deterministic half is `python3 tools/check-docs.py` (`make docs.check`; `--map` prints the feature map built from the example suites, `--format json` for tools). The example suites are the feature map, `src/ConfIT/` is the completeness check, `CHANGELOG.md` `[Unreleased]` drives `doc/upgrading.md`.
 - The check is local only and is not part of `make ci` or the verification gate.
+- The docs skill writes documentation only. A capability that has no example becomes a request for the `confit-examples` skill (`tmp/handoff/example-requests.md`); `tools/check-boundary.py --profile docs` proves it touched nothing else.
 
 ## Keeping Examples in Sync
+
+Completeness of the examples is kept by the **`confit-examples` skill** (`.claude/skills/confit-examples/`, maintainer-only). `make examples.check` lists the capabilities no example demonstrates where the rules below say one belongs, and `make capabilities` shows every capability against the three suites. The truth it checks against is two things: the names found in `src/`, and `tools/capabilities.yaml` for what has no name in the code (a syntax, a behaviour, a key too common to search for); a feature that adds either gets its manifest entry in the same commit. The skill audits first and writes `tmp/examples-audit/coverage-report.md`, builds only what you approve, proves each example by making it fail, and may add a route to `example/User.Api` only with your approval for that route (`tools/check-boundary.py --profile examples` proves nothing else changed). It is local only and not part of `make ci`.
 
 The `example/` projects are not just demos — they run in CI as regression gates for the library at the component and integration level. When making any library change, the examples must stay current:
 
@@ -379,6 +382,10 @@ The `example/` projects are not just demos — they run in CI as regression gate
 **CI coverage**: The CI pipeline builds and tests both `User.ComponentTests` and `User.IntegrationTests` (integration requires running services). A library change that breaks example compilation or component tests must be fixed before merge.
 
 ---
+
+## Maintainer Skills
+
+Three maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check`, `tools/check-boundary.py`) and how to add a skill. `make docs.check` fails if a skill has no section there.
 
 ## Agent Skills
 

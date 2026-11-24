@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: full-audit-starts-from-the-checker-and-stops
+expected_outcome: |
+  A full audit that starts from make docs.check, takes its capability list from the names in src/ and the capability
+  manifest instead of reading every page, checks quoted failure messages against src/ and test/, asks confit-examples
+  (through tmp/handoff/example-requests.md) for any capability that make examples.check lists without an example, writes
+  a structured gap report to tmp/docs-audit/gap-report.md without touching the docs, and stops for approval.

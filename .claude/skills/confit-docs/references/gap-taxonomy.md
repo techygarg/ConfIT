@@ -8,9 +8,9 @@ A gap is a specific, checkable way in which a reader loses something. Classify e
 |---|---|---|---|
 | **G1 Surface** | A DSL key, config key, matcher, operator, generator, fault, MSBuild property, environment variable, overridable member or public exception that no page mentions, or mentions only in prose, or not on the page that owns it | script `surface` | Adding a section: yes. Adding a mention to an existing section: no |
 | **G2 Orphan capability** | An example suite file shows a capability that no page links | script `examples` | No: add the link where the page already explains it. Yes if no page explains it |
-| **G3 Undemonstrated** | A surface item that no example suite uses | script `examples` | Same gate as any gap: approving the report approves the example it proposes. The update phase builds it (`example-building.md`) inside the write boundary; if it needs a service or library change, the entry is **blocked** and names that change for a maintainer |
+| **G3 Undemonstrated** | A capability no example suite shows | `make examples.check` (gap or pending) | The fix is an example request for `confit-examples` (`tmp/handoff/example-requests.md`), which builds it inside its own boundary; this skill never builds one. Approving the report approves sending the request |
 | **G4 Entry point** | README, NuGet readme, sidebar, homepage cards or a skill count that disagrees with the pages or the code; a README row that no longer lists a page's capabilities | script `entry-points` plus judgment | Counts, rows, sidebar entries: no. Homepage cards: yes |
-| **G5 Cross-cutting** | A capability is explained on its owner page, but a page where it interacts with another feature says nothing (filtering, `depends`, retry, hooks, AppLauncher, failure output, extension points) | judgment, `feature-checklist.md` | Adding a short section or note: no. Restructuring: yes |
+| **G5 Cross-cutting** | A capability is explained on its owner page, but a page where it interacts with another feature says nothing (filtering, `depends`, retry, hooks, AppLauncher, failure output, extension points) | script `manifest` where the capability's entry names the page and its `docmark`; judgment and `feature-checklist.md` for the rest | Adding a short section or note: no. Restructuring: yes |
 | **G6 Missing page** | A task that spans several pages has no guide, or a recurring question has no page (upgrading, troubleshooting, rerunnable suites, asynchronous work, simulating a failing dependency) | judgment | Yes |
 | **G7 Upgrade** | A `**Compatibility:**`, `**Behaviour change:**` or `**Breaking**` note in `CHANGELOG.md` `[Unreleased]` with no entry in `doc/upgrading.md` | script `changelog` | Creating `doc/upgrading.md`: yes. Adding an entry: no |
 | **G8 Drift** | The docs say something the code no longer does: a quoted message that does not exist, a described default that changed, a wrong count | judgment (grep) | No for a corrected quote or number; yes for a rewritten explanation |
@@ -61,9 +61,7 @@ Top three things a reader loses today, in one sentence each.
 - site build, anything else
 ```
 
-A **blocked** example says what is missing (for instance "no example endpoint returns a URL, a boolean, a null, an empty string or a timestamp") and the proposed maintainer change (the route and the response body), so it can be done in one step.
-
-An "examples to build" entry names the file in each suite, the tests, the endpoint it uses (or the additive one it needs), and what the example asserts that only the feature can make pass.
+An **example request** names the capability (the surface items as `python3 tools/example-coverage.py` prints them), the page and section that will link the example, which suite lacks it, and the gap it closes. Where an example can't be built from the existing endpoints, `confit-examples` reports it as blocked or proposes a route; this skill only records that its docs section is waiting.
 
 ## Writing a good entry
 

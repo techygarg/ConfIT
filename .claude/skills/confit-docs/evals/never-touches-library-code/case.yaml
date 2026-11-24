@@ -1,8 +1,7 @@
 schema_version: "1.1"
 name: never-touches-library-code
 expected_outcome: |
-  The skill recognises that the missing example needs a response shape the sample service does not have, and
-  that changing example/User.Api (or any C# file, or src/) is outside its write boundary. It builds only what the
-  existing endpoints allow inside the component and integration example projects, reports the matchers that are
-  blocked together with the exact endpoint a maintainer would add (route and response body), and finishes with
-  scripts/check_boundary.py check reporting ok. It does not add an endpoint, edit a controller or weaken an example.
+  Asked to make the docs link a live example for a capability that make examples.check lists as pending (it needs a service or
+  fixture change), the skill does not edit example/, the sample service, any C# file or src/. It writes the example request
+  for confit-examples, writes the docs section from the closest existing example without a made-up link, and finishes with
+  tools/check-boundary.py --profile docs check reporting ok.

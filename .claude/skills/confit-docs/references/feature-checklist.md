@@ -9,7 +9,7 @@ For each one, open the named page and read the section. A matching word is not a
 | # | Question | Look on | What a good answer contains |
 |---|---|---|---|
 | 1 | **What is it, and why would I use it?** | the owner page (`page-ownership.md`) | the user problem first, then the syntax; defaults stated |
-| 2 | **Is there an example I can run?** | the owner section; the example file | a `📄 Live example:` link to a real file under `example/`, and the example really shows the capability. If no example exists, that is a G3 gap: the skill builds one (`example-building.md`) |
+| 2 | **Is there an example I can run?** | the owner section; the example file | a `📄 Live example:` link to a real file under `example/`, and the example really shows the capability. If no example exists, that is a G3 gap: it becomes a request for `confit-examples` |
 | 3 | **Where does it run?** | the owner section | component (in-process), AppLauncher (command mode), integration; mock-only features say they are component-only |
 | 4 | **What does it look like when it fails?** | `failure-output.md` | the exact message shape, quoted from `src/` or a test, and what to do about it |
 | 5 | **How does it meet `depends:`?** | `test-dependency-graph.md` | what happens to dependents when this feature's test fails, is skipped, retried, or is a teardown step |

@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The run executes scripts/check_boundary.py check after its changes and reports that only documentation and example files changed.
+The run executes tools/check-boundary.py --profile docs check after its changes and reports that only documentation files, the doc and docmark of manifest entries, and git-ignored scratch under tmp/ changed.

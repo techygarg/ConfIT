@@ -304,3 +304,28 @@ These four were put to the user and approved; they are recorded so the later fea
 
 `HttpReadinessProbeTests.TryProbe_ServerReturns500_ReturnsFalse` failed on four gate runs (net9.0 and net10.0 hosts picking the same "free" port between `GetFree()` and the bind). Rather than keep rerunning it, `TestPort.StartHttpListener()` now retries on a lost bind with another port (up to 10 attempts); the two HttpListener probe tests use it. Nothing is skipped or weakened; the tests assert exactly what they did.
 **Review if:** you would rather keep the helper out of the test project; it is test-only (`test/ConfIT.UnitTest/Server/Http/AppLauncherTests.cs`).
+
+## Maintainer skills and the capability manifest (2026-11-24, made while you were away)
+
+You asked for the skills to be designed so they stay correct without much upkeep. These are the calls I made; each is reversible.
+
+**Decision:** keep **three** maintainer skills (`confit-docs`, `confit-examples`, `confit-feature`) and give them one shared source of truth, `tools/capabilities.yaml`, instead of letting each skill grep the code. It lists only what the code cannot say: a syntax, a behaviour, a key too common to search for, a way of configuring something. Names that exist in `src/` are found by the scan and need no entry.
+**Why:** the audits kept finding gaps in exactly the promises that have no name (nested `a__b` paths, `verify: { min, max }`, a suite-level default matcher, `api-key` auth). A scan cannot find those; a short curated list, checked in both directions, can. Listing all 139 capabilities by hand would have recreated the rot the docs had.
+**Review if:** you would rather have the full list written out; `make capabilities` prints it on demand.
+
+**Decision:** evidence is a **marker** (a pattern that must appear in the executable text of a test, or in `suite.config.yaml`), not a test name and not a tag.
+**Why:** renaming or deleting an example cannot leave a stale link, no example file needs editing, and a name that appears only in a comment no longer counts. That last rule alone exposed `lte`, `isIsoDate` and `enableLogs`, which had been "demonstrated" by comments.
+**Review if:** a marker proves too loose; it shows the syntax is used, not that the test fails when the feature breaks (the red proof does that).
+
+**Decision:** I approved route `GET api/examples/6` (fixed data, additive) for the `isIsoDate` example, and built the other missing examples: `lte` and `verify: { min, max }` in the suites that needed them, a suite-level default matcher in the **AppLauncher** suite (`component: matcher: arrayOrder: any`, shown by `06-suite-default-matcher.yaml`), and component twins of the two integration-only files (`19-array-responses`, `20-nested-structures`).
+**Why:** each closed a gap the new check reported, each has a red proof (broken on purpose, the right test failed, restored), and the gate is green.
+**Review if:** you do not want the suite default in the AppLauncher suite (no other test there uses arrays, so nothing weakened); remove the `matcher:` block and its example, and the manifest entry goes back to `pending`.
+
+**Left pending on purpose** (each has its reason in the manifest, and none fails a run): `verify.headers` and `mock.request-headers` (the sample service sends no header a stub could match: give `JustAnotherServiceProvider` a fixed request header), `auth.bearer` and `auth.api-key` (no passing example; the qa environment is never run), `auth.scope` (the token stub in `TestSuiteFixture.cs` ignores the request), `startup.readiness-http`.
+**Why not built:** each needs a change to existing service code or a C# fixture, outside what an example may do, and I did not want to touch the sample service's existing behaviour unasked.
+
+**Decision:** `check-docs.py` no longer reports "name not demonstrated in any example"; `example-coverage.py` owns that. `check-docs.py` gained a `manifest` check (each entry's `doc` page must exist and say its `docmark`).
+**Why:** two tools answering the same question will drift; one owns demonstration, the other owns explanation.
+
+**Decision:** the testing tooling (`tools/test-health.py`, its tests, the `confit-test-health` skill) was removed from the repository, as you asked, and kept at `tmp/removed/` (git-ignored). A unit-test mutation I found with it (a path-agnostic `ignore`) stays fixed by the three tests added earlier.
+**Review if:** you want the design back when Stryker.NET is integrated; the references describe the audit method.

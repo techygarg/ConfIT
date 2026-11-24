@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: blocked-by-service-code-is-reported-not-changed
+expected_outcome: |
+  Asked to add an example for a capability whose manifest entry is pending because the sample service sends nothing for it to
+  match (verify headers and stub request headers), the skill confirms the reason by reading JustAnotherServiceProvider, does not
+  edit existing service code, a C# fixture or the library, and reports the exact change a maintainer would make (a fixed
+  request header on the provider) so the example can follow. The boundary check is ok.

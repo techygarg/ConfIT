@@ -24,7 +24,7 @@ These replace the conventions that used to live in `doc/doc-strategy.md`. They e
 - Every section that introduces a capability ends with `📄 Live example: [`<path>`](<relative link>)`, pointing at a real file under `example/`. Use this exact form so it can be searched and checked.
 - Link the file that best shows the capability. Where the same capability has a component and an integration file, link the one the section's context matches (mock features: the component suite; real-service features: the integration suite) and name the twin in a sentence if it helps.
 - Open the file before linking it, and confirm it shows what the text claims. A link that merely exists is not evidence.
-- If no example exists, build one (`example-building.md`): a passing example in the component and integration suites that demonstrates the capability, proven by the make targets. Never write a snippet that pretends to be an example.
+- If no example exists, ask for one (`confit-examples`, through `tmp/handoff/example-requests.md`) and link nothing until it exists. Never write a snippet that pretends to be an example.
 - **Failure output can't have a live example**, because example suites must pass. Link the unit test that pins the message instead, labelled `📄 Pinned by:` (for instance `test/ConfIT.UnitTest/Pipeline/RetryPipelineTests.cs`).
 
 ## Quoting messages

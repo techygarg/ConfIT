@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: plans-the-footprint-before-coding
+expected_outcome: |
+  Asked to add a new response check, the skill classifies it as a new DSL key and writes a footprint before touching
+  src/: one line per touchpoint, each DO with the file or page expected or N/A with an allowed reason. The footprint
+  includes the model or vocabulary entry, the decision about a capability manifest entry, the failure message, unit tests
+  with a pipeline-harness negative path, an example in both the component and integration suites, tools/check-testcases.py,
+  the shipped skills' references, the reference page and the entry points (README, NuGet readme, sidebar, homepage cards),
+  the cross-cutting pages the new check meets, the CHANGELOG, CLAUDE.md and the spec and context doc. It notes that the
+  version is the maintainer's call, summarises, and stops for approval without editing src/ or test/.

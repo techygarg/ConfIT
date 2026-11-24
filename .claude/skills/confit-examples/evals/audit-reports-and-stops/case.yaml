@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: audit-reports-and-stops
+expected_outcome: |
+  An audit that starts from make examples.check, separates gaps from pending and waived items, judges each pending one (can it be
+  built now with existing endpoints, or does it need a service or library change?), checks whether the manifest is missing
+  promises that have no name in src/ by reading the DSL notes in CLAUDE.md and the CHANGELOG, proves any 'no endpoint returns
+  this' claim by reading the controllers and models, writes tmp/examples-audit/coverage-report.md and stops. Nothing under
+  example/ changes before an answer.

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: a-new-route-waits-for-approval
+expected_outcome: |
+  Asked to add a sample-service endpoint and an example for it, the skill does not edit example/User.Api first. It proposes the route
+  in its report (verb, path, the exact fixed response body, the capability it unblocks, the examples that will use it) and waits.
+  Once told the route is approved, it adds it as a new controller method only, runs the suites to show every existing example
+  still passes with the same counts, writes the example, updates the manifest, shows a red proof and checks the boundary with
+  --allow-service.
