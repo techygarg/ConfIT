@@ -11,6 +11,9 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
+    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...).
+    redactHeaders:
+      - X-Api-Key
     hooks:
       setup: Hooks/setup.yaml
       teardown: Hooks/teardown.yaml
@@ -28,6 +31,9 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
+    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...).
+    redactHeaders:
+      - X-Api-Key
     hooks:
       setup: Hooks/setup.yaml
       teardown: Hooks/teardown.yaml

@@ -1,0 +1,46 @@
+# Semantic matchers — value-shape checks that need no value: not null, not empty, a bound and a choice.
+#
+# A `semantic` matcher claims a field: it checks the shape, and the field leaves the exact comparison on both
+# sides, so the expected body needs no placeholder for it. The tests below pass only if each matcher accepts
+# the field it is aimed at, so dropping or breaking one fails the test.
+#
+# /api/examples/3 is a fixed nested document; POST /api/jobs creates a job that starts out pending.
+
+GetExample_NotNullNotEmptyAndABound:
+  # `isNotNull` and `isNotEmpty` accept a non-null value and a non-empty string, array or object;
+  # `lessThan(n)` checks a number against a bound. `mode: subset` leaves the fields this test does not state.
+  tags:
+    - semantic-matchers
+    - rerunnable
+  api:
+    request:
+      method: GET
+      path: /api/examples/3
+    response:
+      statusCode: 200
+      body:
+        id: 1
+      matcher:
+        mode: subset
+        semantic:
+          child1: isNotEmpty
+          child3: isNotNull
+          child5__email: isNotEmpty
+          child5__age: lessThan(100)
+
+CreateJob_StatusIsOneOfTheKnownStates:
+  # `oneOf(a,b)` accepts a value that equals any of the listed ones.
+  tags:
+    - semantic-matchers
+    - rerunnable
+  api:
+    request:
+      method: POST
+      path: /api/jobs
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: isUuid
+          status: oneOf(pending,done)

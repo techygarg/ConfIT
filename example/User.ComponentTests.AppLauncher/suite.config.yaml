@@ -20,6 +20,12 @@ component:
     # Unix/macOS: lsof -ti :5170 -sTCP:LISTEN | xargs kill -9
     # Windows:    taskkill /F /IM User.Api.exe
     stopCommand: lsof -ti :5170 -sTCP:LISTEN | xargs kill -9
+    # env: added to the launched process's environment. The app reads it as configuration, so this is how a
+    # suite sets a value the application would otherwise take from its own settings. Here: the dependency timeout
+    # that 05-mock-faults.yaml relies on (a stub delayed by 1.5 s must time out the call). Without it the app
+    # waits the HttpClient default and those tests fail.
+    env:
+      JustAnotherService__TimeoutMs: "1000"
     readiness:
       port: 5170          # TCP probe — app is ready when port 5170 responds
       timeoutSeconds: 60  # allow time for dotnet build on first run
