@@ -41,6 +41,10 @@ component:
     url: http://localhost:8888
   folders:
     response: responses
+  # Every test in this suite starts from these comparison settings; a test can override any of them.
+  # 06-suite-default-matcher.yaml expects an array in reverse order and states nothing about order itself.
+  matcher:
+    arrayOrder: any
   filter:
     strategy: tags
     envVariable: TEST_TAGS

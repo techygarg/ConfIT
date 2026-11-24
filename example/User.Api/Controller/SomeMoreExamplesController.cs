@@ -57,5 +57,27 @@ namespace User.Api.Controller
                 child3 = new { email = "child3@gmail.com", age = 30, child4 = new { name = "test-4", pincode = 676767, extra = "extra2" } },
                 child5 = new { email = "child5@gmail.com", age = 40 },
             });
+
+        // Fixed values of the shapes the isUrl, isBoolean, isIsoDateTime, isEmpty and isNull semantic matchers judge;
+        // used by 17-semantic-matchers.yaml (component) and 18-semantic-matchers.yaml (integration).
+        [HttpGet("api/examples/5")]
+        public IActionResult Example5() =>
+            Ok(new
+            {
+                id = 5,
+                homepage = "https://example.com/users/5",
+                active = true,
+                deletedAt = (string?)null,
+                nickname = "",
+                roles = new[] { "admin" },
+                tags = System.Array.Empty<string>(),
+                score = 42,
+                status = "done",
+                createdAt = "2026-01-15T10:30:00Z",
+            });
+
+        // A date with no time of day, for the isIsoDate semantic matcher (17-semantic-matchers.yaml and its integration twin).
+        [HttpGet("api/examples/6")]
+        public IActionResult Example6() => Ok(new { id = 6, birthday = "1990-05-17" });
     }
 }

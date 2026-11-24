@@ -118,3 +118,25 @@ GetExamples_AssertionsOverANestedObject:
             contains: child5
           - path: $.body.child1.child2.pincode
             ne: 0
+
+GetExample_ValuesAtMostTheirBounds:
+  # `lte` is inclusive: a value equal to the bound passes, where `lt` would fail. /api/examples/3 holds
+  # child1.age = 20 and child5.age = 40, so each bound below is exactly the value.
+  tags:
+    - assertions
+    - rerunnable
+  api:
+    request:
+      method: GET
+      path: /api/examples/3
+    response:
+      statusCode: 200
+      body:
+        id: 1
+      matcher:
+        mode: subset
+        assert:
+          - path: $.body.child1.age
+            lte: 20
+          - path: $.body.child5.age
+            lte: 40

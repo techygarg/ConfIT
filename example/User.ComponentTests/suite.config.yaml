@@ -14,6 +14,7 @@ component:
   folders:
     response: responses
     requestBody: TestCase/Request
+    responseBody: TestCase/Response
   filter:
     strategy: tags
     envVariable: TEST_TAGS

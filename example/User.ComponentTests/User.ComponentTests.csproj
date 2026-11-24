@@ -80,12 +80,35 @@
       <None Update="TestCase\17-semantic-matchers.yaml">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
+      <None Update="TestCase\18-body-fixtures.yaml">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="TestCase\19-array-responses.yaml">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="TestCase\20-nested-structures.yaml">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
       <None Update="TestCase\json-format-reference.json">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
 
       <!-- Request body fixtures -->
       <None Update="TestCase\Request\user-by-id.graphql">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="TestCase\Request\create-user.json">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+
+      <!-- Response body fixtures -->
+      <None Update="TestCase\Response\user.json">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="TestCase\Response\users-array.json">
+        <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+      </None>
+      <None Update="TestCase\Response\multi-level.json">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
 

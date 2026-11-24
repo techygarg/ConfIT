@@ -44,3 +44,48 @@ CreateJob_StatusIsOneOfTheKnownStates:
         semantic:
           id: isUuid
           status: oneOf(pending,done)
+
+GetExample5_UrlBooleanNullEmptyAndTimestamp:
+  # /api/examples/5 holds one field of each shape these matchers judge, so the test claims each field with the
+  # matcher for its shape: `isUrl` (an absolute http or https URL), `isBoolean` (true or false, not "true"),
+  # `isNull`, `isEmpty` (an empty string or an empty array) and `isIsoDateTime` (an ISO 8601 timestamp).
+  # A claimed field leaves the exact comparison, so each one is judged by its matcher alone.
+  tags:
+    - semantic-matchers
+    - rerunnable
+  api:
+    request:
+      method: GET
+      path: /api/examples/5
+    response:
+      statusCode: 200
+      body:
+        id: 5
+      matcher:
+        mode: subset
+        semantic:
+          homepage: isUrl
+          active: isBoolean
+          deletedAt: isNull
+          nickname: isEmpty
+          tags: isEmpty
+          createdAt: isIsoDateTime
+
+GetExample6_DateOnly:
+  # `isIsoDate` accepts a date with no time of day (1990-05-17) and rejects a timestamp, which is what
+  # `isIsoDateTime` is for. /api/examples/6 holds one date-only field.
+  tags:
+    - semantic-matchers
+    - rerunnable
+  api:
+    request:
+      method: GET
+      path: /api/examples/6
+    response:
+      statusCode: 200
+      body:
+        id: 6
+      matcher:
+        mode: subset
+        semantic:
+          birthday: isIsoDate

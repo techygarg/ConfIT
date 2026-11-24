@@ -125,6 +125,8 @@ component:
 
 An unknown value fails when the config is loaded, naming the key and the allowed values. See [Relaxed matching](./matchers-and-patterns.md#relaxed-matching-mode-and-arrayorder). Turning `subset` on for a whole suite makes every test ignore extra response fields — do it only for a suite written that way.
 
+📄 Live example: [`06-suite-default-matcher.yaml`](../example/User.ComponentTests.AppLauncher/TestCase/06-suite-default-matcher.yaml) with the `matcher:` block in the AppLauncher [`suite.config.yaml`](../example/User.ComponentTests.AppLauncher/suite.config.yaml)
+
 #### `redactHeaders`
 
 When a test fails, ConfIT prints the request it sent (see [The request that failed](./failure-output.md#the-request-that-failed)). Header values are masked in that output: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the header your `auth` block sets are always masked. List further header names under `redactHeaders`, in the `component:` section or in an integration environment block:

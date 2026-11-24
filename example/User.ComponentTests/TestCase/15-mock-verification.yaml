@@ -159,3 +159,59 @@ CreateUser_VerifyCountRestrictedToABody:
       matcher:
         semantic:
           id: greaterThan(0)
+
+CreateUser_DependencyCalledWithinARange:
+  # `verify` takes a range as well as an exact count: `min` and `max` together, `min` alone (no upper limit) or
+  # `max` alone (no lower limit). The example provider calls the first stub twice (500, then 200) and the
+  # other two once each, so every range below holds.
+  tags:
+    - mock-verification
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        responses:
+          - statusCode: 500
+          - statusCode: 200
+            body: &range_body
+              isValid: true
+        verify:
+          min: 1
+          max: 3
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *range_body
+        verify:
+          min: 1
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *range_body
+        verify:
+          max: 1
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: mock-verification
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
