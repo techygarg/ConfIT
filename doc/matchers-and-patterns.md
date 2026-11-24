@@ -260,6 +260,8 @@ These behave like the matching [`assert`](#assertions-assert) operators. A custo
 
 ---
 
+📄 Live example: [`User.ComponentTests/TestCase/17-semantic-matchers.yaml`](../example/User.ComponentTests/TestCase/17-semantic-matchers.yaml) (`isNotNull`, `isNotEmpty`, `lessThan`, `oneOf` on a nested document and a created job; the same file runs against real services as [`User.IntegrationTests/TestCase/18-semantic-matchers.yaml`](../example/User.IntegrationTests/TestCase/18-semantic-matchers.yaml))
+
 ## Nested field paths
 
 All three matcher types support targeting fields at any depth using `__` as the path separator.
@@ -414,6 +416,14 @@ body:
   - { id: 13, name: Thirteen }
   - { id: 12, name: Twelve }
 matcher: { mode: subset, arrayOrder: any }
+```
+
+The defaults can be written out. `mode: strict` and `arrayOrder: ordered` say "compare exactly, in this order" even in a suite whose `matcher:` defaults in `suite.config.yaml` relax matching, because a test's own setting wins over the suite's:
+
+```yaml
+matcher:
+  mode: strict
+  arrayOrder: ordered
 ```
 
 - `ignore`, `pattern` and `semantic` keep working in both modes, and run before the comparison.

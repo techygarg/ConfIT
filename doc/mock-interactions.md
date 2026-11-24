@@ -147,7 +147,10 @@ A dependency that never fails or slows down is not the dependency you have. Two 
     delayMs: 1500            # answer after 1.5 s
 - request: { method: GET, path: /api/other }
   response:
-    fault: emptyResponse     # drop the connection
+    fault: emptyResponse     # drop the connection before any byte of a response
+- request: { method: GET, path: /api/cut }
+  response:
+    fault: malformedChunk    # send the start of a response, then drop the connection
 ```
 
 - **`delayMs`** waits that long from receiving the request until the response starts; `0` or absent adds nothing. A delay also applies to a `fault` (slow, then dropped). Use it with the service's own timeout: a stub slower than the timeout shows what the service does when it gives up.
@@ -156,6 +159,8 @@ A dependency that never fails or slows down is not the dependency you have. Two 
 - A faulted or delayed call is still counted by [`verify`](#checking-what-the-service-called--verify) and by `strict` mode, except that the server records a *delayed* call only once it has answered, so a test that gives up before then should not `verify` that stub.
 - Both work inside `responses`: a sequence can be slow and then fast, or faulty and then healthy, which is how a dependency that fails once and recovers is written.
 - `delayMs` below 0, an unsupported `fault` (the error names the supported ones), `fault` with a body, and `body` together with `bodyText` fail the test before any request, naming the interaction. They belong to mock responses only: on `api.response` they fail the test with an error naming the field.
+
+📄 Live example: [`User.ComponentTests/TestCase/16-mock-faults.yaml`](../example/User.ComponentTests/TestCase/16-mock-faults.yaml) — `CreateUser_DependencyTooSlow`, `CreateUser_DependencyKeepsDroppingTheConnection` and `CreateUser_DependencyDropsOnceThenRecovers`
 
 ## Text and XML stubs
 
@@ -199,6 +204,8 @@ A stub that always answers the same way cannot exercise a service's retry or fal
 - Two interactions with `responses` advance independently, and a test always starts at the first entry: the position resets with the mock server before every test.
 - An interaction has **either** `response` **or** `responses`; both, or an empty list, fail the test before any request is sent, naming the interaction.
 
+📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) — `CreateUser_DependencyFailsOnce` (a 500 then a 200 from one stub)
+
 ## Checking what the service called — `verify`
 
 A component test normally asserts what the service *answered*. `verify` asserts what it *did*: how many times it called a stub.
@@ -223,6 +230,8 @@ A component test normally asserts what the service *answered*. `verify` asserts 
 - `body` and `headers` narrow *which calls are counted*: only calls that matched the stub **and** carry them (the body is matched the same way a stub's request body is). The stub can answer many calls while the test asserts how many carried a particular body.
 - A wrong count fails the test with the stub named and both numbers: `Mock call count for GET /api/demo: expected 2 calls, got 1`. The mock checks join the status, header and body failures in the **one** failure list, so a single run reports everything wrong.
 - The checks run **once, after the last attempt**: with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) the calls of every attempt are counted together, so a retry can never be used to reach a `verify` count.
+
+📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) — `CreateUser_VerifyCountRestrictedToABody`
 
 ## `strict` — fail on a call no stub matched
 

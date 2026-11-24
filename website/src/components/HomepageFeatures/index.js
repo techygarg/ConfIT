@@ -34,6 +34,16 @@ function MatchLoopIcon() {
   );
 }
 
+function CheckBreakIcon() {
+  return (
+    <svg width="52" height="52" viewBox="0 0 56 56" aria-hidden="true">
+      <rect x="6" y="20" width="16" height="16" rx="3" fill="none" stroke="var(--ifm-color-primary)" strokeWidth="2" />
+      <rect x="34" y="20" width="16" height="16" rx="3" fill="none" stroke="var(--confit-muted)" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.8" />
+      <path d="M22 28 L27 28 L29 22 L32 34 L34 28" fill="none" stroke="var(--confit-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 const FeatureList = [
   {
     title: 'Declarative DSL',
@@ -60,10 +70,21 @@ const FeatureList = [
     Icon: MatchLoopIcon,
     description: (
       <>
-        <span className={styles.inlineCode}>ignore</span>, <span className={styles.inlineCode}>pattern</span>, and{' '}
-        <span className={styles.inlineCode}>semantic</span> matchers handle dynamic fields declaratively;{' '}
-        <span className={styles.inlineCode}>extract</span> and <span className={styles.inlineCode}>{'{{inject}}'}</span>{' '}
-        pass values between tests.
+        <span className={styles.inlineCode}>ignore</span>, <span className={styles.inlineCode}>pattern</span>,{' '}
+        <span className={styles.inlineCode}>semantic</span> matchers and{' '}
+        <span className={styles.inlineCode}>assert</span> expressions handle dynamic fields declaratively;{' '}
+        <span className={styles.inlineCode}>extract</span>, <span className={styles.inlineCode}>{'{{inject}}'}</span>{' '}
+        and generated data pass values between tests and keep a suite re-runnable.
+      </>
+    ),
+  },
+  {
+    title: 'Mocks That Check and Break',
+    Icon: CheckBreakIcon,
+    description: (
+      <>
+        Stubs verify how often the service called them, answer differently on each call, and run slow or drop the
+        connection; <span className={styles.inlineCode}>retry</span> and polling cover work that settles later.
       </>
     ),
   },

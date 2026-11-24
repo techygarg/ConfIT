@@ -40,6 +40,8 @@ component:
   startup:
     mode: command
     command: dotnet run --no-build --project ../../../../User.Api --launch-profile ComponentTest
+    env:                                  # optional: added to the launched process's environment
+      JustAnotherService__TimeoutMs: "1000"
     readiness:
       port: 5170
       timeoutSeconds: 60
@@ -134,6 +136,8 @@ component:
 ```
 
 Names ignore case. Bodies and URLs are printed as sent, so keep secrets in headers.
+
+📄 Live example: [`User.IntegrationTests/suite.config.yaml`](../example/User.IntegrationTests/suite.config.yaml) (an integration suite sets it per environment, like `hooks`)
 
 #### `${ENV_VAR}` interpolation
 

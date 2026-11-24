@@ -13,7 +13,7 @@ TestCase/
 
 ## File Structure
 
-A test file at the top level is a mapping of test names to test case objects. Each test case can have five sections:
+A test file at the top level is a mapping of test names to test case objects. A test case holds the keys below; only `api` is required. Keys written `api.…` sit inside the `api` block. `teardown` is the exception: it belongs to the whole file, not to one test.
 
 | Field | Required | Description |
 |---|---|---|
@@ -142,6 +142,18 @@ response:
 
 📄 Live example: [`User.IntegrationTests/TestCase/04-body-fixtures.yaml` — `CreateUser_WithRequestBodyOverride`](../example/User.IntegrationTests/TestCase/04-body-fixtures.yaml)
 
+A response body can also be a **list**. `body` lists the elements, `bodyFromFile` loads a list, and `override` is deep-merged into **every item** of it, so one override updates all of them:
+
+```yaml
+response:
+  statusCode: 200
+  bodyFromFile: users-array.json
+  override:
+    age: 20            # applied to each user in the list
+```
+
+📄 Live example: [`User.IntegrationTests/TestCase/05-array-responses.yaml`](../example/User.IntegrationTests/TestCase/05-array-responses.yaml)
+
 ### `params` and the query string
 
 `params` is sent as the URL query string. ConfIT percent-encodes every key and value and appends them to `path` — after `?`, or after `&` when `path` already carries a query.
@@ -252,6 +264,8 @@ An alternative to `body` for GraphQL endpoints — declare `query` (or `queryFro
   }
 }
 ```
+
+📄 Live example: [`User.ComponentTests/TestCase/05-graphql.yaml`](../example/User.ComponentTests/TestCase/05-graphql.yaml)
 
 See [GraphQL Support](./graphql-support.md) for the full reference — field composition rules, `queryFromFile`, mutations with `extract`, and matching GraphQL error arrays.
 

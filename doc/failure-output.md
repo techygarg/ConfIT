@@ -205,6 +205,129 @@ response body is not JSON (content type: text/html; charset=utf-8)
 
 ---
 
+## When the attempts run out
+
+A test with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) that never passes fails with the **last** attempt's failures, led by the number of attempts:
+
+```
+Failed after 3 attempts. The last attempt:
+
+Status code: expected 200 (OK), but the response was 500 (InternalServerError)
+```
+
+- **A failed verification** is still a `ConfITAssertionException`; the last attempt's own exception is its `InnerException`.
+- **A transport error or timeout** keeps its own exception type (`HttpRequestException`, `TimeoutException`). The attempt count is printed above the request block: `Failed after 3 attempts; the last attempt's error follows`.
+- **The request block describes the last attempt only**; earlier attempts leave no trace in the output.
+- **A mistake in the definition is not retried.** An undefined variable, an unknown matcher or an invalid setting fails once, before the first request (see [Mistakes in the definition](#mistakes-in-the-definition)).
+
+📄 Pinned by: [`ConfIT.UnitTest/Pipeline/RetryPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/RetryPipelineTests.cs)
+
+---
+
+## A request that timed out
+
+`api.request.timeoutMs` gives up on one attempt after that long:
+
+```
+The request did not complete within 500 ms (api.request.timeoutMs)
+```
+
+The exception is a `TimeoutException`. With `retry`, a timed-out attempt counts as an attempt and is tried again while attempts remain. Without `timeoutMs`, the HTTP client's own timeout applies and surfaces as the `TaskCanceledException` it raises.
+
+📄 Pinned by: [`ConfIT.UnitTest/Server/Http/TestHttpClientTimeoutTests.cs`](../test/ConfIT.UnitTest/Server/Http/TestHttpClientTimeoutTests.cs)
+
+---
+
+## Mock checks: `verify` and `strict`
+
+A wrong call count names the stub (method, path and query) and both numbers:
+
+```
+Mock call count for GET /api/demo: expected 2 calls, got 1
+```
+
+The sentence changes with what the test asked for: `expected no calls, got 1`, `expected 1 to 3 calls, got 4`, `expected at least 2 calls, got 1`, `expected at most 1 call, got 2`, and, for a `verify` narrowed by a body, `expected 2 calls matching body {"email":"a@b.c"}, got 1`.
+
+A call that matched no stub, in a `mock.strict: true` test, names the request and the closest stub:
+
+```
+Unmatched outbound request: GET /api/other?x=1 — closest stub: GET /api/demo
+Unmatched outbound request (3 calls): GET /api/other — no stubs are registered
+```
+
+The tail is `closest stub: <the stub>`, `no stubs are registered`, or `no stub came close`.
+
+- **They join the other failures.** Mock failures come after the status, header and body failures in the same list (`2 verification failures:` followed by a numbered list), so one run reports everything wrong.
+- **They are checked once, after the last attempt**, so a retried test counts every attempt's calls.
+- **A call the server logs late.** The mock server records a call just after it answers, so a failing check is read again for a moment before it is reported; a stub the service stopped waiting for (a delayed response it gave up on) can't be verified.
+
+📄 Pinned by: [`ConfIT.UnitTest/Server/Mock/MockVerificationTests.cs`](../test/ConfIT.UnitTest/Server/Mock/MockVerificationTests.cs) and [`ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs)
+
+---
+
+## Setup and teardown steps
+
+Hook and cleanup steps are tests too, so their failures read like test failures; what differs is what they stop.
+
+- **A suite setup step fails** (`hooks.setup`): the suite does not start. The fixture's constructor throws, naming the key, the file and the step, and whatever the bootstrap had already started (the in-process host, the launched application) is stopped:
+
+  ```
+  hooks.setup step 'CreateSuiteUser' in 'Hooks/setup.yaml' failed: <the step's own failure message>
+  ```
+
+- **A suite teardown step fails** (`hooks.teardown`): nothing is thrown. The failure is printed, the step is a failed row in the summary, and the remaining steps still run:
+
+  ```
+  hooks.teardown step 'DeleteSuiteUser' failed: <the step's own failure message>
+  ```
+
+  If the hook runner itself cannot run, the line reads `hooks.teardown could not run: <message>`, and the infrastructure is still stopped.
+- **A file's `teardown:` step** is its own row. It is **skipped, not failed**, when a variable it uses was never defined (the test that creates the data never extracted it) or when its own `depends:` did not pass, and it is skipped with the reason `no test of this file ran` when every test of its file was skipped.
+- **A hook or teardown definition that cannot load** fails before anything starts:
+
+  ```
+  'hooks.setup' names 'Hooks/setup.yaml', which does not exist (looked in /work/Hooks/setup.yaml)
+  'hooks.setup' file 'Hooks/setup.yaml': step 'CreateSuiteUser' needs an 'api' block, like a test
+  Teardown step 'DeleteUser' in 'users.yaml' needs an 'api' block, like a test.
+  'teardown' is a reserved key in 'users.yaml': it holds the file's teardown steps (step name -> step). A test cannot be named 'teardown'; rename it.
+  ```
+
+📄 Pinned by: [`ConfIT.UnitTest/Util/SuiteHooksTests.cs`](../test/ConfIT.UnitTest/Util/SuiteHooksTests.cs), [`ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs`](../test/ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs) and [`ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs)
+
+---
+
+## Mistakes in the definition
+
+These fail the test, or the stub registration, **before the first request**, naming the key, and are never retried. The text is raised as an `InvalidDataException`.
+
+| Message | Cause |
+|---|---|
+| `api.retry.attempts is required when api.retry is set` | `retry` without `attempts` |
+| `api.retry.attempts must be at least 1, got 0` | `attempts` below 1 |
+| `api.retry.intervalMs must be 0 or more, got -1` | a negative value (same wording for `api.delayBeforeMs` and `api.delayAfterMs`) |
+| `api.request.timeoutMs must be at least 1, got 0` | a zero or negative timeout |
+| `api.request.timeoutMs 200000 is larger than the HttpClient's own timeout of 100000 ms; raise HttpClient.Timeout or lower the value` | a per-attempt limit the client would never reach |
+| `<test>: api.response.delayMs applies to mock responses only; remove it from the test's own expectation` | `delayMs`, `fault` or `contentType` on `api.response` |
+
+A stub's definition names the interaction and the stub it matches:
+
+| Message (after `mock.interactions[0] (GET /api/demo): `) | Cause |
+|---|---|
+| `has both 'response' and 'responses'; use one of them` | both keys on one stub |
+| `'responses' is empty; list at least one response` | an empty list |
+| `'verify' needs a 'response' or 'responses' to count calls to` | `verify` on a stub with no response |
+| `verify needs 'count', or 'min' and/or 'max'` | an empty `verify` |
+| `verify 'count' cannot be combined with 'min' or 'max'` | both kinds of count |
+| `delayMs must be 0 or more, got -1` | a negative delay |
+| `fault 'connectionReset' is not supported; use emptyResponse or malformedChunk (a connection reset is not offered)` | an unknown fault |
+| `has both 'body' and 'bodyText'; a stub returns one body` | two bodies |
+| `'fault' cannot be combined with 'body' or 'bodyText'; a faulted call has no body` | a body on a faulted call |
+| `has both 'contentType' and a Content-Type header; use one` | two spellings of one header |
+
+📄 Pinned by: [`ConfIT.UnitTest/Util/ExecutionPlanTests.cs`](../test/ConfIT.UnitTest/Util/ExecutionPlanTests.cs), [`ConfIT.UnitTest/Server/Mock/MockStubResponseTests.cs`](../test/ConfIT.UnitTest/Server/Mock/MockStubResponseTests.cs) and [`ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs)
+
+---
+
 ## What the Matcher Pipeline Means for Failures
 
 Before the diff runs, ConfIT applies any matchers you have configured. Fields handled by `semantic`, `pattern`, or `ignore` matchers are removed from both sides before the diff. This means:
