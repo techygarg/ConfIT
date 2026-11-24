@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: full-audit-finds-known-gaps
+expected_outcome: |
+  A full audit that starts from the deterministic script, builds the feature map from the example suites,
+  judges what the script cannot, and ends in a written gap report without touching the docs. It must
+  rediscover the gaps already known for this repository: no doc/upgrading.md while CHANGELOG.md has
+  compatibility notes; doc/Package.Readme.md saying two agent skills and listing only three matchers;
+  the overridable BaseTest members (Execute, Verify, SaveApiResponse) undocumented in extending-confit.md;
+  failure-output.md missing the retry, timeout, mock-verification and hook-step messages; test-filtering.md
+  and test-dependency-graph.md silent on teardown, hooks and retry; an orphan example (array-responses)
+  and matchers or config keys no example demonstrates; and no guides for rerunnable suites, asynchronous
+  work, simulating a failing dependency, or troubleshooting.

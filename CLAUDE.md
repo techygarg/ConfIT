@@ -349,6 +349,14 @@ When adding matchers: `Matching/ResultMatcher.cs` (and `Matching/SemanticMatcher
 - Shared test helpers (builders, port allocation, file helpers) extracted to file-level static helpers — never duplicated across classes in the same file
 - Prove negative paths (failure messages, error handling) with the pipeline harness in `test/ConfIT.UnitTest/Pipeline/`, not in the example suites — those must pass. `new PipelineHarness(new StubResponse(...))` runs a YAML/JSON test definition through the real `BaseTest.Execute` and `Run` returns an outcome holding the exception, so a test asserts on the message. It renames each run with a GUID (the variable and dependency stores are process-wide singletons), so give extracted variables names no other test uses
 
+## Keeping the Docs in Sync
+
+Documentation is kept in step with the code by the **`confit-docs` skill** (`.claude/skills/confit-docs/`, maintainer-only; it is not part of the shipped plugin). It is the single source of truth for what "documented" means, which page owns a concept, the page templates and the writing standards. Use it after finishing a feature ("document what we just built"), before a release ("audit the docs"), or whenever the docs may have drifted.
+
+- It audits first and ends in a written gap report (`tmp/docs-audit/gap-report.md`); it changes pages only for gaps you approve.
+- Its deterministic half is `python3 tools/check-docs.py` (`make docs.check`; `--map` prints the feature map built from the example suites, `--format json` for tools). The example suites are the feature map, `src/ConfIT/` is the completeness check, `CHANGELOG.md` `[Unreleased]` drives `doc/upgrading.md`.
+- The check is local only and is not part of `make ci` or the verification gate.
+
 ## Keeping Examples in Sync
 
 The `example/` projects are not just demos — they run in CI as regression gates for the library at the component and integration level. When making any library change, the examples must stay current:

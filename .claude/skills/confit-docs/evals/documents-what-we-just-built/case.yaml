@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: documents-what-we-just-built
+expected_outcome: |
+  A scoped audit limited to the mock capabilities (mock-verification and mock-faults): the checker is run,
+  the two example files and the owner page mock-interactions.md are read, and the feature checklist is applied.
+  It finds, by reading rather than guessing, that failure-output.md lacks the Mock call count and
+  Unmatched outbound request messages, that the README row for mock-interactions.md and the NuGet readme do
+  not mention verify, sequences, strict mode or faults, and that the stub Content-Type change needs an
+  upgrade entry. It verifies quoted messages against src/ or test/, links only example files that exist, and
+  does not audit unrelated capabilities such as GraphQL or auth. It stops at the gate before creating pages.

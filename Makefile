@@ -8,7 +8,7 @@ API_PORT  := 5170
 SVC_PORT  := 9999
 DB        := example/User.Api/User.db
 
-.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills pack.check ci clean
+.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills docs.check pack.check ci clean
 
 default: build test
 
@@ -67,6 +67,12 @@ services-start: services-stop ## Wipe DB, start services, block until both ports
 services-stop: ## Kill any running User.Api / JustAnotherService processes
 	@lsof -ti :$(API_PORT) 2>/dev/null | xargs kill -9 2>/dev/null || true
 	@lsof -ti :$(SVC_PORT) 2>/dev/null | xargs kill -9 2>/dev/null || true
+
+# ── Documentation ───────────────────────────────────────────────────────────────
+# Local only: not part of `ci`. The confit-docs skill (.claude/skills/confit-docs) runs this first.
+docs.check: ## Check the docs against the code and the example suites (local; not part of ci)
+	@python3 tools/test_check_docs.py > /dev/null 2>&1 || { echo "tools/test_check_docs.py failed"; python3 tools/test_check_docs.py; exit 1; }
+	@python3 tools/check-docs.py
 
 # ── Agent skills ────────────────────────────────────────────────────────────────
 skills: ## Validate the agent-skill tooling against every example suite
