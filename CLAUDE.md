@@ -63,6 +63,9 @@ make component.applauncher  # component tests with User.Api started as a real pr
 make integration  # wipe DB, start services, run integration tests, run the `rerunnable` tests again, stop services
 make skills       # validate the agent skills' scripts against every example suite
 make pack.check   # pack the library, assert its package (no FluentAssertions; ships ConfIT.targets) and build a clean consumer against it
+make docs.check   # check doc/, the README and the site entry points against the code and tools/capabilities.yaml (local, not in ci)
+make examples.check # list capabilities with no example in the component, integration or AppLauncher suite; pending and waived are shown (local, not in ci)
+make capabilities # print every capability with the suites that show it (local)
 make ci           # full pipeline: build + unit + component + component.applauncher + skills + pack + integration
 make clean        # stop services, remove build artefacts and SQLite DB
 make services-stop# kill running User.Api / JustAnotherService processes
