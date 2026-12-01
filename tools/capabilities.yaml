@@ -42,7 +42,15 @@ path.nested.pattern:
   where: [component, integration]
   marker: '(?m)^(\s+)pattern:\n(?:\1\s+.*\n)*?\1\s+\w+(?:__\w+)+:'
   doc: matchers-and-patterns.md
-  docmark: pattern
+  docmark: '`pattern` on a nested field'
+
+path.bare-name:
+  kind: behaviour
+  means: 'a bare name in ignore or pattern reaches that field at every depth, array elements included'
+  where: [component, integration]
+  marker: '(?m)^(\s+)(?:ignore|pattern):\n\1\s+(?:- email\s*$|email:)'
+  doc: matchers-and-patterns.md
+  docmark: 'How far a path reaches'
 
 path.wildcard:
   kind: syntax
@@ -107,7 +115,7 @@ format.json:
   where: [component, integration]
   marker: '"api"\s*:'
   doc: test-file-format.md
-  docmark: JSON
+  docmark: '## JSON Format'
 
 response.empty:
   kind: behaviour
@@ -147,7 +155,7 @@ filter.run-level:
   waive: 'a run-level behaviour: the second pass of make integration filters to the rerunnable tag'
   where: [integration]
   doc: test-filtering.md
-  docmark: tags
+  docmark: envVariable
 
 failure.output:
   kind: behaviour
@@ -172,7 +180,7 @@ verify.body:
   where: [component, applauncher]
   marker: '(?m)^(\s+)verify:\n(?:\1\s+.*\n)*?\1\s+body:'
   doc: mock-interactions.md
-  docmark: verify
+  docmark: 'which calls are counted'
 
 verify.headers:
   kind: syntax
@@ -180,7 +188,7 @@ verify.headers:
   where: [component, applauncher]
   pending: 'the sample service sends no custom header to its dependency, so there is nothing to match; give JustAnotherServiceProvider a fixed request header (for example X-Caller) and add the example'
   doc: mock-interactions.md
-  docmark: headers
+  docmark: 'and `headers` narrow'
 
 mock.request-headers:
   kind: syntax
@@ -188,7 +196,7 @@ mock.request-headers:
   where: [component, applauncher]
   pending: 'the same reason as verify.headers: the service sends no header a stub could require'
   doc: mock-interactions.md
-  docmark: headers
+  docmark: 'Request headers'
 
 matcher.suite-default:
   kind: config
@@ -204,7 +212,7 @@ auth.oauth2:
   where: [applauncher]
   config: 'type:\s*oauth2'
   doc: auth-profiles.md
-  docmark: oauth2
+  docmark: 'type: oauth2-client-credentials'
 
 auth.bearer:
   kind: config
@@ -236,7 +244,7 @@ startup.readiness-http:
   where: [applauncher]
   pending: 'the AppLauncher suite probes a TCP port; no suite uses the HTTP probe'
   doc: app-launcher.md
-  docmark: readiness
+  docmark: '**HTTP probe**'
 
 headers:
   kind: derived
