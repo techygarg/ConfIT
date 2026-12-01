@@ -114,6 +114,7 @@ The `example/` directory contains working reference implementations of all three
 ```bash
 make              # build + unit + component tests (default)
 make component    # component tests only
+make component.applauncher  # component tests with the service started as a real process
 make integration  # wipe DB, start services, run integration tests (then the rerunnable ones again), stop
 make unit         # library unit tests only
 make ci           # full pipeline

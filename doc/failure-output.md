@@ -343,7 +343,7 @@ A stub's definition names the interaction and the stub it matches:
 
 ## What the Matcher Pipeline Means for Failures
 
-Before the diff runs, ConfIT applies any matchers you have configured. Fields handled by `semantic`, `pattern`, or `ignore` matchers are removed from both sides before the diff. This means:
+Before the diff runs, ConfIT applies any matchers you have configured. `semantic` and `ignore` remove their fields from both sides; `pattern` removes its fields from the response only, so leave them out of the expected body. This means:
 
 - A field that **passes** its semantic or pattern check is removed before the diff and will not appear in the failure output — even if the values were technically different. That is the intended behaviour.
 - A field that **fails** its semantic or pattern check is reported on its own line, above the `Response body mismatch:` block, and is also left out of that block, so it appears once.

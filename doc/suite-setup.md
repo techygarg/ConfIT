@@ -28,6 +28,8 @@ component:
     # enableLogs: true      # print every request WireMock receives, and whether it matched
   folders:
     response: responses
+    requestBody: TestCase/Request     # where bodyFromFile reads request bodies
+    responseBody: TestCase/Response   # where bodyFromFile reads expected bodies
   filter:
     strategy: tags
     envVariable: TEST_TAGS

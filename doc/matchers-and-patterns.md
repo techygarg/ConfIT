@@ -62,7 +62,7 @@ The `id` field is present in the actual response but excluded from comparison. T
 
 ## `pattern`
 
-Validates a field's value against a regular expression, then removes it from both sides before the structural diff. Use when you know the format or range of a value but not its exact content.
+Validates a field's value against a regular expression, then takes the field out of the response before the structural diff. Use when you know the format or range of a value but not its exact content.
 
 **Syntax:** object mapping field path → regex string.
 
@@ -74,7 +74,7 @@ Validates a field's value against a regular expression, then removes it from bot
 }
 ```
 
-The field is removed from both actual and expected only if the regex matches. If it doesn't match, the field remains and the diff will fail — surfacing the mismatch.
+**Leave the field out of the expected body.** `pattern` removes it from the response only, so a value you also write in `response.body` is reported as missing. (`semantic`, `ignore` and `assert` remove a field from both sides.) A value that does not match the regex is reported on its own line, with the field, the pattern and the value.
 
 **Example — assert ID is within a numeric range:**
 
@@ -285,6 +285,8 @@ matcher:
 ```
 
 To keep a same-named field elsewhere in the body compared, give the ignored one a path.
+
+📄 Live example: [`User.ComponentTests/TestCase/20-nested-structures.yaml`](../example/User.ComponentTests/TestCase/20-nested-structures.yaml) (`IgnoreBareName_ReachesTheFieldUnderEveryObject`, `PatternBareName_ChecksTheFieldUnderEveryObject`, `IgnoreBareName_ReachesTheFieldInEveryArrayElement`; the same tests run against a real service in [`06-nested-structures.yaml`](../example/User.IntegrationTests/TestCase/06-nested-structures.yaml))
 
 **Example — `ignore` a deeply nested field:**
 
