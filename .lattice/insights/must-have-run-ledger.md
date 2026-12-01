@@ -1,6 +1,6 @@
 # Must-have run — final record
 
-The 14 must-haves (all but TOOL-003, the CLI) were built on `feat/must-have-roadmap`, one commit each, after the verification gate and the run policy were set up in `e37abbc`. This closing commit removes the run policy and keeps the gate. Nothing is pushed. Plan: [must-have-roadmap.md](./must-have-roadmap.md). What you need to review: [decisions-for-review.md](./decisions-for-review.md). What was not delivered: [deferred-must-haves.md](./deferred-must-haves.md). Review entries: `.lattice/reviews/review-log.md`.
+The 14 must-haves (all but TOOL-003, the CLI) were built on `feat/must-have-roadmap`, one commit each, after the verification gate and the run policy were set up in `ece3d6a`. This closing commit removes the run policy and keeps the gate. Nothing is pushed. Plan: [must-have-roadmap.md](./must-have-roadmap.md). What you need to review: [decisions-for-review.md](./decisions-for-review.md). What was not delivered: [deferred-must-haves.md](./deferred-must-haves.md). Review entries: `.lattice/reviews/review-log.md`.
 
 ## Baseline and result (test counts may only grow)
 
@@ -16,20 +16,20 @@ The 14 must-haves (all but TOOL-003, the CLI) were built on `feat/must-have-road
 
 | # | Feature | Commit | What | unit | component | AppLauncher | integration |
 |---|---|---|---|---|---|---|---|
-| 1 | FIX-001 | `f058e36` | send `api.request.params` | 306 | 26 | 7 | 35 |
-| 2 | FIX-002 | `d8ca952` | empty and bodyless responses; the pipeline harness | 374 | 30 | 7 | 39 |
-| 3 | FLOW-005 | `7cffb61` | generated data and test `vars`; the `make integration` second pass | 450 | 33 | 7 | 42 |
-| 4 | FIX-003 | `d9d255b` | drop FluentAssertions; one exception lists every failure | 501 | 33 | 7 | 42 |
-| 5 | TOOL-008 | `b21d69c` | test files copied from the package; `make pack.check` | 501 | 33 | 7 | 42 |
-| 6 | ASSERT-006 | `118403f` | response header assertions | 543 | 35 | 7 | 44 |
-| 7 | ASSERT-010 | `112baa8` | failures show the request | 580 | 35 | 7 | 44 |
-| 8 | ASSERT-007 | `34e4352` | subset matching, unordered arrays | 631 | 40 | 7 | 49 |
-| 9 | ASSERT-008 | `5fa4695` | assertion expressions, five more matchers | 730 | 44 | 7 | 53 |
-| 10 | ASSERT-009 | `555b430` | text and XML response bodies | 786 | 47 | 7 | 56 |
-| 11 | FLOW-003 | `2a81d90` | always-run teardown and suite hooks | 821 | 51 | 7 | 61 |
-| 12 | FLOW-006 | `516668e` | retry, poll-until, delays, per-request timeout | 869 | 56 | 7 | 66 |
-| 13 | MOCK-001 | `a6569f1` | call verification, sequenced responses, strict mocks | 921 | 59 | 10 | 66 |
-| 14 | MOCK-002 | `45d2aca` | delays, faults, text and XML stubs | 951 | 64 | 15 | 66 |
+| 1 | FIX-001 | `8a45fd8` | send `api.request.params` | 306 | 26 | 7 | 35 |
+| 2 | FIX-002 | `097ab30` | empty and bodyless responses; the pipeline harness | 374 | 30 | 7 | 39 |
+| 3 | FLOW-005 | `2f8b5cc` | generated data and test `vars`; the `make integration` second pass | 450 | 33 | 7 | 42 |
+| 4 | FIX-003 | `b4b5afe` | drop FluentAssertions; one exception lists every failure | 501 | 33 | 7 | 42 |
+| 5 | TOOL-008 | `cb92ef2` | test files copied from the package; `make pack.check` | 501 | 33 | 7 | 42 |
+| 6 | ASSERT-006 | `129fa6e` | response header assertions | 543 | 35 | 7 | 44 |
+| 7 | ASSERT-010 | `7054975` | failures show the request | 580 | 35 | 7 | 44 |
+| 8 | ASSERT-007 | `bbab1e9` | subset matching, unordered arrays | 631 | 40 | 7 | 49 |
+| 9 | ASSERT-008 | `3c66a7d` | assertion expressions, five more matchers | 730 | 44 | 7 | 53 |
+| 10 | ASSERT-009 | `c570fd1` | text and XML response bodies | 786 | 47 | 7 | 56 |
+| 11 | FLOW-003 | `fad6d6d` | always-run teardown and suite hooks | 821 | 51 | 7 | 61 |
+| 12 | FLOW-006 | `48f9b7d` | retry, poll-until, delays, per-request timeout | 869 | 56 | 7 | 66 |
+| 13 | MOCK-001 | `6970c62` | call verification, sequenced responses, strict mocks | 921 | 59 | 10 | 66 |
+| 14 | MOCK-002 | `8883e4d` | delays, faults, text and XML stubs | 951 | 64 | 15 | 66 |
 
 Counts are those after each commit's full gate. Every feature has a spec in `.lattice/requirements/features/` and a design doc in `.lattice/context/` written before its code, and a review entry; the lattice skills ran per feature (design-blueprint and review for each; code-forge for FIX-003 and TOOL-008, then applied inline). After the first three features the run moved to one session with no sub-agents, at your request (cost).
 

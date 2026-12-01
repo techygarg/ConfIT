@@ -4,7 +4,7 @@ Read this to classify a change and write its footprint. The first table is measu
 
 ## What 14 features actually touched
 
-Measured on 2026-11-24 over the 14 must-have feature commits (`f058e36` to `45d2aca`: FIX-001, FIX-002, FLOW-005, FIX-003, TOOL-008, ASSERT-006, ASSERT-010, ASSERT-007, ASSERT-008, ASSERT-009, FLOW-003, FLOW-006, MOCK-001, MOCK-002) with `git show --name-only`. A feature touched between 17 and 37 files.
+Measured on 2026-11-24 over the 14 must-have feature commits (`8a45fd8` to `8883e4d`: FIX-001, FIX-002, FLOW-005, FIX-003, TOOL-008, ASSERT-006, ASSERT-010, ASSERT-007, ASSERT-008, ASSERT-009, FLOW-003, FLOW-006, MOCK-001, MOCK-002) with `git show --name-only`. A feature touched between 17 and 37 files.
 
 | Touchpoint | Touched by (of 14) |
 |---|---|

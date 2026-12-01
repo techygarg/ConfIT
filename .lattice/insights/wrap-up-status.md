@@ -4,7 +4,7 @@ Written 2026-12-01 to close this stretch of work. It says what is complete, what
 
 ## Verification
 
-Run on the tree at `b481316` (macOS, .NET SDK 11):
+Run on the tree at `e1ab00a` (macOS, .NET SDK 11):
 
 | Check | Result |
 |---|---|
@@ -18,7 +18,9 @@ Run on the tree at `b481316` (macOS, .NET SDK 11):
 | Website build | succeeds |
 | Skill frontmatter | all six skills pass skill-creator's validator |
 
-**Not verified:** CI has never run on this branch (the workflow runs only on pushes to `main`, tags and pull requests), so nothing here has run on Linux or on the .NET 10 SDK. The skills' eval cases have never been run.
+**Not verified when written:** CI had not run on this branch (the workflow runs only on pushes to `main`, tags and pull requests), so nothing had run on Linux or on the .NET 10 SDK; the pull request opened on 2026-12-01 is its first run. The skills' eval cases have never been run.
+
+The branch's commit messages were rewritten on 2026-12-01 (co-author lines removed, code unchanged), so hashes here and in the other records are the new ones.
 
 ## Complete
 
@@ -34,7 +36,7 @@ Run on the tree at `b481316` (macOS, .NET SDK 11):
 
 ## Before merging and releasing (your decisions)
 
-1. **Open a pull request to `main`.** It is the first time CI sees this work.
+1. **The pull request to `main`** (opened 2026-12-01): wait for CI, then review and merge.
 2. **`pattern` and the expected body.** `pattern` removes a field from the response only; `semantic`, `ignore` and `assert` remove it from both sides. The docs said "both sides" until 2026-12-01, here and on `main`. They now describe the code.
    - Recommended: change the code before the release, so `pattern` also removes from the expected body **the paths it found in the response**. Only tests that fail today would change result. It needs unit tests, a CHANGELOG note and the docs reverted to "both sides".
    - Or keep it as documented.
