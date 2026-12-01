@@ -509,6 +509,32 @@ def check_skill_index(root):
             for name in names if not any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(name), h) for h in headings)]
 
 
+def check_skill_frontmatter(root):
+    """Every SKILL.md, shipped (skills/) or maintainer (.claude/skills/), needs frontmatter a strict YAML parser reads."""
+    gaps = []
+    paths = glob.glob(os.path.join(root, "skills", "*", "SKILL.md")) + glob.glob(os.path.join(root, ".claude", "skills", "*", "SKILL.md"))
+    for path in sorted(paths):
+        where = os.path.relpath(path, root)
+        match = re.match(r"---\n(.*?)\n---\n", read(path), re.S)
+        if not match:
+            gaps.append(Gap("skill-frontmatter", "error", where, "no frontmatter block", "start the file with --- name, description ---"))
+            continue
+        fields = dict(re.findall(r"(?m)^([A-Za-z_-]+):[ \t]+(.*?)[ \t]*$", match.group(1)))
+        for key in ("name", "description"):
+            value = fields.get(key, "")
+            if not value:
+                gaps.append(Gap("skill-frontmatter", "error", where, "frontmatter has no %s" % key, "add it on one line"))
+            elif value[0] not in "\"'|>" and (re.search(r":(\s|$)|\s#", value) or value[0] in "[]{}*&!%@`,"):
+                gaps.append(Gap("skill-frontmatter", "error", where, "unquoted %s is not valid YAML (a ': ', a ' #' or a leading symbol)" % key,
+                                "reword it or quote the whole value"))
+        folder = os.path.basename(os.path.dirname(path))
+        if fields.get("name") and fields["name"].strip("\"'") != folder:
+            gaps.append(Gap("skill-frontmatter", "error", where, "name '%s' differs from the folder '%s'" % (fields["name"], folder), "make them equal"))
+        if len(fields.get("description", "")) > 1024:
+            gaps.append(Gap("skill-frontmatter", "error", where, "description is %d characters (the limit is 1024)" % len(fields["description"]), "shorten it"))
+    return gaps
+
+
 CHECKS = {
     "links": check_links,
     "surface": check_surface,
@@ -518,6 +544,7 @@ CHECKS = {
     "examples": check_examples,
     "manifest": check_manifest,
     "skill-index": check_skill_index,
+    "skill-frontmatter": check_skill_frontmatter,
 }
 
 

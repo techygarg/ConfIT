@@ -86,6 +86,8 @@ ConfIT uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **The `confit-integration-tests` agent skill loads under a strict reader** — its frontmatter description held an unquoted `: `, which is not valid YAML. It has been that way since the skills were added (released in 3.2.0). `make docs.check` now rejects invalid skill frontmatter.
+
 - **`api.request.params` is now sent** — `TestHttpClient` built every request from `path` alone, so `params` on an API request was injected with variables and then dropped; it only ever took effect on mock interactions, where it matches the query string of an outbound call. Every key and value is now percent-encoded and appended to the request URI — after `?`, or after `&` when `path` already carries a query — so a value such as `a&b` or an extracted `{{var}}` cannot end its own parameter or add another. A key present in both `path`'s query and `params` is sent once, with the `params` value. Missing or empty `params` leave the URI untouched, and mock-side `params` matching is unchanged. See [`params` and the query string](doc/test-file-format.md#params-and-the-query-string).
 
   **Behaviour change:** a suite that repeated a value in both `path` and `params` now sends it once, with the `params` value. A suite that listed `params` that were previously ignored now actually sends them, so the request — and the response it is asserted against — can differ from before; review those tests when upgrading. A `params` entry with a null or empty value is sent as the key with an empty value (`flag=`), not left out.

@@ -130,6 +130,30 @@ class EntryPointTests(unittest.TestCase):
         self.assertIn("holds 3", messages[0])
 
 
+class SkillFrontmatterTests(unittest.TestCase):
+    def messages(self, frontmatter, folder="skills/alpha"):
+        return Repo().write(folder + "/SKILL.md", "---\n%s\n---\n\n# Body\n" % frontmatter).messages("skill-frontmatter", severity="error")
+
+    def test_plain_and_quoted_values_a_yaml_parser_accepts_pass(self):
+        self.assertEqual(self.messages("name: alpha\ndescription: Use it when `integration:` appears, or \"quoted\" words."), [])
+        self.assertEqual(self.messages("name: alpha\ndescription: 'Covers this: and that # too'"), [])
+
+    def test_an_unquoted_colon_space_or_comment_sign_is_an_error_in_shipped_and_maintainer_skills(self):
+        for folder in ("skills/alpha", ".claude/skills/alpha"):
+            self.assertTrue(any("not valid YAML" in m for m in self.messages("name: alpha\ndescription: Black box: works from a spec", folder)))
+        self.assertTrue(any("not valid YAML" in m for m in self.messages("name: alpha\ndescription: fix # later")))
+
+    def test_a_missing_field_a_wrong_name_and_a_long_description_are_errors(self):
+        self.assertTrue(any("no description" in m for m in self.messages("name: alpha")))
+        self.assertTrue(any("differs from the folder" in m for m in self.messages("name: beta\ndescription: x")))
+        self.assertTrue(any("1025 characters" in m for m in self.messages("name: alpha\ndescription: " + "a" * 1025)))
+        self.assertEqual(self.messages("name: alpha\ndescription: " + "a" * 1024), [])
+
+    def test_a_file_without_frontmatter_is_an_error(self):
+        repo = Repo().write("skills/alpha/SKILL.md", "# No frontmatter\n")
+        self.assertEqual(repo.messages("skill-frontmatter"), ["no frontmatter block"])
+
+
 class SkillIndexTests(unittest.TestCase):
     def test_a_skill_without_the_reference_or_a_section_is_an_error_and_a_heading_clears_it(self):
         repo = Repo().write(".claude/skills/alpha-docs/SKILL.md", "x").write(".claude/skills/beta-examples/SKILL.md", "x")
