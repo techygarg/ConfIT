@@ -18,7 +18,13 @@ Run on the tree at `e1ab00a` (macOS, .NET SDK 11):
 | Website build | succeeds |
 | Skill frontmatter | all six skills pass skill-creator's validator |
 
-**Not verified when written:** CI had not run on this branch (the workflow runs only on pushes to `main`, tags and pull requests), so nothing had run on Linux or on the .NET 10 SDK; the pull request opened on 2026-12-01 is its first run. The skills' eval cases have never been run.
+Checked after the pull request opened (2026-12-01, tree at `b728d36`):
+
+- CI passed on Linux (run `46664645453`) with the same test counts, and CodeQL reports no open alerts. The runner built with its newest SDK, 11.0.100, although the workflow installs 9 and 10.
+- The same 7-stage gate passed on macOS with SDK 10.0.404 pinned.
+- The publish job's pack step (run from `src/ConfIT`) passed on macOS with SDK 10.0.404, after `src/global.json` was changed to accept it.
+
+**Not verified:** the publish job itself runs only on a `v*` tag, so it has not run for this branch. The skills' eval cases have never been run.
 
 The branch's commit messages were rewritten on 2026-12-01 (co-author lines removed, code unchanged), so hashes here and in the other records are the new ones.
 
@@ -33,10 +39,11 @@ The branch's commit messages were rewritten on 2026-12-01 (co-author lines remov
 | Capability manifest | `tools/capabilities.yaml` and the two checks that read it |
 | Maintainer skills | `confit-docs`, `confit-examples`, `confit-feature`; reference in `.claude/skills/README.md` |
 | Shipped skill fix | `confit-integration-tests` had invalid frontmatter (since it was added; in `v3.2.0`). Fixed and now checked |
+| Release SDK pin | `src/global.json` rolls forward to any 10.0 feature band. It accepted only `10.0.1xx`, and the publish job packs from `src/` |
 
 ## Before merging and releasing (your decisions)
 
-1. **The pull request to `main`** (opened 2026-12-01): wait for CI, then review and merge.
+1. **The pull request to `main`** (#24, opened 2026-12-01): review and merge. CI has passed; nobody has reviewed it yet, and the Qodo bot's reviews are paused (inactive subscription).
 2. **`pattern` and the expected body.** `pattern` removes a field from the response only; `semantic`, `ignore` and `assert` remove it from both sides. The docs said "both sides" until 2026-12-01, here and on `main`. They now describe the code.
    - Recommended: change the code before the release, so `pattern` also removes from the expected body **the paths it found in the response**. Only tests that fail today would change result. It needs unit tests, a CHANGELOG note and the docs reverted to "both sides".
    - Or keep it as documented.
