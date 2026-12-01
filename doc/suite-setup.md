@@ -44,7 +44,7 @@ component:
       JustAnotherService__TimeoutMs: "1000"
     readiness:
       port: 5170
-      timeoutSeconds: 60
+      timeoutSeconds: 60                  # default 30; intervalMs defaults to 500
   api:
     url: http://localhost:5170
   mock:

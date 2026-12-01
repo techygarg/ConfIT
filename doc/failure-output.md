@@ -188,20 +188,33 @@ response body was empty, but the test expects a body
   to expect an empty response, omit response.body
 ```
 
-**The response is not JSON.** A proxy's HTML error page, a plain-text message or a malformed body cannot be compared with `response.body`:
+**The response is text, not JSON.** A proxy's HTML error page or a plain-text message cannot be compared with a JSON `body`. A `text/*` response is text whatever it contains:
 
 ```
 Response body mismatch:
 
-response body is not JSON (content type: text/html; charset=utf-8)
+response body is not JSON (content type: text/html; charset=utf-8) — a JSON body was expected, but the response was text
   expected: {"id":7}
   actual:   <html><body>Bad Gateway</body></html>
-  only JSON response bodies can be asserted
+  assert text with `bodyText`, or with `matcher.assert` on $.bodyText
 ```
 
-`actual` shows the start of the text — about 200 characters, collapsed onto one line — and the full body is in the `Actual:` line printed above the failure. A non-JSON body never matches `response.body`, even when its text equals a JSON string such as `body: OK`. If the status code is wrong as well, the status mismatch is reported first and this comparison does not run.
+**The body contradicts its content type.** HTML behind an `application/json` label (or malformed XML behind an XML one) is reported without the "text" wording, and no `body` can match it:
+
+```
+Response body mismatch:
+
+response body is not JSON (content type: application/json; charset=utf-8)
+  expected: {"id":7}
+  actual:   <html><body>Bad Gateway</body></html>
+  the Content-Type says JSON, but the body is not valid JSON
+```
+
+`actual` shows the start of the text — about 200 characters, collapsed onto one line — and the full body is in the `Actual:` line printed above the failure. A text response does match a `body` that is a string equal to it (`body: OK` against a `text/plain` response `OK`); a body that contradicts its JSON or XML content type never matches `response.body`. If the status code is wrong as well, the status mismatch is reported first and this failure follows it in the same list (see [Several failures in one run](#several-failures-in-one-run)).
 
 📄 Live example: [`User.IntegrationTests/TestCase/10-delete-user.yaml` — `DeleteUser`](../example/User.IntegrationTests/TestCase/10-delete-user.yaml)
+
+📄 Pinned by: [`ConfIT.UnitTest/Pipeline/NonJsonBodyPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/NonJsonBodyPipelineTests.cs) (the summary lines and the text-equals-string case); the hints are in `src/ConfIT/Matching/BodyPresence.cs`
 
 ---
 

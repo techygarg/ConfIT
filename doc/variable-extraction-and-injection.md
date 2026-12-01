@@ -41,7 +41,7 @@ Add an `extract` block inside the `response` section of any test. Each entry map
 }
 ```
 
-Extraction only runs when the test **passes**. If assertions fail, the `extract` block is skipped and nothing is stored.
+Extraction only runs when the test **passes**. If assertions fail, the `extract` block is skipped and nothing is stored. In a test with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) it runs once, on the response of the attempt that passed.
 
 ### Source paths
 

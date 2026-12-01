@@ -219,7 +219,7 @@ In both cases `AppLauncher` waits for the port to be bindable before `Dispose()`
 
 ## Readiness Probes
 
-Exactly one probe type must be specified per `readiness` block.
+Exactly one probe type must be specified per `readiness` block. `timeoutSeconds` defaults to 30 and `intervalMs` to 500 for both types; the first run of a service that builds before it starts usually needs a larger `timeoutSeconds`.
 
 **TCP probe** — waits until a TCP connection to `localhost:<port>` is accepted. Use when the application does not expose a health endpoint.
 

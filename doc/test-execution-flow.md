@@ -18,7 +18,7 @@ The service boots inside the test process. No network ports, no external process
 │     • Service uses InMemory DB / test config                 │
 │     • onStarted callback → seed test data (if provided)     │
 │                                                             │
-│  3. WireMock starts on MockServerUrl port                    │
+│  2. WireMock starts on MockServerUrl port                    │
 │     (managed by ConfIT per-test, not here)                   │
 └───────────────────────┬─────────────────────────────────────┘
                         │
@@ -39,9 +39,10 @@ The service boots inside the test process. No network ports, no external process
               │    └── TestHttpClient → in-process server  │
               │                                             │
               │  Response validated                         │
-              │    ├── Status code check                    │
-              │    ├── Body matchers (ignore/pattern/       │
-              │    │   semantic) applied                    │
+              │    ├── Status code and headers checked      │
+              │    ├── assert expressions evaluated         │
+              │    ├── Body matchers (semantic/pattern/     │
+              │    │   ignore) applied                      │
               │    └── Field-level diff reported on fail    │
               │                                             │
               │  Result recorded                            │
@@ -144,17 +145,19 @@ test case (name + body)
     file ran; one that uses a variable nobody extracted is skipped, never failed)
         │
         ▼
-  ITestProcessor.Before()   (if registered — legacy, optional)
-        │
-        ▼
-  Pacing settings checked (before anything is sent)
-  api.retry, api.delayBeforeMs / delayAfterMs, api.request.timeoutMs:
-  a bad value fails the test here, naming the key; nothing is retried that the definition alone got wrong
+  Variables injected and the definition checked   (once, before anything is sent)
+  • {{injected}} variables, {{$generated}} values, test `vars` and ${ENV} values substituted
+  • matcher specs, `assert` entries and the pacing settings (api.retry, api.delayBeforeMs / delayAfterMs,
+    api.request.timeoutMs) validated: a bad value fails the test here, naming the key;
+    nothing is retried that the definition alone got wrong
         │
         ▼
   Mock setup
   HttpMockServer.Initialize() registers WireMock stubs
   from mock.interactions in the test definition
+        │
+        ▼
+  ITestProcessor.Before()   (if registered — legacy, optional; the stubs are already registered)
         │
         ▼
   delayBeforeMs   (once; not before each retry)
@@ -165,8 +168,6 @@ test case (name + body)
   • method, path, headers from test definition
   • params URL-encoded and appended to path as the query string
   • body from inline body or bodyFromFile
-  • {{injected}} variables and {{$generated}} values substituted
-  • ${ENV} variables substituted
         │
         ▼
   HTTP request sent  ──→  service under test
@@ -189,6 +190,7 @@ test case (name + body)
   │                     waits `intervalMs` and starts over; the last attempt's failure is the test's)
   ├── status code: exact match — checked first, and it never stops the checks below
   ├── headers: each header listed in `response.headers` / `matcher.headers`
+  ├── assert: each `matcher.assert` entry, then `bodyText` (the exact raw text), when the test states them
   ├── empty body: an omitted `body` expects an empty response;
   │   an empty or non-JSON response against a `body` fails
   ├── semantic matchers: isUuid, isIsoDate, greaterThan, …

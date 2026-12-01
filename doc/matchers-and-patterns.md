@@ -28,7 +28,7 @@ The three matcher types are independent and can be combined in the same test. Th
 
 ## `ignore`
 
-Removes the listed fields from both the actual and expected response before the structural diff. Use when a field is dynamic and you have no assertion to make about its value — only that it exists.
+Removes the listed fields from both the actual and expected response before the structural diff. Use when a field is dynamic and you have no assertion to make about it. `ignore` does not check that the field is there: a field the response lacks passes too. To require it, claim it with `semantic: isNotNull` or an `assert` with `exists`. A bare name matches the field at every depth — see [Nested field paths](#nested-field-paths).
 
 **Syntax:** array of field paths.
 
@@ -260,7 +260,7 @@ These behave like the matching [`assert`](#assertions-assert) operators. A custo
 
 ---
 
-📄 Live example: [`User.ComponentTests/TestCase/17-semantic-matchers.yaml`](../example/User.ComponentTests/TestCase/17-semantic-matchers.yaml) (`isNotNull`, `isNotEmpty`, `lessThan`, `oneOf` on a nested document and a created job; the same file runs against real services as [`User.IntegrationTests/TestCase/18-semantic-matchers.yaml`](../example/User.IntegrationTests/TestCase/18-semantic-matchers.yaml))
+📄 Live example: [`User.ComponentTests/TestCase/17-semantic-matchers.yaml`](../example/User.ComponentTests/TestCase/17-semantic-matchers.yaml) (`isNotNull`, `isNotEmpty`, `lessThan`, `oneOf` on a nested document and a created job; `isUrl`, `isBoolean`, `isNull`, `isEmpty` and `isIsoDateTime`, one field each, in `GetExample5_UrlBooleanNullEmptyAndTimestamp`; the same file runs against real services as [`User.IntegrationTests/TestCase/18-semantic-matchers.yaml`](../example/User.IntegrationTests/TestCase/18-semantic-matchers.yaml))
 
 ## Nested field paths
 
@@ -269,6 +269,22 @@ All three matcher types support targeting fields at any depth using `__` as the 
 ```
 parent__child__field  →  parent.child.field
 ```
+
+**How far a path reaches.** `ignore` and `pattern` find a field by its name and the path above it; `semantic` always addresses the exact path.
+
+- **A bare name** (`id`) matches **every** field called `id` in `ignore` and `pattern`: top-level, nested and inside array elements. In `semantic` it is the top-level field only.
+- **A `__` path** (`data__id`) matches only the field at that path. An `id` under `metadata` or at the top level is still compared.
+- **In `ignore` and `pattern`, a path does not step into an array by itself.** `items__id` does not reach the `id` of each element of `items`; write `items__*__id` ([Array-wildcard segments](#array-wildcard-segments)).
+
+```yaml
+matcher:
+  ignore:
+    - id              # every field called id, at any depth
+    - data__version   # only data.version
+    - items__*__etag  # etag in each element of items
+```
+
+To keep a same-named field elsewhere in the body compared, give the ignored one a path.
 
 **Example — `ignore` a deeply nested field:**
 
@@ -387,6 +403,7 @@ matcher:
 - **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`. Header and status assertions never touch the body comparison.
 - **Operators are checked before the request**: an unknown one (`startWith`) fails naming it and listing the valid ones; so does a wrong operand (`gt: many`), a missing `path` or an entry with no operator.
 - **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
+- **With `api.retry`, a failed assertion sends the request again.** The assertions are part of the verification a retried test repeats until it passes, so they work as the poll condition — see [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts) and [Test work that settles later](./testing-asynchronous-work.md).
 - `$.bodyText` is the raw response text of any body kind; an XML body is converted to JSON first (leaves are strings, see [Non-JSON responses](./test-file-format.md#non-json-responses)).
 - A date-like text in a JSON body arrives as a date; assert it with the `isIsoDateTime` matcher or a `pattern`, not with the text operators.
 
