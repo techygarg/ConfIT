@@ -160,6 +160,36 @@ public class SuiteHooksTests : IDisposable
         stub.Requests.Last().Uri.AbsolutePath.Should().Be("/api/user/42");
     }
 
+    // Variable names are process-wide, so a setup step that extracts a value can run once per process: a second fixture
+    // (a second test class with its own IClassFixture) fails its startup, and the docs tell the reader to share one.
+    [Fact]
+    public void RunSetup_ExtractingStepRunByASecondFixture_FailsStartupNamingTheStepAndTheCollision()
+    {
+        // Given
+        var tag   = $"hook{Guid.NewGuid():N}";
+        var setup = Write("setup.yaml", $$"""
+            CreateSuiteUser:
+              api:
+                request: { method: POST, path: /api/user }
+                response:
+                  statusCode: 200
+                  body: {}
+                  extract:
+                    {{tag}}: $.body.id
+                  matcher: { mode: subset }
+            """);
+        var stub = new StubHandler(new StubResponse(HttpStatusCode.OK, """{ "id": 42 }"""));
+        Hooks(setup, null, ContextFor(stub)).RunSetup();
+        var secondFixture = Hooks(setup, null, ContextFor(stub));
+
+        // When
+        var act = secondFixture.RunSetup;
+
+        // Then
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("hooks.setup step 'CreateSuiteUser' *").Which.Message.Should().Contain(tag);
+    }
+
     [Fact]
     public void RunSetup_FilterThatWouldHideTheSteps_DoesNotApplyToThem()
     {

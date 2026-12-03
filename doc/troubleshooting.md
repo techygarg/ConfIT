@@ -113,7 +113,7 @@ That is the design when its cleanup has nothing to do. A step is skipped, not fa
 
 ### Setup runs more than once
 
-Hooks run once per **fixture instance**, and each test class that uses `IClassFixture<TestSuiteFixture>` gets its own. Keep hook steps generated (`{{$randomEmail}}`) so they are safe either way, or share one fixture between the classes ([Make a suite safe to run twice](./rerunnable-suites.md#step-3-put-in-place-what-the-whole-suite-needs)).
+Hooks run once per **fixture instance**, and each test class that uses `IClassFixture<TestSuiteFixture>` gets its own. Generated values (`{{$randomEmail}}`) keep the second run from clashing inside the service, but a step with `vars` or `extract` fails the second fixture's startup with a variable collision naming the step, because variable names are process-wide. Share one fixture between the classes ([Make a suite safe to run twice](./rerunnable-suites.md#step-3-put-in-place-what-the-whole-suite-needs)).
 
 ### `api.request.timeoutMs … is larger than the HttpClient's own timeout`
 

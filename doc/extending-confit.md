@@ -104,6 +104,8 @@ Called after the HTTP response is received, before assertions run. `actualRespon
 
 In a test with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts), `Before` is called once, before the first attempt, and `After` once, with the response of the attempt that ended the loop. A retried test that passes before its last attempt runs `After` after the verification that passed it, so a change `After` makes to the body can't affect that verification; on the last attempt, and in every test without `retry`, `After` still runs first.
 
+The pacing settings (`api.retry`, `delayBeforeMs`, `delayAfterMs`, `request.timeoutMs`) are read and validated before `Before` runs, so changing them inside `Before` has no effect, and a method it changes is not checked until the request is sent.
+
 ### Factory pattern
 
 `ITestProcessorFactory.GetTestProcessor(string testName)` is called once per test. Return the appropriate processor for that test name, or `null` if the test needs no processor.

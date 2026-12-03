@@ -129,7 +129,7 @@ CreateSuiteUser:
 ```
 
 - **A failed setup step stops the suite from starting** and names the step; a failed teardown step is reported and the rest still run.
-- **Hooks run once per fixture instance**, so a suite with two test classes, each with its own fixture, runs them twice. Make hook steps generated, as above, and they are safe either way.
+- **Hooks run once per fixture instance**, so a suite with two test classes, each with its own fixture, runs them twice. Generated values, as above, keep the second run from clashing with the first inside the service, but a step that declares `vars` or `extract` can run only once per process, because variable names are process-wide: the second fixture fails its startup with a variable collision that names the step. When a hook step extracts a value, share one fixture between the classes (an xUnit collection fixture).
 - **List the `Hooks` folder in `ConfITTestFolders`** (`<ConfITTestFolders>TestCase;Hooks</ConfITTestFolders>`) so the files are copied to the output folder.
 
 📄 Live example: [`User.IntegrationTests/Hooks/`](../example/User.IntegrationTests/Hooks) and [`suite.config.yaml`](../example/User.IntegrationTests/suite.config.yaml). See [Suite hooks](./suite-setup.md#suite-hooks).
@@ -154,6 +154,6 @@ That is exactly what the example project's `make integration` does: it runs the 
 | A cleanup step is skipped | its variable was never extracted, because the creating test failed first | expected: nothing was created, so nothing is removed |
 | Cleanup did not run at all | the test process was killed outright | unique data limits the damage; ConfIT cannot run a step in a process that is gone |
 | A test reads a record that is not there | it relied on data another run created | create it in a setup hook |
-| Setup runs twice | two test classes, each with its own fixture | keep hook steps generated, or share one fixture between the classes |
+| Setup runs twice | two test classes, each with its own fixture | share one fixture between the classes; two fixtures work only for hook steps that are generated and have no `vars` or `extract` |
 
 Set `CONFIT_RUN_ID` (for example to your CI run number) to give `{{$runId}}` a value you can search for in the environment afterwards. See [Generated values](./variable-extraction-and-injection.md#generated-values).
