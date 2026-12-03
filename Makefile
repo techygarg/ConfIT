@@ -8,7 +8,7 @@ API_PORT  := 5170
 SVC_PORT  := 9999
 DB        := example/User.Api/User.db
 
-.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills ci clean
+.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills docs.check examples.check capabilities pack.check ci clean
 
 default: build test
 
@@ -41,9 +41,15 @@ component.applauncher: ## Run AppLauncher component tests (starts User.Api as a 
 
 test: unit component ## Run unit + component tests (default test suite, no live services)
 
-integration: services-start ## Run integration tests (handles full service lifecycle)
+integration: services-start ## Run integration tests, then rerun the 'rerunnable' ones (handles full service lifecycle)
 	@$(DOTNET) test example/User.IntegrationTests $(TEST_OPTS); \
-	 EXIT=$$?; $(MAKE) -s services-stop; exit $$EXIT
+	 EXIT=$$?; \
+	 if [ $$EXIT -eq 0 ]; then \
+	   echo "Rerun pass: tests tagged 'rerunnable' against the same running services (no database wipe)"; \
+	   TEST_TAGS=rerunnable $(DOTNET) test example/User.IntegrationTests --no-build $(TEST_OPTS); \
+	   EXIT=$$?; \
+	 fi; \
+	 $(MAKE) -s services-stop; exit $$EXIT
 
 # ── Service lifecycle ───────────────────────────────────────────────────────────
 services-start: services-stop ## Wipe DB, start services, block until both ports are ready
@@ -62,6 +68,21 @@ services-stop: ## Kill any running User.Api / JustAnotherService processes
 	@lsof -ti :$(API_PORT) 2>/dev/null | xargs kill -9 2>/dev/null || true
 	@lsof -ti :$(SVC_PORT) 2>/dev/null | xargs kill -9 2>/dev/null || true
 
+# ── Documentation ───────────────────────────────────────────────────────────────
+# Local only: not part of `ci`. The confit-docs skill (.claude/skills/confit-docs) runs this first.
+docs.check: ## Check the docs against the code and the example suites (local; not part of ci)
+	@for t in test_check_docs test_capabilities; do python3 tools/$$t.py > /dev/null 2>&1 || { echo "tools/$$t.py failed"; python3 tools/$$t.py; exit 1; }; done
+	@python3 tools/check-docs.py
+
+# Local only: not part of `ci`. The confit-examples skill (.claude/skills/confit-examples) runs this first.
+examples.check: ## Report capabilities with no example in the component, integration or AppLauncher suites (local; not part of ci)
+	@for t in test_example_coverage test_capabilities test_check_boundary; do python3 tools/$$t.py > /dev/null 2>&1 || { echo "tools/$$t.py failed"; python3 tools/$$t.py; exit 1; }; done
+	@python3 tools/example-coverage.py
+
+# Local only. The whole picture: every capability (from src/ and tools/capabilities.yaml), the suites that show it, and what is pending.
+capabilities: ## List every capability with the example suites that demonstrate it (local)
+	@python3 tools/example-coverage.py --matrix
+
 # ── Agent skills ────────────────────────────────────────────────────────────────
 skills: ## Validate the agent-skill tooling against every example suite
 	@for p in example/User.ComponentTests example/User.IntegrationTests example/User.ComponentTests.AppLauncher; do \
@@ -74,8 +95,12 @@ skills: ## Validate the agent-skill tooling against every example suite
 	 done
 	@echo "  ✓ Skill scripts clean on all example suites"
 
+# ── Package ─────────────────────────────────────────────────────────────────────
+pack.check: ## Pack the library and prove a clean consumer gets its test files and no FluentAssertions (tools/pack-check.sh)
+	@DOTNET="$(DOTNET)" bash tools/pack-check.sh
+
 # ── Pipelines ───────────────────────────────────────────────────────────────────
-ci: build test component.applauncher skills integration ## Full pipeline: build + unit + component + skills + integration
+ci: build test component.applauncher skills pack.check integration ## Full pipeline: build + unit + component + skills + pack + integration
 
 clean: services-stop ## Stop services, remove build artefacts and SQLite DB
 	@rm -f $(DB)

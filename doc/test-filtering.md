@@ -222,6 +222,32 @@ integration:
 
 ---
 
+## Cleanup steps and suite hooks ignore the filter
+
+A filter selects **tests**. Two kinds of step are not selected by it, because skipping them would leave data behind:
+
+- **A file's `teardown:` steps** run whenever at least one test of their file ran, passed or failed, whatever `TEST_TAGS` or `TEST_NAMES` says. If the filter selects none of the file's tests, nothing was created, so the steps are skipped, with the reason `no test of this file ran`.
+- **Suite hooks** (`hooks.setup`, `hooks.teardown` in `suite.config.yaml`) are not tests and run in every run, filtered or not.
+
+So `TEST_TAGS=smoke` still creates the suite's setup data before the first test and removes it afterwards, and a filtered run of one test from a file that ends in `teardown:` still cleans up after that test.
+
+```yaml
+# TestCase/users.yaml — run with TEST_TAGS=teardown: only the tagged tests run,
+# and the cleanup steps follow them even though the steps carry no tag.
+CreateUser_ForTeardown:
+  tags: [teardown]
+  api: ...
+
+teardown:
+  DeleteUser_Cleanup:
+    depends: [CreateUser_ForTeardown]
+    api: ...
+```
+
+📄 Live example: [`User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml`](../example/User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml). See [`teardown`](./test-file-format.md#teardown) and [Suite hooks](./suite-setup.md#suite-hooks).
+
+---
+
 ## Summary
 
 | Scenario | `strategy` | env var not set | env var = `"smoke"` |

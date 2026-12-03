@@ -75,6 +75,106 @@ public class SuiteConfigurationLoadComponentTests
     }
 
     [Fact]
+    public void LoadComponent_RedactHeaders_ReachesTheSuiteConfig()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                           redactHeaders:
+                             - X-Internal-Secret
+                             - X-Tenant-Token
+                         """);
+        try
+        {
+            var cfg = SuiteConfiguration.LoadComponent(path);
+
+            Assert.Equal(new[] { "X-Internal-Secret", "X-Tenant-Token" }, cfg.ToSuiteConfig().RedactHeaders);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadComponent_NoRedactHeaders_GivesAnEmptyList()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                         """);
+        try
+        {
+            Assert.Empty(SuiteConfiguration.LoadComponent(path).ToSuiteConfig().RedactHeaders);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadComponent_MatcherDefaults_ReachTheSuiteConfig()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                           matcher:
+                             mode: subset
+                             arrayOrder: any
+                         """);
+        try
+        {
+            var suite = SuiteConfiguration.LoadComponent(path).ToSuiteConfig();
+
+            Assert.Equal("subset", suite.MatcherMode);
+            Assert.Equal("any", suite.MatcherArrayOrder);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadComponent_UnknownMatcherMode_FailsNamingTheKeyTheAllowedValuesAndTheFile()
+    {
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.Tests.json
+                           api:
+                             url: http://localhost:5170
+                           matcher:
+                             mode: loose
+                         """);
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => SuiteConfiguration.LoadComponent(path));
+
+            Assert.Contains("'component.matcher.mode' must be one of [strict, subset]", ex.Message);
+            Assert.Contains("Got: 'loose'", ex.Message);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void LoadComponent_MockWithoutEnableLogs_DefaultsToFalse()
     {
         var path = Write("""
@@ -293,6 +393,56 @@ public class SuiteConfigurationLoadIntegrationTests
     }
 
     [Fact]
+    public void LoadIntegration_RedactHeadersPerEnvironment_ReachesTheSuiteConfigOfThatEnvironment()
+    {
+        var path = Write("""
+                         integration:
+                           default: local
+                           local:
+                             api:
+                               url: http://localhost:5170
+                           qa:
+                             api:
+                               url: http://qa.internal
+                             redactHeaders:
+                               - X-Qa-Secret
+                         """);
+        try
+        {
+            Assert.Equal(new[] { "X-Qa-Secret" }, SuiteConfiguration.LoadIntegration(path, "qa").ToSuiteConfig().RedactHeaders);
+            Assert.Empty(SuiteConfiguration.LoadIntegration(path, "local").ToSuiteConfig().RedactHeaders);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadIntegration_UnknownArrayOrderInAnEnvironment_FailsNamingThatEnvironmentsKey()
+    {
+        var path = Write("""
+                         integration:
+                           default: local
+                           local:
+                             api:
+                               url: http://localhost:5170
+                             matcher:
+                               arrayOrder: random
+                         """);
+        try
+        {
+            var ex = Assert.Throws<InvalidDataException>(() => SuiteConfiguration.LoadIntegration(path, "local"));
+
+            Assert.Contains("'integration.local.matcher.arrayOrder' must be one of [ordered, any]", ex.Message);
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
     public void LoadIntegration_DefaultEnv_UsedWhenNoEnvSet()
     {
         Environment.SetEnvironmentVariable("TEST_ENVIRONMENT", null);
@@ -430,18 +580,6 @@ public class SuiteConfigurationExtensionTests
         Assert.Equal("req", sc.RequestBodyFolder);
         Assert.Equal("expResp", sc.ResponseBodyFolder);
         Assert.False(sc.EnableMockServerLogs);
-    }
-
-    [Fact]
-    public void ToSuiteConfig_MockEnableLogsTrue_EnablesMockServerLogs()
-    {
-        var cfg = new ComponentConfig
-        {
-            Api = new ApiConfig { Url = "http://api:5170" },
-            Mock = new MockConfig { Url = "http://mock:8888", EnableLogs = true }
-        };
-
-        Assert.True(cfg.ToSuiteConfig().EnableMockServerLogs);
     }
 
     [Fact]

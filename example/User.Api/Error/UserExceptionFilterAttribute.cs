@@ -24,6 +24,8 @@ namespace User.Api.Error
                 ArgumentException _ => (HttpStatusCode.BadRequest, HttpStatusCode.BadRequest.ToString(), Empty),
                 NotFoundException _ => (HttpStatusCode.NotFound, HttpStatusCode.NotFound.ToString(), Empty),
                 BadRequestException _ => (HttpStatusCode.BadRequest, HttpStatusCode.BadRequest.ToString(), Empty),
+                BadGatewayException _ => (HttpStatusCode.BadGateway, HttpStatusCode.BadGateway.ToString(), Empty),
+                GatewayTimeoutException _ => (HttpStatusCode.GatewayTimeout, HttpStatusCode.GatewayTimeout.ToString(), Empty),
                 _ => (HttpStatusCode.InternalServerError, HttpStatusCode.InternalServerError.ToString(),
                     "Something went wrong")
             };

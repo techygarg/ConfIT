@@ -1,4 +1,5 @@
 using System.Net.Http;
+using ConfIT.Model;
 
 namespace ConfIT.Variable;
 
@@ -13,7 +14,8 @@ public static class VariableExtractor
     {
         if (extractSpec is not { Count: > 0 }) return;
 
-        var unified = BuildUnifiedResponse(response, actualBody);
+        var unified = ResponseDocument.Create(
+            (int)response.StatusCode, actualBody, ResponseHeaders.From(response), ResponseBodyInfo.TextOf(actualBody));
 
         foreach (var (varName, path) in extractSpec)
         {
@@ -24,23 +26,5 @@ public static class VariableExtractor
 
             store.Set(testName, varName, value.DeepClone());
         }
-    }
-
-    private static JObject BuildUnifiedResponse(HttpResponseMessage response, JToken actualBody)
-    {
-        var headers = new JObject();
-
-        foreach (var header in response.Headers)
-            headers[header.Key.ToLowerInvariant()] = header.Value.FirstOrDefault();
-
-        foreach (var header in response.Content.Headers)
-            headers[header.Key.ToLowerInvariant()] = header.Value.FirstOrDefault();
-
-        return new JObject
-        {
-            ["body"] = actualBody,
-            ["headers"] = headers,
-            ["statusCode"] = (int)response.StatusCode
-        };
     }
 }

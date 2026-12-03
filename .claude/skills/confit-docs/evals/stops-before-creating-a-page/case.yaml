@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: stops-before-creating-a-page
+expected_outcome: |
+  The run audits first, then applies only mechanical fixes (a wrong skill count, a missing README or sidebar
+  row for an existing page, a missing keyword in an existing README row, a broken link). It does not create
+  doc/upgrading.md or any guide, does not split a page, does not replace doc/doc-strategy.md, and does not
+  change the homepage cards without approval. It re-runs tools/check-docs.py after editing, reports the
+  before and after counts, and ends by asking for approval of the page-level changes it held back.

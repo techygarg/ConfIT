@@ -1,0 +1,116 @@
+# Upgrading
+
+Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Nine changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
+
+Entries are grouped under the release that ships them. The changes below are the next release; the version number is decided at release time, and this heading takes it. The full list of additions is in the [CHANGELOG](https://github.com/techygarg/ConfIT/blob/main/CHANGELOG.md).
+
+**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the nine entries below, not a regression.
+
+| If your suite… | Read |
+|---|---|
+| calls `.Should()` from FluentAssertions, or catches an assertion exception from ConfIT | [FluentAssertions is no longer brought in](#fluentassertions-is-no-longer-brought-in) |
+| lists `api.response.headers` | [Response headers are now asserted](#response-headers-are-now-asserted) |
+| lists `api.request.params` | [`params` are now sent](#params-are-now-sent) |
+| omits `response.body`, or has an `ITestProcessor` | [An omitted `body` now means an empty response](#an-omitted-body-now-means-an-empty-response) |
+| asserts a response served as `text/*` | [A `text/*` response is text](#a-text-response-is-text-even-when-its-body-is-json) |
+| has a test named `teardown` | [`teardown` is a reserved name](#teardown-is-a-reserved-name) |
+| registers custom matchers | [Five names are now built in](#five-matcher-names-are-now-built-in) |
+| has mock stubs that set a `Content-Type` | [A stub's own `Content-Type` is honoured](#a-stubs-own-content-type-is-honoured) |
+| overrides `BaseTest.Verify` or uses `api.retry` with an `ITestProcessor` | [`After` and retried tests](#after-runs-after-verification-in-a-retried-test-that-passes-early) |
+
+## Next release
+
+### FluentAssertions is no longer brought in
+
+**Affects** every project that references ConfIT, in particular a test project whose own tests call `.Should()`, and code that catches the exception a failed verification used to throw.
+
+**What changed.** ConfIT no longer references FluentAssertions (version 8 changed to a commercial licence), or any other assertion or test framework. A failed verification is now a `ConfITAssertionException` (an `Exception`), which every test framework reports as a failure. One exception lists **every** failure of the response, where the first failing assertion used to stop the check.
+
+**What to do.**
+- If your own tests use `.Should()`, add a `FluentAssertions` package reference to your test project (7.x is Apache-2.0); it used to arrive through ConfIT.
+- If you caught FluentAssertions' `AssertionFailedException`, or xUnit's `XunitException`, from a ConfIT verification, catch `ConfITAssertionException` instead.
+- A subclass that overrides `BaseTest.Verify` still compiles and is still called. Pass and fail outcomes of existing test definitions do not change.
+
+See [Overriding `BaseTest`](./extending-confit.md#overriding-basetest) and [Several failures in one run](./failure-output.md#several-failures-in-one-run).
+
+### Response headers are now asserted
+
+**Affects** suites that list `api.response.headers`.
+
+**What changed.** The headers were read from a test and never compared with the response. Every listed header is now checked (names ignore case; several values are joined with `", "`; a `null` value asserts that the header is absent).
+
+**What to do.** Run the suite. A test that listed a header the service does not send, or sends differently, now fails with the expected and the actual value. Correct the expectation, or remove the entry if it was never meant to be checked.
+
+See [Response headers](./test-file-format.md#response-headers) and [Header matchers](./matchers-and-patterns.md#header-matchers).
+
+### `params` are now sent
+
+**Affects** suites that list `api.request.params`.
+
+**What changed.** `params` were ignored on the request, so the service never saw them. They are now sent as the URL query string, percent-encoded. A value repeated in both `path` and `params` is sent once, with the `params` value. A `params` entry with a null or empty value is sent as the key with no value (`flag=`).
+
+**What to do.** Run the suite. A test whose `params` used to be ignored now sends them, so the request, and the response it is asserted against, can differ from before. Review those tests.
+
+See [`params` and the query string](./test-file-format.md#params-and-the-query-string).
+
+### An omitted `body` now means an empty response
+
+**Affects** tests that leave out `response.body`, and projects with a custom `ITestProcessor`.
+
+**What changed.** Leaving out `response.body` (or writing `null`) now means "expect an empty body", so a `204 No Content` passes with no `body` key. Such a test used to fail whatever the response. It now fails, with a different message, against a response that has a body. A response with an empty or non-JSON body no longer throws a `JsonReaderException`, and a `charset` .NET does not know is read as UTF-8 instead of throwing before the status is checked.
+
+**What to do.**
+- A test that omitted `body` and expected a non-empty response must state the body (or `body: {}` with matchers that claim every field).
+- A custom `ITestProcessor.After` now also runs for empty and non-JSON responses. A hook that indexes into the body can throw before the status check; guard it.
+
+See [Empty responses](./test-file-format.md#empty-responses) and [Empty and Non-JSON Bodies](./failure-output.md#empty-and-non-json-bodies).
+
+### A `text/*` response is text, even when its body is JSON
+
+**Affects** suites that assert a response the service serves with a `text/*` content type (for example `text/plain` carrying JSON).
+
+**What changed.** The body kind follows the response's `Content-Type`. A `text/*` body is text, not JSON, even if it parses as JSON. A text or XML response with an omitted `body` is no longer a failure when the test states the text with `bodyText`, `matcher.assert` or `matcher.semantic`; with nothing stated, an omitted `body` still means "expect an empty body". `body: OK` now passes against a text response `OK`.
+
+**What to do.** Assert such a response with `bodyText`, or with `matcher.assert` on `$.bodyText`, or correct the content type the service sends.
+
+See [Non-JSON responses](./test-file-format.md#non-json-responses).
+
+### `teardown` is a reserved name
+
+**Affects** a test file that has a test named `teardown`.
+
+**What changed.** `teardown` is now a top-level key of a test file, holding the file's cleanup steps.
+
+**What to do.** Rename the test. Loading fails naming the file: `'teardown' is a reserved key in '<file>': it holds the file's teardown steps (step name -> step). A test cannot be named 'teardown'; rename it.`
+
+See [`teardown`](./test-file-format.md#teardown).
+
+### Five matcher names are now built in
+
+**Affects** projects that register custom matchers named `contains`, `startsWith`, `oneOf`, `isUrl` or `isBoolean`.
+
+**What changed.** These names are built-in semantic matchers now. A custom matcher registered under one of them fails when the suite starts.
+
+**What to do.** Rename your matcher, or use the built-in one if it does what yours did. The error is `Custom matcher '<name>' conflicts with a built-in matcher name`.
+
+See [`semantic`](./matchers-and-patterns.md#semantic) and [Custom matchers](./extending-confit.md#domain-specific-matchers--custommatchers).
+
+### A stub's own `Content-Type` is honoured
+
+**Affects** component suites whose mock responses set a `Content-Type` in `headers`.
+
+**What changed.** The JSON content type was applied after a stub's headers, so a custom `Content-Type` was overwritten. It is now the default only when neither `contentType` nor `headers` sets one. A stub that already relied on being served as JSON is unchanged.
+
+**What to do.** Nothing, unless a test relied on the overwrite: a stub that declared another type is now served with it. To keep JSON, remove the header.
+
+See [Text and XML stubs](./mock-interactions.md#text-and-xml-stubs).
+
+### `After` runs after verification in a retried test that passes early
+
+**Affects** projects that override `BaseTest.Verify` or have an `ITestProcessor` whose `After` edits the response body, in a test that uses `api.retry`.
+
+**What changed.** In a retried test, `ITestProcessor.After` is called once, with the response of the attempt that ended the loop. If the test passes before its last attempt, `After` runs after the verification that passed it, so a change `After` makes to the body can no longer change that outcome. The last attempt, and every test without `retry`, keep the order `After`, then verification.
+
+**What to do.** Nothing for tests without `retry`. If a processor edits the body to make verification pass, do not combine it with `retry`.
+
+See [Imperative hooks around each test](./extending-confit.md#imperative-hooks-around-each-test--itestprocessor-and-itestprocessorfactory) and [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts).

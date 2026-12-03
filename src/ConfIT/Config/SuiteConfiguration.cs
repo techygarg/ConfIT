@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.RegularExpressions;
 using ConfIT.Config.AuthProvider;
+using ConfIT.Matching;
 using ConfIT.Reader;
 using ConfIT.Runner.Boot;
 using Newtonsoft.Json;
@@ -73,6 +74,7 @@ public static class SuiteConfiguration
 
         ValidateFilter(cfg.Filter, "component", filePath);
         ValidateAuth(cfg.Auth, "component", filePath);
+        MatchSettings.Validate(cfg.Matcher?.Mode, cfg.Matcher?.ArrayOrder, "component.matcher", filePath);
     }
 
     private static void ValidateIntegrationEnv(IntegrationConfig cfg, string env, string filePath)
@@ -80,6 +82,7 @@ public static class SuiteConfiguration
         Validate.Required(cfg.Api?.Url, $"integration.{env}.api.url", filePath);
         ValidateFilter(cfg.Filter, $"integration.{env}", filePath);
         ValidateAuth(cfg.Auth, $"integration.{env}", filePath);
+        MatchSettings.Validate(cfg.Matcher?.Mode, cfg.Matcher?.ArrayOrder, $"integration.{env}.matcher", filePath);
     }
 
     private static void ValidateAuth(AuthConfig? auth, string section, string filePath)

@@ -18,7 +18,12 @@ public static class SemanticMatcher
             ["isNotEmpty"]    = (v, _) => CheckIsNotEmpty(v),
             ["greaterThan"]   = CheckGreaterThan,
             ["lessThan"]      = CheckLessThan,
-            ["hasLength"]     = CheckHasLength
+            ["hasLength"]     = CheckHasLength,
+            ["contains"]      = (v, p) => CheckWithOperator("contains", v, p),
+            ["startsWith"]    = (v, p) => CheckWithOperator("startsWith", v, p),
+            ["oneOf"]         = CheckOneOf,
+            ["isUrl"]         = (v, _) => CheckIsUrl(v),
+            ["isBoolean"]     = (v, _) => CheckIsBoolean(v)
         };
 
     public static void ValidateSpecs(
@@ -42,40 +47,77 @@ public static class SemanticMatcher
         }
     }
 
-    // Returns null on success, or a failure description on the first failing field.
-    // Mutates actual and expected by removing matched fields (so the diff step skips them).
+    /// <summary>One semantic matcher that did not hold; <see cref="FieldAbsent" /> when the response lacked the field.</summary>
+    internal readonly record struct SemanticFailure(string Message, bool FieldAbsent);
+
+    // Returns null on success, or a failure description on the first failing field. Throws when the field is
+    // absent from the response. Mutates actual and expected by removing the evaluated fields (so the diff step
+    // skips them). The verification path uses Evaluate, which reports every failure and never throws for this.
     public static string? Apply(
         JToken actual,
         JToken? expected,
         Dictionary<string, string>? semantic,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
     {
-        if (semantic is not { Count: > 0 }) return null;
+        var failures = Evaluate(actual, expected, semantic, customMatchers);
+        if (failures.Count == 0) return null;
+
+        return failures[0].FieldAbsent
+            ? throw new InvalidOperationException(failures[0].Message)
+            : failures[0].Message;
+    }
+
+    // Every spec is evaluated, in definition order. Each evaluated field is removed from both tokens, whether it
+    // held or not, so the structural diff that follows never reports it a second time. expected may be null when a
+    // test defines semantic matchers but omits response.body.
+    internal static IReadOnlyList<SemanticFailure> Evaluate(
+        JToken actual,
+        JToken? expected,
+        Dictionary<string, string>? semantic,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        var failures = new List<SemanticFailure>();
+        if (semantic is not { Count: > 0 }) return failures;
 
         foreach (var (fieldPath, matcherSpec) in semantic)
         {
             var (name, param) = ParseSpec(matcherSpec, fieldPath);
+            var matcher       = Lookup(name, fieldPath, customMatchers);
 
-            if (!BuiltIns.TryGetValue(name, out var fn))
-                if (customMatchers == null || !customMatchers.TryGetValue(name, out fn!))
-                    throw new ArgumentException(
-                        $"Unknown semantic matcher '{name}' for field '{fieldPath}'");
+            var jPath       = fieldPath.Replace("__", ".");
+            var actualField = actual.SelectToken(jPath);
 
-            var jPath = fieldPath.Replace("__", ".");
-            var actualField = actual.SelectToken(jPath)
-                              ?? throw new InvalidOperationException(
-                                  $"Semantic matcher '{matcherSpec}': field '{fieldPath}' was absent from the response");
+            if (actualField is null)
+                failures.Add(new SemanticFailure(
+                    $"Semantic matcher '{matcherSpec}': field '{fieldPath}' was absent from the response", true));
+            else if (matcher(actualField, param) is { } reason)
+                failures.Add(new SemanticFailure($"field '{fieldPath}' [{matcherSpec}]: {reason}", false));
 
-            var failure = fn(actualField, param);
-            if (failure != null)
-                return $"field '{fieldPath}' [{matcherSpec}]: {failure}";
-
-            actualField.Parent?.Remove();
-            // expected may be null when a test defines semantic matchers but omits response.body
+            actualField?.Parent?.Remove();
             expected?.SelectToken(jPath)?.Parent?.Remove();
         }
 
-        return null;
+        return failures;
+    }
+
+    /// <returns>The failure reason, or null when the value satisfies the matcher.</returns>
+    internal static string? CheckValue(
+        JToken value,
+        string matcherSpec,
+        string fieldName,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        var (name, param) = ParseSpec(matcherSpec, fieldName);
+        return Lookup(name, fieldName, customMatchers)(value, param);
+    }
+
+    private static SemanticMatcherFunc Lookup(
+        string name, string fieldPath, IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        if (BuiltIns.TryGetValue(name, out var builtIn)) return builtIn;
+        if (customMatchers != null && customMatchers.TryGetValue(name, out var custom)) return custom;
+
+        throw new ArgumentException($"Unknown semantic matcher '{name}' for field '{fieldPath}'");
     }
 
     private static (string name, string? param) ParseSpec(string spec, string fieldPath)
@@ -133,6 +175,38 @@ public static class SemanticMatcher
             ? null
             : $"expected ISO datetime but got '{s}'";
     }
+
+    // contains(x) and startsWith(x) are the assertion operators with the parameter as a text operand.
+    private static string? CheckWithOperator(string operatorName, JToken value, string? param) =>
+        param is null
+            ? $"{operatorName} requires a parameter, for example {operatorName}(text)"
+            : AssertionOperators.Evaluate(operatorName, value, new JValue(param));
+
+    // oneOf(a,b,c) compares the value's text, since the parameter is text.
+    private static string? CheckOneOf(JToken value, string? param)
+    {
+        if (param is null) return "oneOf requires a list, for example oneOf(done,failed)";
+
+        var options = param.Split(',').Select(option => option.Trim()).ToList();
+        var text    = value.Type == JTokenType.Boolean ? value.Value<bool>().ToString().ToLowerInvariant() : value.ToString();
+        return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(text, StringComparer.Ordinal)
+            ? $"expected one of [{string.Join(", ", options)}] but got {AssertionOperators.Show(value)}"
+            : null;
+    }
+
+    private static string? CheckIsUrl(JToken value)
+    {
+        if (value.Type != JTokenType.String)
+            return $"expected a string but got {value.Type}";
+
+        var text = value.Value<string>()!;
+        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+            ? null
+            : $"expected an absolute http or https URL but got '{text}'";
+    }
+
+    private static string? CheckIsBoolean(JToken value) =>
+        value.Type == JTokenType.Boolean ? null : $"expected a boolean but got {value.Type}";
 
     private static string? CheckIsEmail(JToken value)
     {

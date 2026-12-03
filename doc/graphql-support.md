@@ -24,6 +24,20 @@ A `graphql` block lets a test send a GraphQL query or mutation without hand-buil
 | `variables` | — | Inline JSON object passed as GraphQL variables |
 | `operationName` | — | Named operation to run, when the document defines more than one |
 
+When a document defines several operations, name the one to run:
+
+```yaml
+graphql:
+  query: |
+    query GetUser { userById(id: 1) { id name } }
+    query ListUsers { users { id } }
+  operationName: GetUser
+```
+
+Only the named operation runs, so a response carries that operation's fields and not the other's.
+
+📄 Live example: [`User.ComponentTests/TestCase/05-graphql.yaml` — `GetUserById_OperationName`](../example/User.ComponentTests/TestCase/05-graphql.yaml)
+
 Exactly one of `query` / `queryFromFile` must be set — a test with neither fails to load with `Test case's 'graphql' block must set either 'query' or 'queryFromFile'.`
 
 ---

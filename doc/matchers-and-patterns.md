@@ -20,13 +20,15 @@ The three matcher types are independent and can be combined in the same test. Th
 1. `semantic` — validate and remove named-matcher fields
 2. `pattern` — validate and remove regex-matched fields
 3. `ignore` — remove excluded fields
-4. Structural diff on whatever remains
+4. `assert` — body values the assertions select are removed too (see [Assertions](#assertions-assert))
+5. `mode` / `arrayOrder` — relax the comparison (optional, see [Relaxed matching](#relaxed-matching-mode-and-arrayorder))
+6. Structural diff on whatever remains
 
 ---
 
 ## `ignore`
 
-Removes the listed fields from both the actual and expected response before the structural diff. Use when a field is dynamic and you have no assertion to make about its value — only that it exists.
+Removes the listed fields from both the actual and expected response before the structural diff. Use when a field is dynamic and you have no assertion to make about it. `ignore` does not check that the field is there: a field the response lacks passes too. To require it, claim it with `semantic: isNotNull` or an `assert` with `exists`. A bare name matches the field at every depth — see [Nested field paths](#nested-field-paths).
 
 **Syntax:** array of field paths.
 
@@ -60,7 +62,7 @@ The `id` field is present in the actual response but excluded from comparison. T
 
 ## `pattern`
 
-Validates a field's value against a regular expression, then removes it from both sides before the structural diff. Use when you know the format or range of a value but not its exact content.
+Validates a field's value against a regular expression, then takes the field out of the response before the structural diff. Use when you know the format or range of a value but not its exact content.
 
 **Syntax:** object mapping field path → regex string.
 
@@ -72,7 +74,7 @@ Validates a field's value against a regular expression, then removes it from bot
 }
 ```
 
-The field is removed from both actual and expected only if the regex matches. If it doesn't match, the field remains and the diff will fail — surfacing the mismatch.
+**Leave the field out of the expected body.** `pattern` removes it from the response only, so a value you also write in `response.body` is reported as missing. (`semantic`, `ignore` and `assert` remove a field from both sides.) A value that does not match the regex is reported on its own line, with the field, the pattern and the value.
 
 **Example — assert ID is within a numeric range:**
 
@@ -205,6 +207,18 @@ The field must be a JSON number. Applying a numeric matcher to a string fails wi
 }
 ```
 
+### Text and choice matchers
+
+| Matcher | Validates |
+|---|---|
+| `contains(x)` | A text contains `x`, or an array has `x` as an element |
+| `startsWith(x)` | A text starts with `x` (case-sensitive) |
+| `oneOf(a,b,c)` | The value's text is one of the listed values |
+| `isUrl` | An absolute `http` or `https` URL |
+| `isBoolean` | A JSON boolean (the text `"true"` fails) |
+
+These behave like the matching [`assert`](#assertions-assert) operators. A custom matcher registered under one of these names is rejected with the "conflicts with a built-in matcher name" error.
+
 ### Size matchers
 
 | Matcher | Validates |
@@ -246,6 +260,8 @@ The field must be a JSON number. Applying a numeric matcher to a string fails wi
 
 ---
 
+📄 Live example: [`User.ComponentTests/TestCase/17-semantic-matchers.yaml`](../example/User.ComponentTests/TestCase/17-semantic-matchers.yaml) (`isNotNull`, `isNotEmpty`, `lessThan`, `oneOf` on a nested document and a created job; `isUrl`, `isBoolean`, `isNull`, `isEmpty` and `isIsoDateTime`, one field each, in `GetExample5_UrlBooleanNullEmptyAndTimestamp`; the same file runs against real services as [`User.IntegrationTests/TestCase/18-semantic-matchers.yaml`](../example/User.IntegrationTests/TestCase/18-semantic-matchers.yaml))
+
 ## Nested field paths
 
 All three matcher types support targeting fields at any depth using `__` as the path separator.
@@ -253,6 +269,24 @@ All three matcher types support targeting fields at any depth using `__` as the 
 ```
 parent__child__field  →  parent.child.field
 ```
+
+**How far a path reaches.** `ignore` and `pattern` find a field by its name and the path above it; `semantic` always addresses the exact path.
+
+- **A bare name** (`id`) matches **every** field called `id` in `ignore` and `pattern`: top-level, nested and inside array elements. In `semantic` it is the top-level field only.
+- **A `__` path** (`data__id`) matches only the field at that path. An `id` under `metadata` or at the top level is still compared.
+- **In `ignore` and `pattern`, a path does not step into an array by itself.** `items__id` does not reach the `id` of each element of `items`; write `items__*__id` ([Array-wildcard segments](#array-wildcard-segments)).
+
+```yaml
+matcher:
+  ignore:
+    - id              # every field called id, at any depth
+    - data__version   # only data.version
+    - items__*__etag  # etag in each element of items
+```
+
+To keep a same-named field elsewhere in the body compared, give the ignored one a path.
+
+📄 Live example: [`User.ComponentTests/TestCase/20-nested-structures.yaml`](../example/User.ComponentTests/TestCase/20-nested-structures.yaml) (`IgnoreBareName_ReachesTheFieldUnderEveryObject`, `PatternBareName_ChecksTheFieldUnderEveryObject`, `IgnoreBareName_ReachesTheFieldInEveryArrayElement`; the same tests run against a real service in [`06-nested-structures.yaml`](../example/User.IntegrationTests/TestCase/06-nested-structures.yaml))
 
 **Example — `ignore` a deeply nested field:**
 
@@ -330,6 +364,113 @@ Processing order: `semantic` fields are validated and removed first, then `patte
 
 ---
 
+## Assertions: `assert`
+
+`matcher.assert` states facts about the response that exact values, `pattern` and the named matchers cannot: that a `Location` starts with `/api/user/`, that a status is one of two values, that a list has exactly 3 items, that every item's age is above 18, that an id equals a value an earlier test extracted. Each entry is a JSONPath over the response as one document — `$.body...`, `$.headers.<lower-case name>`, `$.statusCode`, the same paths `extract` uses — and one or more operators written as sibling keys:
+
+```yaml
+matcher:
+  mode: subset
+  assert:
+    - path: $.headers.location
+      startsWith: /api/user/
+    - path: $.body.age
+      gte: 1
+      lt: 100                     # several operators in one entry must all hold
+    - path: $.body.id
+      eq: "{{userId}}"            # a variable keeps its type: the number 42 is compared with the number 42
+    - path: $.body.status
+      in: [done, failed]
+    - path: $.body.items
+      count: 3
+    - path: $.body.items[*].age
+      each: true                  # the path selects several values; every one must satisfy the operators
+      gt: 18
+    - path: $.body.deletedAt
+      exists: false
+```
+
+| Operator | Holds when | Operand |
+|---|---|---|
+| `exists` | the path selects a value (`true`, default) or none (`false`) | `true` / `false` |
+| `eq`, `ne` | the value equals / differs from the operand — JSON type and value, so `42` is not `"42"` | any |
+| `gt`, `gte`, `lt`, `lte` | the number compares as stated; any other type fails naming the type | number |
+| `contains` | a text contains the operand, or an array has it as an element | text, number or boolean |
+| `in` | the value equals one of the operands | list |
+| `matches` | the value's text matches the regular expression | text |
+| `startsWith`, `endsWith` | the text starts / ends with the operand (ordinal, case-sensitive) | text |
+| `count` | the array has this many elements | whole number |
+
+- **A path that selects several values** (`[*]`, `..`, a filter) needs `each: true`; without it the test fails with an error naming the path and the number of values (only a response shows it, so a [retried](./test-file-format.md#retry-delays-and-timeouts) test stops on the attempt that sees it). With `each`, zero selected values pass — use `count` or `exists` when something must be there.
+- **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`. Header and status assertions never touch the body comparison.
+- **Operators are checked before the request**: an unknown one (`startWith`) fails naming it and listing the valid ones; so does a wrong operand (`gt: many`), a missing `path` or an entry with no operator.
+- **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
+- **With `api.retry`, a failed assertion sends the request again.** The assertions are part of the verification a retried test repeats until it passes, so they work as the poll condition — see [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts) and [Test work that settles later](./testing-asynchronous-work.md).
+- `$.bodyText` is the raw response text of any body kind; an XML body is converted to JSON first (leaves are strings, see [Non-JSON responses](./test-file-format.md#non-json-responses)).
+- A date-like text in a JSON body arrives as a date; assert it with the `isIsoDateTime` matcher or a `pattern`, not with the text operators.
+
+📄 Live example: [`User.IntegrationTests/TestCase/14-assertions.yaml`](../example/User.IntegrationTests/TestCase/14-assertions.yaml)
+
+---
+
+## Relaxed matching: `mode` and `arrayOrder`
+
+By default a response must equal the expectation: every field the service adds fails the test, and arrays are compared position by position. Two settings in `matcher` relax that — per test, or for a whole suite (see [`matcher` defaults](./suite-setup.md#matcher-defaults)):
+
+```yaml
+matcher:
+  mode: subset        # strict (default) | subset
+  arrayOrder: any     # ordered (default) | any
+```
+
+**`mode: subset`** ignores fields the response has and the expectation does not mention, at every depth, including inside array elements. Everything the expectation does name must be there with an equal value; an expected field the response lacks (even an expected `null`) fails. **Arrays keep their length**: an extra element is still a failure. An expected body of `{}` therefore matches any object — keep `strict` if you mean "an empty object".
+
+**`arrayOrder: any`** matches arrays as multisets, in both modes: order is ignored, duplicates are counted (`[1, 1, 2]` does not match `[1, 2, 2]`), and nested arrays and objects are handled the same way. With `subset`, an expected element is matched to an actual element under subset rules.
+
+```yaml
+# /api/examples/1 returns users 11..14. Ids and names only, in any order:
+body:
+  - { id: 14, name: Fourteen }
+  - { id: 11, name: Eleven }
+  - { id: 13, name: Thirteen }
+  - { id: 12, name: Twelve }
+matcher: { mode: subset, arrayOrder: any }
+```
+
+The defaults can be written out. `mode: strict` and `arrayOrder: ordered` say "compare exactly, in this order" even in a suite whose `matcher:` defaults in `suite.config.yaml` relax matching, because a test's own setting wins over the suite's:
+
+```yaml
+matcher:
+  mode: strict
+  arrayOrder: ordered
+```
+
+- `ignore`, `pattern` and `semantic` keep working in both modes, and run before the comparison.
+- **Failures stay field-level.** An expected element with no exact counterpart is paired with the response element that shares the most values, and the difference is shown field by field, after a line that names the element (`expected element {"id":1,"n":"a"} has no exact counterpart; its closest match in the response is {"id":1,"n":"X"}`, then `[0].n  expected "a"  actual "X"`). An element that has no similar counterpart is reported on its own: `Array 'items': expected element has no counterpart in the response: {"id":3}`, or `the response has an element that was not expected`.
+- **A moved element** in the default position-by-position comparison is named: `an element moved: response position 0, expected position 2`, so a reordered array is not reported as a cascade of changed ids. Set `arrayOrder: any` if the order does not matter.
+- An unknown value (`mode: loose`) fails when the file is loaded, naming the key and the allowed values.
+
+📄 Live example: [`User.IntegrationTests/TestCase/13-subset-and-array-order.yaml`](../example/User.IntegrationTests/TestCase/13-subset-and-array-order.yaml)
+
+---
+
+## Header matchers
+
+`matcher.headers` applies `pattern` and `semantic` to **response headers** instead of body fields. Keys are header names (case-insensitive); the rules reuse the same regular expressions and the same matcher registry, built-in and custom, as the body rules:
+
+```yaml
+matcher:
+  headers:
+    pattern:
+      Location: '^/api/user/\d+$'
+    semantic:
+      X-Request-Id: isUuid
+```
+
+A header named here is validated by its rule alone, and a rule for a header the response does not carry fails as missing. Header values are text: matchers that need a number (`greaterThan`, `lessThan`) do not apply. See [Response headers](./test-file-format.md#response-headers).
+
+---
+
 ## Custom matchers
 
 For domain-specific assertions (e.g., proprietary ID formats, enum values), register additional matchers in your fixture. Custom matchers follow the same `name` or `name(param)` syntax in the DSL.
@@ -378,6 +519,7 @@ _suite = SuiteBootstrapper.ForIntegration("suite.config.yaml",
 | `ignore` | Remove field from diff | `"ignore": ["id", "createdAt"]` |
 | `pattern` | Regex validation | `"pattern": { "id": "^[0-9]+$" }` |
 | `*` segment | Match field across every array element | `"ignore": ["errors__*__path"]` |
+| `headers.pattern` / `headers.semantic` | Validate a response header | `"headers": { "pattern": { "Location": "^/api/" } }` |
 | `isUuid` | UUID format | `"id": "isUuid"` |
 | `isIsoDate` | Date only | `"dob": "isIsoDate"` |
 | `isIsoDateTime` | Datetime with/without tz | `"createdAt": "isIsoDateTime"` |
@@ -390,4 +532,7 @@ _suite = SuiteBootstrapper.ForIntegration("suite.config.yaml",
 | `lessThan(n)` | Numeric < n | `"age": "lessThan(150)"` |
 | `hasLength(n)` | Exact length | `"zip": "hasLength(5)"` |
 | `hasLength(min,max)` | Length within range (inclusive) | `"name": "hasLength(1,100)"` |
+| `contains(x)`, `startsWith(x)`, `oneOf(a,b)` | Text or choice checks | `"role": "oneOf(admin,user)"` |
+| `isUrl`, `isBoolean` | URL / boolean type | `"site": "isUrl"` |
+| `assert` | JSONPath + operators over body, headers, status | `"assert": [{ "path": "$.body.age", "gt": 18 }]` |
 | Custom | Domain-specific | `"ref": "isDomainId"` |

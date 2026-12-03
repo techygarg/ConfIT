@@ -28,6 +28,8 @@ component:
     # enableLogs: true      # print every request WireMock receives, and whether it matched
   folders:
     response: responses
+    requestBody: TestCase/Request     # where bodyFromFile reads request bodies
+    responseBody: TestCase/Response   # where bodyFromFile reads expected bodies
   filter:
     strategy: tags
     envVariable: TEST_TAGS
@@ -40,9 +42,11 @@ component:
   startup:
     mode: command
     command: dotnet run --no-build --project ../../../../User.Api --launch-profile ComponentTest
+    env:                                  # optional: added to the launched process's environment
+      JustAnotherService__TimeoutMs: "1000"
     readiness:
       port: 5170
-      timeoutSeconds: 60
+      timeoutSeconds: 60                  # default 30; intervalMs defaults to 500
   api:
     url: http://localhost:5170
   mock:
@@ -86,13 +90,66 @@ integration:
       envVariable: TEST_TAGS
 ```
 
+#### Suite hooks
+
+`hooks.setup` and `hooks.teardown` name DSL files of steps (written like tests: step name -> step) that run once per suite, in the `component:` section or an integration environment:
+
+```yaml
+integration:
+  local:
+    api:
+      url: http://localhost:5170
+    hooks:
+      setup: Hooks/setup.yaml          # before the suite's first test
+      teardown: Hooks/teardown.yaml    # when the suite is disposed
+```
+
+- **Setup** runs right after the suite is built (after `onStarted` for an in-process suite) and before the first test; **teardown** runs when the suite is disposed — after the last test, before the summary prints, while the service under test is still running. Both ignore the tag filter, and their steps appear in the summary as rows.
+- **Variables** a hook step extracts go in the same store as any test's, so a teardown hook can delete what a setup hook created (`{{suiteUserId}}`).
+- **A failed setup step stops the suite from starting**: the error names `hooks.setup`, the file and the step, and whatever the bootstrap had already started (the in-process host, the launched application) is stopped. A failed teardown step is reported in the summary and the rest still run.
+- **A teardown step is skipped, not failed,** when a variable it uses was never defined. A missing or malformed hook file fails the bootstrap before anything starts, naming the config key and the file.
+- **Paths** are relative to the test output folder, like `folders`, and the files live outside the folder `TestReader` scans (`TestCase/`), so they are not also run as tests. Make sure they are copied: list their folder in `ConfITTestFolders` (`TestCase;Hooks`) or add `<None Update>` entries.
+- **Hooks run once per bootstrapped suite, which is once per fixture instance:** a test class using `IClassFixture<TestSuiteFixture>` bootstraps its own suite, so two such classes run the setup hook twice. Keep hook steps idempotent or generated (`{{$randomEmail}}`), and share one fixture across classes (an xUnit collection fixture) if setup must run once. A step that declares `vars` or `extract` must: variable names are process-wide, so a second fixture's setup fails with a collision naming the step.
+- **Only a suite created by `SuiteBootstrapper` runs hooks.** A suite wired by hand gets a file's `teardown:` but no hooks. The hook steps run on the suite's own HTTP client with no filter, through the same pipeline as tests; the hook runner is disposed before the first test starts, so a component suite's mock server port is free.
+
+📄 Live example: [`User.IntegrationTests/Hooks/`](../example/User.IntegrationTests/Hooks) and [`suite.config.yaml`](../example/User.IntegrationTests/suite.config.yaml)
+
+#### `matcher` defaults
+
+How response bodies are compared can be set once for the suite, in the `component:` section or an integration environment, and any test can override it with its own `matcher.mode` / `matcher.arrayOrder`:
+
+```yaml
+component:
+  matcher:
+    mode: subset        # strict (default) | subset
+    arrayOrder: any     # ordered (default) | any
+```
+
+An unknown value fails when the config is loaded, naming the key and the allowed values. See [Relaxed matching](./matchers-and-patterns.md#relaxed-matching-mode-and-arrayorder). Turning `subset` on for a whole suite makes every test ignore extra response fields — do it only for a suite written that way.
+
+📄 Live example: [`06-suite-default-matcher.yaml`](../example/User.ComponentTests.AppLauncher/TestCase/06-suite-default-matcher.yaml) with the `matcher:` block in the AppLauncher [`suite.config.yaml`](../example/User.ComponentTests.AppLauncher/suite.config.yaml)
+
+#### `redactHeaders`
+
+When a test fails, ConfIT prints the request it sent (see [The request that failed](./failure-output.md#the-request-that-failed)). Header values are masked in that output, and a failed header check never quotes them: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the header your `auth` block sets are always masked. List further header names under `redactHeaders`, in the `component:` section or in an integration environment block:
+
+```yaml
+component:
+  redactHeaders:
+    - X-Internal-Secret
+```
+
+Names ignore case. Bodies and URLs are printed as sent, so keep secrets in headers.
+
+📄 Live example: [`User.IntegrationTests/suite.config.yaml`](../example/User.IntegrationTests/suite.config.yaml) (an integration suite sets it per environment, like `hooks`)
+
 #### `${ENV_VAR}` interpolation
 
 Any scalar string value can reference an environment variable with `${VAR_NAME}`. Variables are resolved at load time. If a referenced variable is not set, `SuiteConfiguration` throws with a clear message identifying the field and file.
 
 #### Copy to output
 
-`suite.config.yaml` must be present in the test output directory at runtime. Add this to your `.csproj`:
+`suite.config.yaml` must be present in the test output directory at runtime. A project that references the ConfIT NuGet package gets it there automatically — see [Test files are copied automatically](#test-files-are-copied-automatically). Otherwise add this to your `.csproj`:
 
 ```xml
 <None Update="suite.config.yaml">
@@ -259,20 +316,42 @@ public class TestOutputLogger : ITestOutputLogger
 
 ---
 
-### Copy test files to output
+### Test files are copied automatically
 
-Every test definition file needs `CopyToOutputDirectory` set or `TestReader` won't find it at runtime.
+`TestReader` reads from the build output folder, so every test file must be copied there. The ConfIT NuGet package does it for you: its MSBuild targets copy `suite.config.yaml` and every `.yaml`, `.yml`, `.json` and `.graphql` file under `TestCase/` (any depth, so `TestCase/Request/` and `TestCase/Response/` too) at the same relative paths. A project that references the package needs no `<None Update>` entry for them, and a new file is picked up on the next build.
+
+Only those files are copied: `notes.md` under `TestCase/`, or `appsettings.Tests.json`, are not. List anything else yourself:
 
 ```xml
 <ItemGroup>
-  <None Update="TestCase\user.json">
-    <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-  </None>
-  <None Update="TestCase\user-flows.yaml">
+  <None Update="appsettings.Tests.json">
     <CopyToOutputDirectory>Always</CopyToOutputDirectory>
   </None>
 </ItemGroup>
 ```
+
+Existing explicit `<None Update>` entries keep working, and their own `CopyToOutputDirectory` value wins. Two optional MSBuild properties in your `.csproj` change the behaviour:
+
+| Property | Default | Effect |
+|---|---|---|
+| `ConfITCopyTestFiles` | `true` | `false` turns the automatic copy off: only files you list are copied |
+| `ConfITTestFolders` | `TestCase` | Semicolon-separated folders, relative to the project, replacing the default (`Scenarios;TestCase` keeps both). `suite.config.yaml` is still copied |
+
+```xml
+<PropertyGroup>
+  <ConfITTestFolders>Scenarios</ConfITTestFolders>
+</PropertyGroup>
+```
+
+**Referencing ConfIT as a project, not a package** (for example from a clone of this repository): a `ProjectReference` does not receive the package's targets, so import them yourself, after your item groups:
+
+```xml
+<Import Project="..\..\src\ConfIT\build\ConfIT.targets" />
+```
+
+This relies on the SDK's default item globs, which declare the files as items; a project with `EnableDefaultItems` or `EnableDefaultNoneItems` set to `false` must list its files itself.
+
+📄 Live example: [`User.IntegrationTests/User.IntegrationTests.csproj`](../example/User.IntegrationTests/User.IntegrationTests.csproj) imports the targets and lists no file; [`User.ComponentTests/User.ComponentTests.csproj`](../example/User.ComponentTests/User.ComponentTests.csproj) lists every file explicitly — both setups work.
 
 ---
 
@@ -337,7 +416,9 @@ public class TestSuiteFixture : IDisposable
 | `EnableMockServerLogs` | Print WireMock request logs to the console. Set from YAML with `mock.enableLogs`. Useful when debugging a stub that will not match, or to discover what a service calls — see [Mock Interactions](./mock-interactions.md#discovering-what-a-service-calls). |
 | `RequestBodyFolder` | Folder to resolve `bodyFromFile` paths in request definitions. |
 | `ResponseBodyFolder` | Folder to resolve `bodyFromFile` paths in expected response definitions. |
-| `ApiResponseFolder` | Folder where actual responses are written after each test. |
+| `ApiResponseFolder` | Folder where actual responses are written after each test. An empty response (a `204`) writes no file. |
+| `MatcherMode` / `MatcherArrayOrder` | Suite defaults for `matcher.mode` and `matcher.arrayOrder`, from `matcher:` in the YAML. A test's own setting wins. |
+| `RedactHeaders` | Header names a failure report masks, beyond the always-masked set. Set from YAML with `redactHeaders` — see [`redactHeaders`](#redactheaders). |
 | `CustomMatchers` | Additional named matchers — see [Extending ConfIT](./extending-confit.md#domain-specific-matchers--custommatchers). |
 
 ### `TestSuiteInitializer`

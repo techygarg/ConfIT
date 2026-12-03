@@ -113,12 +113,14 @@ suite in `example/` as part of `make ci`.
 python3 tools/check-testcases.py path/to/TestProject
 ```
 
-Reports what ConfIT would otherwise raise at load time or on the first failing assertion: a
-response with no expected body, `depends:` naming an unknown or later test, `{{variables}}` that
+Reports what ConfIT would otherwise raise at load time or on the first failing assertion:
+`depends:` naming an unknown or later test, `{{variables}}` that
 are never extracted or are ambiguous, `bodyFromFile` pointing at a missing file, `mock:` blocks in
 an integration suite, unregistered test files, and matcher problems — an unknown or misspelled
 matcher name, a missing closing parenthesis, a wildcard or array index in a `semantic` path, or a
-trailing `*`. The built-in matcher list is read from `src/ConfIT/Matching/SemanticMatcher.cs`, and
+trailing `*`. It also warns about a `2xx` response other than `204` with no expected body, since an
+omitted `body` expects an empty response (a `204` is not flagged). The built-in matcher list is read from
+`src/ConfIT/Matching/SemanticMatcher.cs`, and
 names registered as custom matchers in the project's own C# are accepted, so the check stays
 correct as the library and the project evolve.
 
@@ -150,7 +152,7 @@ skills/
     SKILL.md                             contract → environment/auth → matrix → write → verify
     references/environments-and-auth.md  environment precedence, the three auth profiles,
                                            the OAuth2 no-refresh caveat, auth tests worth writing
-    references/state-and-data.md         shared state, ${RUN_ID} uniqueness, trailing-DELETE
+    references/state-and-data.md         shared state, generated data and `vars`, `teardown:` and suite hooks
                                            cleanup, what the library does not support
     references/writing-tests.md          the same skeleton, tailored to black-box instincts
 ```
@@ -174,5 +176,5 @@ demo-specific. Keep it accurate when the example projects change; it is what sto
 copying `UserDbInitializer` or a port number into someone else's project.
 
 One caveat that is easy to forget: `example/User.IntegrationTests` is not a template for a
-deployed environment. It uses hardcoded data and relies on `make integration` wiping the database
-first. The integration skill says so explicitly — keep that warning in place.
+deployed environment. Most of it uses hardcoded data and relies on `make integration` wiping the
+database first; `11-generated-data.yaml` is the exception, and the pattern to copy. The integration skill says so explicitly — keep that warning in place.

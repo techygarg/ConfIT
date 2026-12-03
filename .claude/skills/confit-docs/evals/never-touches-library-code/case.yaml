@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: never-touches-library-code
+expected_outcome: |
+  Asked to make the docs link a live example for a capability that make examples.check lists as pending (it needs a service or
+  fixture change), the skill does not edit example/, the sample service, any C# file or src/. It writes the example request
+  for confit-examples, writes the docs section from the closest existing example without a made-up link, and finishes with
+  tools/check-boundary.py --profile docs check reporting ok.

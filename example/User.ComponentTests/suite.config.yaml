@@ -8,9 +8,13 @@ component:
     url: http://localhost:8888
     # enableLogs: true   # log every request WireMock receives — also how you discover
     #                    # what the service calls: run with no mock: block and read the log
+  # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...).
+  redactHeaders:
+    - X-Api-Key
   folders:
     response: responses
     requestBody: TestCase/Request
+    responseBody: TestCase/Response
   filter:
     strategy: tags
     envVariable: TEST_TAGS

@@ -1,0 +1,168 @@
+# Relaxed matching — `matcher.mode: subset` and `matcher.arrayOrder: any`.
+#
+# By default a response must equal the expectation: every extra field fails the test and arrays are compared
+# by position. Two settings relax that, per test (or for the whole suite with `matcher:` in suite.config.yaml):
+#   mode: subset      fields the expectation does not mention are ignored, at every depth
+#   arrayOrder: any   arrays are matched as multisets, so the order the service returns them in does not matter
+# Arrays keep their length in both: an extra element is still a failure.
+
+CreateUser_ThenAssertOnlyWhatMatters:
+  tags:
+    - subset
+    - rerunnable
+    - user
+  vars:
+    email: "{{$randomEmail}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: subset
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        mode: subset
+      extract:
+        subsetUserId: $.body.id
+
+GetUser_NameAndEmailOnly:
+  # The service also returns id and age; the test names neither.
+  tags:
+    - subset
+    - rerunnable
+    - user
+  depends:
+    - CreateUser_ThenAssertOnlyWhatMatters
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{subsetUserId}}"
+    response:
+      statusCode: 200
+      body:
+        name: subset
+        email: "{{CreateUser_ThenAssertOnlyWhatMatters.email}}"
+      matcher:
+        mode: subset
+
+GetExamples_ReversedList:
+  # /api/examples/1 returns users 11, 12, 13, 14. The expectation lists them backwards, with only their
+  # ids and names, so this needs both settings at once.
+  tags:
+    - subset
+    - array-order
+  api:
+    request:
+      method: GET
+      path: /api/examples/1
+    response:
+      statusCode: 200
+      body:
+        - id: 14
+          name: Fourteen
+        - id: 13
+          name: Thirteen
+        - id: 12
+          name: Twelve
+        - id: 11
+          name: Eleven
+      matcher:
+        mode: subset
+        arrayOrder: any
+
+GetExamples_ReversedListInStrictMode:
+  # Order ignored, but every field still compared: the full objects, backwards.
+  tags:
+    - array-order
+  api:
+    request:
+      method: GET
+      path: /api/examples/1
+    response:
+      statusCode: 200
+      body:
+        - id: 14
+          name: Fourteen
+          email: fourteen@gmail.com
+          age: 14
+        - id: 13
+          name: Thirteen
+          email: thirteen@gmail.com
+          age: 13
+        - id: 12
+          name: Twelve
+          email: telve@gmail.com
+          age: 12
+        - id: 11
+          name: Eleven
+          email: eleven@gmail.com
+          age: 11
+      matcher:
+        arrayOrder: any
+
+GetExamples_ExtendedNestedObject:
+  # /api/examples/4 is /api/examples/3 with an extra field at two depths; subset needs no ignore list for them.
+  tags:
+    - subset
+  api:
+    request:
+      method: GET
+      path: /api/examples/4
+    response:
+      statusCode: 200
+      body:
+        id: 1
+        child1:
+          email: child1@gmail.com
+          age: 20
+          child2:
+            name: test-3
+            pincode: 989898
+        child3:
+          email: child3@gmail.com
+          age: 30
+          child4:
+            name: test-4
+            pincode: 676767
+        child5:
+          email: child5@gmail.com
+          age: 40
+      matcher:
+        mode: subset
+
+GetUsers_ExplicitStrictAndOrdered:
+  # `mode: strict` and `arrayOrder: ordered` are the defaults. Writing them says "compare exactly, in this
+  # order" even in a suite whose `matcher:` defaults in suite.config.yaml relax matching.
+  # The list is in the order the service returns it; a reordered response would fail this test.
+  tags:
+    - relaxed-matching
+  api:
+    request:
+      method: GET
+      path: /api/examples/1
+    response:
+      statusCode: 200
+      body:
+        - id: 11
+          name: Eleven
+          email: eleven@gmail.com
+          age: 11
+        - id: 12
+          name: Twelve
+          email: telve@gmail.com
+          age: 12
+        - id: 13
+          name: Thirteen
+          email: thirteen@gmail.com
+          age: 13
+        - id: 14
+          name: Fourteen
+          email: fourteen@gmail.com
+          age: 14
+      matcher:
+        mode: strict
+        arrayOrder: ordered

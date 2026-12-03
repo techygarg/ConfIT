@@ -16,7 +16,11 @@
         <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="9.0.11"/>
     </ItemGroup>
     <ItemGroup>
-        <PackageReference Include="FluentAssertions" Version="8.10.0"/>
+        <!-- Reaches a PackageReference consumer from both folders: build/ for the project itself and buildTransitive/
+             for a project that gets ConfIT through another package. -->
+        <None Include="build\ConfIT.targets" Pack="true" PackagePath="build\;buildTransitive\"/>
+    </ItemGroup>
+    <ItemGroup>
         <PackageReference Include="JsonDiffPatch.Net" Version="2.5.0"/>
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4"/>
         <PackageReference Include="WireMock.Net" Version="2.8.0"/>

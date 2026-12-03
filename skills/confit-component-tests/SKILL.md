@@ -92,10 +92,17 @@ Component-specific instincts:
   real `name`, `email`, `age`; reach for `semantic`/`ignore` only for genuinely server-generated
   fields such as an id or a timestamp. Fixed literal test data is fine under the same condition —
   do not copy that habit into an integration suite, and do not assume it here without checking.
-  When freshness is not confirmed, use the same run-unique-data approach as integration tests
+  When freshness is not confirmed, use generated data (`{{$randomEmail}}`, `vars`) as integration tests do
   (`confit-integration-tests`' `references/state-and-data.md`).
 - Mocks go in the `mock:` block of the same test. Reuse a repeated response body with a YAML
   anchor rather than restating it.
+- A dependency that fails and then recovers is `responses:` (a list in call order, the last repeating); that the
+  service really called it, and how often, is `verify:` (`count`, or `min`/`max`); a call the test did not declare
+  fails the test with `mock.strict: true`. All three run once, after the last attempt. See
+  `User.ComponentTests/TestCase/15-mock-verification.yaml` and `doc/mock-interactions.md`.
+- A dependency that is slow, drops the line or answers in the wrong format is `delayMs`, `fault` (`emptyResponse` or
+  `malformedChunk`) and `bodyText` + `contentType` on the stub's response, alone or inside `responses:`. Pair a delay
+  with the service's own timeout setting. See `User.ComponentTests/TestCase/16-mock-faults.yaml`.
 
 ## Step 5 — Verify
 
@@ -103,13 +110,15 @@ Component-specific instincts:
 python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
-Catches what ConfIT would otherwise raise at load time or on first failure: a response with no
-expected body, `depends:` naming an unknown or later test, unresolvable `{{variables}}`, unknown
-or malformed matcher names, unregistered test files.
+Catches what ConfIT would otherwise raise at load time or on first failure: `depends:` naming an
+unknown or later test, unresolvable `{{variables}}`, unknown or malformed matcher names,
+unregistered test files. It warns about a `2xx` other than `204` with no expected body — an omitted
+`body` expects an empty response.
 
-Then run the suite. Every new test file needs a `<None Update>` entry with
-`<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime and the
-theory will simply not see it.
+Then run the suite. A new test file under `TestCase/` is copied by the ConfIT package's build targets;
+if this project lists its files with `<None Update>` entries instead (a `ProjectReference` setup, as
+`User.ComponentTests` does), add one with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or
+the file will not exist at runtime and the theory will simply not see it.
 
 When a test fails, work the mock angle first — it is the most common cause in this mode. See
 "Diagnosing" in `references/writing-tests.md`.

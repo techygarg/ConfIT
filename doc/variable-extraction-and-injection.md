@@ -14,6 +14,8 @@ The variable store is shared across all tests in a suite run. Tests within a fil
 
 **Variable names are case-sensitive.** `{{userId}}` and `{{UserId}}` are distinct variables. Whatever name you define in `extract`, use exactly the same casing when injecting. The convention across ConfIT examples is `camelCase` — `userId`, `userEmail`, `requestId`.
 
+Two more sources of values sit beside `extract`: [generators](#generated-values) such as `{{$uuid}}` produce a fresh value each time they are written, and a test's [`vars`](#test-variables-vars) block declares a value once for that test.
+
 ---
 
 ## Extracting Values
@@ -39,7 +41,7 @@ Add an `extract` block inside the `response` section of any test. Each entry map
 }
 ```
 
-Extraction only runs when the test **passes**. If assertions fail, the `extract` block is skipped and nothing is stored.
+Extraction only runs when the test **passes**. If assertions fail, the `extract` block is skipped and nothing is stored. In a test with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) it runs once, on the response of the attempt that passed.
 
 ### Source paths
 
@@ -57,6 +59,8 @@ Examples:
 - `$.body.items[0].id` — first element of an array
 - `$.headers['x-request-id']` — response header (all header names are lowercased)
 - `$.statusCode` — e.g. `201`
+
+A response with no body — a `204`, or a `201` that answers only with a `Location` header — still has a status code and headers, so `$.statusCode` and `$.headers[...]` extract normally. A `$.body...` path matches nothing there and fails the extraction. See [Empty responses](./test-file-format.md#empty-responses).
 
 ---
 
@@ -85,16 +89,18 @@ Reference a stored variable anywhere in a test using `{{varName}}`:
 
 | Location | Example |
 |----------|---------|
-| Request path | `"path": "/api/user/{{userId}}"` |
+| Request path | `"path": "/api/user/{{userId}}"` — inserted as written, not percent-encoded |
 | Request body | `"body": { "id": "{{userId}}" }` |
 | Request headers | `"headers": { "X-User-Id": "{{userId}}" }` |
-| Query params | `"params": { "filter": "{{userEmail}}" }` |
+| Query params | `"params": { "filter": "{{userEmail}}" }` — on `api.request` the value is URL-encoded when the request is sent; a mock interaction's `params` is matched, not sent, and is not encoded |
 | Mock response bodies | `"body": { "ownerId": "{{userId}}" }` |
 | Expected response body | `"body": { "email": "{{userEmail}}" }` |
 
 ### Type preservation
 
-Injection is JSON-aware. If the extracted value is a number and the injection target is a JSON body field, the value stays a number — not `"42"`. In string contexts (path, headers, params) all values are converted to string.
+Injection is JSON-aware. If the extracted value is a number and the injection target is a JSON body field, the value stays a number — not `"42"`. In string contexts (path, headers, params) all values are converted to string. Encoding is a separate step that applies only to `api.request.params`: such a value is URL-encoded as part of the query string, so an extracted value containing `&`, `=` or `#` stays inside its own parameter. A value injected into `path` is inserted as written — see [`params` and the query string](./test-file-format.md#params-and-the-query-string).
+
+📄 Live example: [`User.IntegrationTests/TestCase/09-query-params.yaml` — `SearchUser_ByInjectedEmail`](../example/User.IntegrationTests/TestCase/09-query-params.yaml)
 
 ---
 
@@ -108,6 +114,76 @@ If two tests have both extracted a variable named `userId` and a third test inje
 
 ---
 
+## Generated Values
+
+A suite that runs more than once against an environment that keeps its data — QA, staging — cannot create a user with a fixed email: the second run collides with the first. A **generator** is a value that is computed each time the test runs. It is written `{{$name}}` and works everywhere `{{varName}}` does — request path, params, headers and body, the expected response, and mock interactions.
+
+| Generator | Produces | Type as a whole value |
+|-----------|----------|-----------------------|
+| `{{$uuid}}` | a new UUID | string |
+| `{{$now}}` | the current UTC time, ISO 8601 with milliseconds: `2026-11-23T09:30:15.123Z` | string |
+| `{{$now(+1d)}}` | the current time plus an offset: a sign, an integer and a unit of `s`, `m`, `h` or `d` (`-2h`, `+30m`) | string |
+| `{{$timestamp}}` | the current Unix time in seconds | number |
+| `{{$randomInt(a,b)}}` | a random integer from `a` to `b`, both included | number |
+| `{{$randomString(n)}}` | `n` random letters and digits | string |
+| `{{$randomEmail}}` | a unique address at `example.com`, which satisfies the `isEmail` matcher | string |
+| `{{$runId}}` | an identifier that is the same for every use in one process | string |
+
+```yaml
+CreateUser:
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: "user-{{$randomString(6)}}"   # a longer string: always text
+        email: "{{$randomEmail}}"
+        age: "{{$randomInt(18,65)}}"        # the whole value: sent as a number
+```
+
+- **Every occurrence is fresh.** Two `{{$uuid}}` in one request differ. To use one generated value in several places, put it in [`vars`](#test-variables-vars).
+- **A whole value keeps its type; inside a longer string it is text.** `age: "{{$randomInt(18,65)}}"` sends a JSON number, `"n-{{$randomInt(1,5)}}"` sends a string.
+- **`{{$now}}` is a string, not a date.** To assert a response field that carries a time, use the `isIsoDateTime` semantic matcher or a `pattern`; do not compare it with a generated value.
+- **`{{$runId}}`** is stable for the whole process and differs between processes. Set the `CONFIT_RUN_ID` environment variable to fix it — for example to the CI run number — so that data created by one pipeline run can be found and cleaned up.
+- A name that starts with `$` is always a generator, and it is recognised before any variable lookup. An unknown name, or an argument that cannot be used (`{{$randomInt(5,1)}}`, `{{$randomString(0)}}`), fails the test before the request is sent — see [Error cases](#error-cases).
+
+📄 Live example: [`User.ComponentTests/TestCase/08-generated-data.yaml`](../example/User.ComponentTests/TestCase/08-generated-data.yaml) · [`User.IntegrationTests/TestCase/11-generated-data.yaml`](../example/User.IntegrationTests/TestCase/11-generated-data.yaml)
+
+---
+
+## Test Variables (`vars`)
+
+A `vars` block declares named values once, at the top of a test. They are evaluated in the order written, before anything else in the test is injected, so one var can use an earlier one:
+
+```yaml
+CreateUser:
+  vars:
+    email: "{{$randomEmail}}"
+    login: "login-{{$randomString(5)}}"
+    display: "{{login}} <{{email}}>"
+  mock:
+    interactions:
+      - request: { method: POST, path: /api/demo, body: { email: "{{email}}" } }
+        response: { statusCode: 200, body: { isValid: true } }
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body: { name: "{{login}}", email: "{{email}}", age: 30 }
+    response:
+      statusCode: 201
+      body: {}
+```
+
+The same `email` reaches the mock, the request and, if the response echoes it, the expected response — that is what a generator on its own cannot do.
+
+- **Later tests read them as `{{Test.var}}`**, for example `{{CreateUser.email}}`. They are never reachable by the short name, so they cannot make a short `extract` name ambiguous. Add `depends: [CreateUser]` to a test that reads them, the same as for `extract`.
+- **A test's own var wins** over a same-named variable another test extracted: inside `CreateUser`, `{{id}}` is its own `id`.
+- **They are stored even when the test fails**, unlike `extract`, which only runs when the test passes. A later test that reads `{{CreateUser.email}}` — a cleanup step, for instance — still finds the value.
+- **A name is defined once per test.** A var and an `extract` entry with the same name fail with `VariableCollisionException` before the request is sent. A name written twice inside `vars` is not detected: like any repeated key in a test file, the last one silently replaces the first, so keep the names distinct.
+
+---
+
 ## Environment Variables
 
 Use `${VAR_NAME}` (dollar-brace syntax) to inject static values from the process environment:
@@ -118,7 +194,8 @@ Use `${VAR_NAME}` (dollar-brace syntax) to inject static values from the process
 
 `${...}` and `{{...}}` are distinct namespaces and resolve at different times:
 - `${VAR}` — resolved from environment at suite start (static)
-- `{{varName}}` — resolved from extracted test data at execution time (dynamic)
+- `{{varName}}` and `{{Test.var}}` — resolved from extracted values and the test's `vars` at execution time (dynamic)
+- `{{$generator}}` — computed at execution time, once per occurrence
 
 ---
 
@@ -178,6 +255,10 @@ GetUserById:
 | `{{userId}}` referenced but no test has extracted it yet | `UndefinedVariableException` — points to the likely source test |
 | Same short name extracted by two different tests and used without a prefix | `AmbiguousVariableException` — suggests `{{TestName.userId}}` |
 | Same test tries to extract the same variable name twice | `VariableCollisionException` — variable names per test must be unique |
+| The same name in both `vars` and `extract` of one test | `VariableCollisionException` |
+| `{{$uuidd}}` — a `$name` that is not a generator | `InvalidGeneratorException` — names the generator and lists the supported ones; the request is not sent |
+| A generator argument that cannot be used: `{{$randomInt(5,1)}}`, `{{$randomString(0)}}`, `{{$now(1d)}}` | `InvalidGeneratorException` — names the generator and states the problem |
+| `{{OtherTest.email}}` where `OtherTest` has no such var, or `{{email}}` for another test's var | `UndefinedVariableException` |
 | `${ENV_VAR}` referenced but the environment variable is not set | `UndefinedVariableException` — check your environment |
 
 ---

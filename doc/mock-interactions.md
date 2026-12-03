@@ -109,8 +109,12 @@ The `response` object declares what WireMock returns when the request matches.
 | `bodyFromFile` | string | Load the response body from a file — see [test-file-format.md](./test-file-format.md) |
 | `override` | object | Deep-merge on top of `bodyFromFile` — see [test-file-format.md](./test-file-format.md) |
 | `headers` | object | Additional response headers to include |
+| `bodyText` | string | A text or XML body, sent as written — see [Text and XML stubs](#text-and-xml-stubs) |
+| `contentType` | string | The stub's `Content-Type` — see [Text and XML stubs](#text-and-xml-stubs) |
+| `delayMs` | integer | Wait this many milliseconds before answering — see [Slow and broken dependencies](#slow-and-broken-dependencies) |
+| `fault` | string | Drop the connection instead of answering: `emptyResponse` or `malformedChunk` |
 
-`Content-Type: application/json` is always added automatically. Headers declared in `headers` are merged on top of it.
+The `Content-Type` is `contentType` when set, otherwise the one in the stub's own `headers`, otherwise `application/json` — so every JSON stub is unchanged, and a stub is never forced to JSON against its own header. Setting both `contentType` and a `Content-Type` header is an error.
 
 **Example — return a specific status with a body and custom header:**
 
@@ -129,6 +133,122 @@ The `response` object declares what WireMock returns when the request matches.
 ```
 
 📄 Live example: [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)
+
+---
+
+## Slow and broken dependencies
+
+A dependency that never fails or slows down is not the dependency you have. Two fields on a mock response (a stub's `response`, or an entry of `responses`) make a stub behave like the real thing on a bad day:
+
+```yaml
+- request: { method: GET, path: /api/demo }
+  response:
+    statusCode: 200
+    delayMs: 1500            # answer after 1.5 s
+- request: { method: GET, path: /api/other }
+  response:
+    fault: emptyResponse     # drop the connection before any byte of a response
+- request: { method: GET, path: /api/cut }
+  response:
+    fault: malformedChunk    # send the start of a response, then drop the connection
+```
+
+- **`delayMs`** waits that long from receiving the request until the response starts; `0` or absent adds nothing. A delay also applies to a `fault` (slow, then dropped). Use it with the service's own timeout: a stub slower than the timeout shows what the service does when it gives up.
+- **`fault: emptyResponse`** drops the connection before any byte of a response; **`fault: malformedChunk`** sends the status line and the start of the body, then drops it. Either way the service's HTTP client reports a **failed call**, not a response, which is the path a timeout-and-fallback or error-mapping branch takes. A faulted call needs no `statusCode`, and `fault` cannot be combined with `body` or `bodyText`.
+- **What the client sees:** both faults abort the connection from the server side, so the call fails, but which failure the client reports depends on timing and on the client (for .NET an `HttpRequestException`, or an `IOException` while the body is read). A connection reset can reach the client before the start of the response does, so `malformedChunk` may fail while the headers are read rather than the body. There is no separate fault that guarantees a TCP reset or a particular exception; write the service's test against the *outcome* (a 502, a fallback), not the exception. WireMock.Net 2.8's own fault types were not used: they answer a normal `200` (an empty body, or garbage bytes), so a service would handle them as responses; ConfIT aborts the connection itself.
+- A faulted or delayed call is still counted by [`verify`](#checking-what-the-service-called--verify) and by `strict` mode, except that the server records a *delayed* call only once it has answered, so a test that gives up before then should not `verify` that stub.
+- Both work inside `responses`: a sequence can be slow and then fast, or faulty and then healthy, which is how a dependency that fails once and recovers is written.
+- `delayMs` below 0, an unsupported `fault` (the error names the supported ones), `fault` with a body, and `body` together with `bodyText` fail the test before any request, naming the interaction. They belong to mock responses only: on `api.response` they fail the test with an error naming the field.
+
+📄 Live example: [`User.ComponentTests/TestCase/16-mock-faults.yaml`](../example/User.ComponentTests/TestCase/16-mock-faults.yaml) — `CreateUser_DependencyTooSlow`, `CreateUser_DependencyKeepsDroppingTheConnection` and `CreateUser_DependencyDropsOnceThenRecovers`
+
+## Text and XML stubs
+
+A stub answers JSON unless told otherwise. For a dependency that answers with plain text or XML, give the text as `bodyText` and its type as `contentType`:
+
+```yaml
+- request: { method: GET, path: /api/health }
+  response:
+    statusCode: 200
+    contentType: text/plain
+    bodyText: OK                       # sent as OK, not as the JSON string "OK"
+- request: { method: GET, path: /api/user/7 }
+  response:
+    statusCode: 200
+    contentType: application/xml
+    bodyText: "<user><id>7</id></user>"
+```
+
+- `bodyText` is sent as written and takes `{{variables}}` like any mock body. A stub has one body: `body` and `bodyText` together is an error.
+- Set `contentType` whenever you use `bodyText`: without it the stub is served as `application/json`, like every stub that sets no type.
+- Setting the type through `headers: { Content-Type: text/csv }` works too, and is no longer overwritten with JSON.
+
+📄 Live example: [`User.ComponentTests/TestCase/16-mock-faults.yaml`](../example/User.ComponentTests/TestCase/16-mock-faults.yaml) (also run against the service as a real process in [`User.ComponentTests.AppLauncher/TestCase/05-mock-faults.yaml`](../example/User.ComponentTests.AppLauncher/TestCase/05-mock-faults.yaml))
+
+## Serving several responses in order — `responses`
+
+A stub that always answers the same way cannot exercise a service's retry or fallback logic. Give an interaction `responses` instead of `response`: a list, served in call order, where the **last entry repeats** once the list is used up.
+
+```yaml
+- request:
+    method: GET
+    path: "/api/demo/{{email}}"
+  responses:
+    - statusCode: 500                  # the first call: the dependency fails
+    - statusCode: 200                  # every call after: it recovers
+      body:
+        isValid: true
+```
+
+- Each entry has the same fields as `response`, including `bodyFromFile`, `override`, `headers` and `{{variables}}`.
+- Two interactions with `responses` advance independently, and a test always starts at the first entry: the position resets with the mock server before every test.
+- An interaction has **either** `response` **or** `responses`; both, or an empty list, fail the test before any request is sent, naming the interaction.
+
+📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) — `CreateUser_DependencyFailsOnce` (a 500 then a 200 from one stub)
+
+## Checking what the service called — `verify`
+
+A component test normally asserts what the service *answered*. `verify` asserts what it *did*: how many times it called a stub.
+
+```yaml
+- request: { method: GET, path: /api/demo/a@b.c }
+  responses: [ { statusCode: 500 }, { statusCode: 200, body: { isValid: true } } ]
+  verify:
+    count: 2                    # exactly twice; 0 means "never called"
+- request: { method: POST, path: /api/demo }
+  response: { statusCode: 200, body: { isValid: true } }
+  verify:
+    min: 1                      # a range: min and/or max
+    max: 3
+    body:                       # count only calls that carried this body …
+      email: a@b.c
+    headers:                    # … and these headers
+      X-Tenant: blue
+```
+
+- Give `count`, **or** `min` and/or `max` — not both kinds, and at least one. A stub with no `verify` is never checked for how often it was called.
+- `body` and `headers` narrow *which calls are counted*: only calls that matched the stub **and** carry them (the body is matched the same way a stub's request body is). The stub can answer many calls while the test asserts how many carried a particular body.
+- A wrong count fails the test with the stub named and both numbers: `Mock call count for GET /api/demo: expected 2 calls, got 1`. The mock checks join the status, header and body failures in the **one** failure list, so a single run reports everything wrong.
+- The checks run **once, after the last attempt**: with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) the calls of every attempt are counted together, so a retry can never be used to reach a `verify` count.
+
+📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) — `CreateUser_VerifyCountRestrictedToABody`
+
+## `strict` — fail on a call no stub matched
+
+```yaml
+mock:
+  strict: true
+  interactions:
+    - request: { method: GET, path: /api/demo }
+      response: { statusCode: 200, body: { isValid: true } }
+```
+
+With `strict: true` any outbound request that matches **no** stub fails the test, listing the request (method, path and query, with a count when it repeats) and naming the **closest stub**: `Unmatched outbound request: GET /api/other?x=1 — closest stub: GET /api/demo`. A request that matches a stub's path but not its method, query, headers or body is unmatched too, which is how a typo in a stub shows up.
+
+- Strict mode does not make an *uncalled* stub fail; use `verify` with a count for that.
+- It applies only to a test that has a `mock:` block. A test with no `mock:` block keeps the behaviour in [What happens when no mock matches](#what-happens-when-no-mock-matches).
+
+📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) (also run as a real process in [`User.ComponentTests.AppLauncher/TestCase/04-mock-verification.yaml`](../example/User.ComponentTests.AppLauncher/TestCase/04-mock-verification.yaml))
 
 ---
 
@@ -251,7 +371,7 @@ This is the primary reason to prefer YAML when a test has several interactions s
 
 ## What happens when no mock matches
 
-If the service makes an outbound call that does not match any declared interaction, WireMock returns a `404` response with no body. The service will handle that response however it is coded — but in most cases the test will fail on the `api.response` assertion, reporting an unexpected status code or body.
+If the service makes an outbound call that does not match any declared interaction, WireMock returns a `404` response with no body. The service will handle that response however it is coded — but in most cases the test will fail on the `api.response` assertion, reporting an unexpected status code or body. To make an undeclared call fail the test directly, with the call named, set [`mock.strict`](#strict--fail-on-a-call-no-stub-matched).
 
 This is the intended behaviour: an unmatched call surfaces immediately as a test failure rather than silently passing or hanging. To diagnose it, set `enableLogs` on the `mock:` block — WireMock will print each incoming request and whether it matched a stub.
 
@@ -295,3 +415,10 @@ Each unmatched entry is one outbound call, with its method, path, query and body
 | `response.bodyFromFile` | interaction | no | Load response body from file |
 | `response.override` | interaction | no | Merge on top of `bodyFromFile` |
 | `response.headers` | interaction | no | Additional headers to return |
+| `responses` | interaction | no | Instead of `response`: a list served in call order, the last repeating |
+| `verify.count` / `min` / `max` | interaction | no | How many times the service must have called the stub |
+| `verify.body` / `headers` | interaction | no | Count only calls carrying these |
+| `mock.strict` | mock | no | Fail the test on any call no stub matched |
+| `delayMs` | response | no | Wait before answering, in milliseconds |
+| `fault` | response | no | `emptyResponse` or `malformedChunk`: drop the connection |
+| `bodyText` / `contentType` | response | no | A text or XML body and its `Content-Type` |

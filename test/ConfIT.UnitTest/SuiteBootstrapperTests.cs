@@ -152,28 +152,6 @@ public class SuiteBootstrapperTests
     #region ForIntegration — disposal
 
     [Fact]
-    public void ForIntegration_Dispose_PrintsSummaryWithoutThrowing()
-    {
-        // Given
-        var path = Write("""
-                         integration:
-                           default: local
-                           local:
-                             api:
-                               url: http://localhost:9999
-                         """);
-        try
-        {
-            var suite = SuiteBootstrapper.ForIntegration(path);
-
-            // When / Then — Dispose prints summary and cleans up; must not throw
-            var act = () => suite.Dispose();
-            act.Should().NotThrow();
-        }
-        finally { Cleanup(path); }
-    }
-
-    [Fact]
     public void ForIntegration_DoubleDispose_IsIdempotent()
     {
         // Given

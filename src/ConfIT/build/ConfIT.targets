@@ -1,0 +1,39 @@
+<Project>
+  <!--
+    Copies a ConfIT suite's test files to the output folder, so a project that references the ConfIT package needs no
+    <None Update> entry per file. Without this, a file that is not listed is not copied and `dotnet test` finds fewer
+    tests, or none, without an error.
+
+    Copied, at the same relative path: every .yaml, .yml, .json and .graphql file under the test folders (any depth),
+    and suite.config.yaml in the project directory. Nothing else.
+
+    ConfITCopyTestFiles   "false" turns this off. Default: true.
+    ConfITTestFolders     Semicolon-separated folders, relative to the project directory, replacing the default.
+                          Default: TestCase.
+
+    The files must already be None or Content items, which the SDK's default globs make them; this only sets
+    CopyToOutputDirectory on them (PreserveNewest, and only where none is set, so an explicit entry keeps its own
+    value). It declares no item, so it cannot raise a duplicate-item error.
+
+    NuGet imports this file for a PackageReference. A ProjectReference does not receive it: import it explicitly.
+  -->
+  <PropertyGroup>
+    <ConfITCopyTestFiles Condition="'$(ConfITCopyTestFiles)' == ''">true</ConfITCopyTestFiles>
+    <ConfITTestFolders Condition="'$(ConfITTestFolders)' == ''">TestCase</ConfITTestFolders>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(ConfITCopyTestFiles)' != 'false'">
+    <_ConfITTestFolder Include="$(ConfITTestFolders)" />
+    <_ConfITTestFile Include="@(_ConfITTestFolder->'%(Identity)/**/*.yaml');@(_ConfITTestFolder->'%(Identity)/**/*.yml');@(_ConfITTestFolder->'%(Identity)/**/*.json');@(_ConfITTestFolder->'%(Identity)/**/*.graphql');suite.config.yaml" />
+
+    <None Update="@(_ConfITTestFile)">
+      <CopyToOutputDirectory Condition="'%(CopyToOutputDirectory)' == ''">PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <Content Update="@(_ConfITTestFile)">
+      <CopyToOutputDirectory Condition="'%(CopyToOutputDirectory)' == ''">PreserveNewest</CopyToOutputDirectory>
+    </Content>
+
+    <_ConfITTestFile Remove="@(_ConfITTestFile)" />
+    <_ConfITTestFolder Remove="@(_ConfITTestFolder)" />
+  </ItemGroup>
+</Project>

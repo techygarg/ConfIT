@@ -100,7 +100,11 @@ public class SignedRequestProcessor : ITestProcessor
 
 ### `After(TestApi testApi, JToken actualResponse)`
 
-Called after the HTTP response is received, before assertions run. `actualResponse` is the parsed JSON body. Use `After` for side effects: writing response data to a shared store, triggering an audit log, or capturing state for diagnostics. It fires regardless of whether the test will pass or fail — do not treat it as a success callback.
+Called after the HTTP response is received, before assertions run. `actualResponse` is the parsed JSON body — JSON null when the response is empty (a `204`), and the raw text as a string when the body is text (or contradicts its JSON/XML content type); an XML body is its converted JSON object ([Non-JSON responses](./test-file-format.md#non-json-responses)). Use `After` for side effects: writing response data to a shared store, triggering an audit log, or capturing state for diagnostics. It fires regardless of whether the test will pass or fail — do not treat it as a success callback.
+
+In a test with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts), `Before` is called once, before the first attempt, and `After` once, with the response of the attempt that ended the loop. A retried test that passes before its last attempt runs `After` after the verification that passed it, so a change `After` makes to the body can't affect that verification; on the last attempt, and in every test without `retry`, `After` still runs first.
+
+The pacing settings (`api.retry`, `delayBeforeMs`, `delayAfterMs`, `request.timeoutMs`) are read and validated before `Before` runs, so changing them inside `Before` has no effect, and a method it changes is not checked until the request is sent.
 
 ### Factory pattern
 
@@ -156,6 +160,47 @@ Context = new TestSuiteContext(
 ```
 
 If no test in a suite needs a processor, pass `null` — this is the common case and both example suites do exactly that.
+
+---
+
+## Overriding `BaseTest`
+
+Your test class derives from `BaseTest`, so it can change how a test runs by overriding the members the base class marks `protected virtual`. Reach for these only when the declarative options (matchers, `assert`, `extract`, `retry`, hooks) can't say what you need.
+
+| Member | Called | Default behaviour | Override to |
+|---|---|---|---|
+| `Execute(string testName, JToken test, string? sourceFile)` | once per test, from your `[Theory]` | loads the test's body files, then calls the `TestCase` overload | wrap every test: time it, log around it, run extra setup |
+| `Execute(string testName, TestCase testCase, string? sourceFile)` | once per test, after its files are loaded | skips the test (cleanup of a file that did not run, an unmet `depends:`, the filter), otherwise runs the pipeline | add a skip rule, or inspect the resolved `TestCase` |
+| `Verify(HttpResponseMessage response, JToken actual, JToken expected, TestApi testApi)` | once per attempt: once for a normal test, up to `attempts` times with `api.retry` | checks the status, the listed headers, the assertions and the body, and throws one `ConfITAssertionException` listing every failure | add a check ConfIT can't express, or replace the verdict |
+| `SaveApiResponse(string folder, string testName, JToken response)` | once, after a test passed | writes `<testname>.json`, `.txt` or `.xml` under the configured response folder; nothing for an empty body or when no folder is set | redirect or redact the saved responses |
+| `Dispose()` | when the fixture is disposed | disposes the mock server | release your own resources (call `base.Dispose()`) |
+
+```csharp
+public class UserTests : BaseTest, IClassFixture<TestSuiteFixture>
+{
+    // ...constructor and [Theory] as usual...
+
+    protected override void Verify(HttpResponseMessage response, JToken actual, JToken expected, TestApi testApi)
+    {
+        base.Verify(response, actual, expected, testApi);          // the checks the test declares
+
+        if (response.Headers.Contains("X-Debug"))                  // a rule of your own
+            throw new ConfITAssertionException(new[] { "X-Debug must not be sent outside development" });
+    }
+}
+```
+
+**What an override must keep doing**
+
+- **Call `base.Verify`, or throw `ConfITAssertionException`.** An exception from `Verify` means "this attempt failed": the test fails, or, with `api.retry`, is tried again. An override that returns without checking turns every test green.
+- **Mock checks are not in `Verify`.** `verify:` and `mock.strict` are judged once, after the last attempt, outside `Verify`, so an override can't switch them off.
+- **Keep it fast and repeatable.** With `retry`, `Verify` runs once per attempt; it should not change state.
+
+**The failure type.** ConfIT references no assertion or test framework. A failed verification is a `ConfITAssertionException` (an `Exception`), which every test framework reports as a failure. Its `Failures` list holds each failure and its message joins them: one failure is the message on its own, several read `N verification failures:` followed by a numbered list, and a test that used up its retries starts with `Failed after N attempts. The last attempt:` (see [Reading failure output](./failure-output.md#when-the-attempts-run-out)). Earlier versions brought FluentAssertions into your project transitively; if your own tests use it, add the reference yourself ([Upgrading](./upgrading.md)).
+
+No example suite overrides these members, because the example test classes stay minimal on purpose. The behaviour above is pinned by `VerifyOverrideTests`.
+
+📄 Pinned by: [`ConfIT.UnitTest/Pipeline/VerifyOverrideTests.cs`](../test/ConfIT.UnitTest/Pipeline/VerifyOverrideTests.cs)
 
 ---
 

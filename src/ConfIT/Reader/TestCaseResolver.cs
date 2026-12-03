@@ -20,6 +20,7 @@ public static class TestCaseResolver
         {
             HydratePayload(interaction.Request,  requestFolder);
             HydratePayload(interaction.Response, responseFolder);
+            interaction.Responses?.ForEach(entry => HydratePayload(entry, responseFolder));
             HydrateGraphql(interaction.Request, requestFolder);
         });
 

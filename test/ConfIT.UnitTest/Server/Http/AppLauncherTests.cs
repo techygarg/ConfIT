@@ -139,12 +139,8 @@ public class HttpReadinessProbeTests
     [Fact]
     public void TryProbe_ServerReturns200_ReturnsTrue()
     {
-        var port = TestPort.GetFree();
-        var url  = $"http://localhost:{port}/";
-
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(url);
-        listener.Start();
+        var (listener, url) = TestPort.StartHttpListener();
+        using var _ = TestPort.CloseQuietly(listener);
 
         Task.Run(() =>
         {
@@ -162,12 +158,8 @@ public class HttpReadinessProbeTests
     [Fact]
     public void TryProbe_ServerReturns500_ReturnsFalse()
     {
-        var port = TestPort.GetFree();
-        var url  = $"http://localhost:{port}/";
-
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(url);
-        listener.Start();
+        var (listener, url) = TestPort.StartHttpListener();
+        using var _ = TestPort.CloseQuietly(listener);
 
         Task.Run(() =>
         {
@@ -193,6 +185,47 @@ public class HttpReadinessProbeTests
 
 internal static class TestPort
 {
+    /// <summary>
+    ///     Starts an <see cref="HttpListener" /> on a free port. Between <see cref="GetFree" /> and the bind another
+    ///     process can be handed the same port — the net9.0 and net10.0 test hosts run in parallel — so a bind that
+    ///     loses that race tries another port instead of failing the test.
+    /// </summary>
+    internal static (HttpListener Listener, string Url) StartHttpListener()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var url      = $"http://localhost:{GetFree()}/";
+            var listener = new HttpListener();
+            listener.Prefixes.Add(url);
+
+            try
+            {
+                listener.Start();
+                return (listener, url);
+            }
+            catch (HttpListenerException) when (attempt < 10)
+            {
+                CloseQuietly(listener).Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Closes a listener when disposed, and never throws. Closing an <see cref="HttpListener" /> re-opens its endpoint
+    ///     to remove the prefix, which fails with "Address already in use" when the other target framework's test host
+    ///     has taken the port in the meantime; a failed cleanup is not a failed test.
+    /// </summary>
+    internal static IDisposable CloseQuietly(HttpListener listener) => new QuietClose(listener);
+
+    private sealed class QuietClose(HttpListener listener) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { listener.Close(); }
+            catch (HttpListenerException) { /* the port was taken by another test host */ }
+        }
+    }
+
     internal static int GetFree()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

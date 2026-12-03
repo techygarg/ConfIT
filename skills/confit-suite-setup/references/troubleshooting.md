@@ -12,19 +12,32 @@ Working configurations for every case below live in `<root>/example/`; the prose
 
 ### The run reports zero tests
 
-`TestReader` reads from the **build output directory**, not the source tree. A test file with no
-`.csproj` entry does not exist at runtime.
+`TestReader` reads from the **build output directory**, not the source tree. A test file that is
+not copied there does not exist at runtime. Confirm what actually shipped by listing the
+`TestCase` folder under the project's build output.
+
+The ConfIT **NuGet package copies `suite.config.yaml` and everything under `TestCase/`** (`.yaml`,
+`.yml`, `.json`, `.graphql`, any depth) by itself, so a project that installed the package needs no
+entry per file. If the folder is empty or missing, check, in order:
+
+1. The project references ConfIT with a `PackageReference` — a `ProjectReference` does not receive the
+   package's targets, so add `<Import Project="…\src\ConfIT\build\ConfIT.targets" />`.
+2. `ConfITCopyTestFiles` is not `false`, and `ConfITTestFolders` (default `TestCase`) names the folder
+   the files are in.
+3. The SDK's default items are on (`EnableDefaultItems` / `EnableDefaultNoneItems` not `false`).
+4. The file has one of the four extensions — `notes.md` and `appsettings.Tests.json` are not copied.
+
+If the files arrive but **flat** in the output folder (no `TestCase/` subfolder), the project directory is
+reached through a symbolic link: MSBuild drops the folder part of globbed items there. Build from the
+real path (`cd -P`).
+
+Anything the targets do not cover needs an explicit entry, which always keeps working:
 
 ```xml
-<None Update="TestCase\01-lifecycle.yaml">
+<None Update="appsettings.Tests.json">
   <CopyToOutputDirectory>Always</CopyToOutputDirectory>
 </None>
 ```
-
-Confirm what actually shipped by listing the `TestCase` folder under the project's build output.
-The same applies to `suite.config.yaml`, the in-process settings file, and every `bodyFromFile`
-fixture. `PreserveNewest` is fine until an edit lands with an older timestamp — prefer `Always`
-for test data.
 
 ### `Suite config file not found`
 
@@ -155,6 +168,10 @@ variable and makes CI unable to switch — prefer leaving it unset.
 Check the target framework against the `TargetFrameworks` in `<root>/src/ConfIT/ConfIT.csproj`.
 Also confirm every file the suite reads is committed *and* registered — a locally present file
 that was never added to git produces "no tests discovered" only on the CI machine.
+
+### A failing test shows the request, and a secret is visible
+
+A failing test prints the request it sent, with `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the `auth` block's header masked as `***`. Any other secret header: list its name under `redactHeaders` in `suite.config.yaml` (`component:` or the integration environment). Bodies and URLs are printed as sent — move secrets into headers.
 
 ### Where to look first
 

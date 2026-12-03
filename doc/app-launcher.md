@@ -134,6 +134,8 @@ component:
     # Unix/macOS: target only the LISTENING server — not all processes with the port open:
     stopCommand: lsof -ti :5170 -sTCP:LISTEN | xargs kill -9
     # Windows:    taskkill /F /IM User.Api.exe
+    env:                                    # added to the launched process's environment (optional)
+      JustAnotherService__TimeoutMs: "1000"
     readiness:
       port: 5170          # TCP probe — app is ready when port 5170 responds
       timeoutSeconds: 60  # allow time for dotnet build on first run
@@ -148,6 +150,8 @@ component:
     strategy: tags
     envVariable: TEST_TAGS
 ```
+
+**`env`** adds variables to the launched process's environment, on top of what it inherits. The app reads them as configuration, so a suite can set a value the application would otherwise take from its own settings without a separate settings file: here `JustAnotherService__TimeoutMs` becomes the setting `JustAnotherService:TimeoutMs` (.NET maps a double underscore to the `:` separator). Values are text, so quote numbers. The example suite relies on it: a stub delayed by 1.5 s must time out the call, and with `env` set higher the "dependency too slow" test fails.
 
 The `command` path is relative to the test output directory (e.g., `bin/Debug/net10.0/`). Use `--no-build` only after a separate pre-build step — see [Makefile Pre-Build Pattern](#makefile-pre-build-pattern).
 
@@ -215,7 +219,7 @@ In both cases `AppLauncher` waits for the port to be bindable before `Dispose()`
 
 ## Readiness Probes
 
-Exactly one probe type must be specified per `readiness` block.
+Exactly one probe type must be specified per `readiness` block. `timeoutSeconds` defaults to 30 and `intervalMs` to 500 for both types; the first run of a service that builds before it starts usually needs a larger `timeoutSeconds`.
 
 **TCP probe** — waits until a TCP connection to `localhost:<port>` is accepted. Use when the application does not expose a health endpoint.
 
@@ -238,6 +242,17 @@ readiness:
 Both probe types check on each interval whether the process has already exited. If it has, `AppLauncherException` is thrown immediately with the exit code and any captured output — no need to wait for the full timeout.
 
 When using the HTTP probe URL form, `AppLauncher` also extracts the port from the URL and verifies it is free before starting the process. The TCP probe always does this check.
+
+---
+
+## Suite hooks in command mode
+
+`hooks.setup` and `hooks.teardown` work the same way as in an in-process suite ([Suite hooks](./suite-setup.md#suite-hooks)), with the process in the middle:
+
+- **Setup** runs after the readiness probe has passed and the HTTP client exists, so the application is up and its API can be used to create records.
+- **Teardown** runs when the suite is disposed, **before** the process is stopped, so cleanup steps can still call it.
+- Both run once **per fixture instance**, and both ignore the tag filter.
+- A failed setup step stops the suite, and the launched process is stopped with it.
 
 ---
 

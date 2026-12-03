@@ -1,0 +1,138 @@
+# bodyFromFile and override — keep a request or an expected response body in a fixture file, and vary it per test.
+#
+# `bodyFromFile` loads the body from a file; `override` deep-merges fields on top of it, so a variation states only
+# what differs. Request bodies are read from TestCase/Request/, expected response bodies from TestCase/Response/.
+# The integration suite shows the same feature against a real service (04-body-fixtures.yaml).
+
+CreateUser_WithRequestBodyFromFile:
+  # The request body comes from Request/create-user.json — no inline body.
+  tags:
+    - fixtures
+    - bodyFromFile
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: /api/demo/fixture@test.com
+        response:
+          statusCode: 200
+          body: &fixture_valid
+            isValid: true
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: fixture@test.com
+        response:
+          statusCode: 200
+          body: *fixture_valid
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: fixture@test.com
+        response:
+          statusCode: 200
+          body: *fixture_valid
+  api:
+    request:
+      method: POST
+      path: /api/user
+      bodyFromFile: create-user.json
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        fixtureUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+GetUser_WithResponseBodyFromFile:
+  # The expected response comes from Response/user.json. Its name, email and age can only match
+  # if the fixture file's request body reached the service.
+  tags:
+    - fixtures
+    - bodyFromFile
+  depends:
+    - CreateUser_WithRequestBodyFromFile
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{fixtureUserId}}"
+    response:
+      statusCode: 200
+      bodyFromFile: user.json
+      matcher:
+        ignore:
+          - id
+
+CreateUser_WithRequestBodyOverride:
+  # The same request file; `override` changes only the email and the age. The name is inherited.
+  tags:
+    - fixtures
+    - bodyFromFile
+    - override
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: /api/demo/fixture-override@test.com
+        response:
+          statusCode: 200
+          body: &override_valid
+            isValid: true
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: fixture-override@test.com
+        response:
+          statusCode: 200
+          body: *override_valid
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: fixture-override@test.com
+        response:
+          statusCode: 200
+          body: *override_valid
+  api:
+    request:
+      method: POST
+      path: /api/user
+      bodyFromFile: create-user.json
+      override:
+        email: fixture-override@test.com
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        overrideUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+GetUser_WithResponseBodyOverride:
+  # The same response file; `override` changes the expected email and age to the overridden ones.
+  tags:
+    - fixtures
+    - bodyFromFile
+    - override
+  depends:
+    - CreateUser_WithRequestBodyOverride
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{overrideUserId}}"
+    response:
+      statusCode: 200
+      bodyFromFile: user.json
+      override:
+        email: fixture-override@test.com
+        age: 30
+      matcher:
+        ignore:
+          - id

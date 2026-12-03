@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using ConfIT.Model;
 using JsonDiffPatchDotNet;
+using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
 
@@ -10,75 +11,142 @@ public static class ResultMatcher
 
     private static readonly Regex ArrayIndexRegex = new(@"\[\d+\]", RegexOptions.Compiled);
 
+    // Simple: JsonDiffPatch's default diffs a string of 50 characters or more as a text patch, which the delta
+    // formatter cannot show as an expected and an actual value.
+    private static readonly Options DiffOptions = new() { TextDiff = TextDiffMode.Simple };
+
+    /// <summary>
+    ///     Compares a response body with the expected one. Neither argument is changed: every step works on copies.
+    ///     Every failure is collected, in this order: each semantic matcher, each pattern, each array element with no
+    ///     counterpart (<c>arrayOrder: any</c>), then the structural diff of what is left. <c>matcher.mode: subset</c>
+    ///     drops the response properties the expectation lacks first, <c>matcher.arrayOrder: any</c> lines arrays up. A field a matcher or pattern handled, and every ignored field, is not part of that
+    ///     diff, so a wrong field is reported once.
+    /// </summary>
     public static MatchResult MatchResponseBody(
         JToken actualResponse,
         JToken? expectedResponse,
         Matcher? matcher,
-        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null)
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null) =>
+        MatchResponseBody(actualResponse, expectedResponse, matcher, customMatchers, bodyTextStated: false);
+
+    /// <param name="bodyTextStated">The test also states the raw response text (<c>api.response.bodyText</c>).</param>
+    internal static MatchResult MatchResponseBody(
+        JToken actualResponse,
+        JToken? expectedResponse,
+        Matcher? matcher,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers,
+        bool bodyTextStated)
     {
-        var actual          = actualResponse.DeepClone();
-        var semanticFailure = SemanticMatcher.Apply(actual, expectedResponse, matcher?.Semantic, customMatchers);
-        if (semanticFailure is not null)
-            return new MatchResult(false, semanticFailure);
+        var textIsStated = bodyTextStated || matcher is { Assert.Count: > 0 } or { Semantic.Count: > 0 };
 
-        var response  = ApplyMatcher(actual, matcher);
-        expectedResponse = ApplyIgnoreMatcher(expectedResponse, matcher?.Ignore);
-        var diff      = new JsonDiffPatch().Diff(response, expectedResponse);
-        if (diff is null)
-            return MatchResult.Ok;
+        // Before DeepClone: a clone drops the annotation that says the body was empty or not JSON.
+        var bodyPresenceFailure = BodyPresence.Check(actualResponse, expectedResponse, textIsStated);
+        if (bodyPresenceFailure is not null)
+            return bodyPresenceFailure;
 
-        return new MatchResult(false, DeltaFormatter.Format(diff));
-    }
+        // A text or XML response with no expected body, where the test states what the text is, is not compared
+        // exactly: the copy of the response stands in for it, so semantic matchers and assertions still run and the
+        // diff has nothing to report.
+        var notCompared = BodyPresence.IsNotCompared(actualResponse, expectedResponse, textIsStated);
+        var actual      = actualResponse.DeepClone();
+        var expected    = notCompared ? actual.DeepClone() : expectedResponse?.DeepClone();
 
-    private static JToken? ApplyMatcher(JToken response, Matcher? matcher)
-    {
-        if (matcher is null) return response;
+        var failures = SemanticMatcher.Evaluate(actual, expected, matcher?.Semantic, customMatchers)
+            .Select(failure => failure.Message)
+            .ToList();
+        failures.AddRange(ApplyPatternMatcher(actual, matcher?.Pattern));
+        ApplyIgnoreMatcher(actual, matcher?.Ignore);
+        ApplyIgnoreMatcher(expected, matcher?.Ignore);
+        ClaimAssertedValues(actual, expected, AssertionEvaluator.BodyPaths(matcher?.Assert));
 
-        response = ApplyPatternMatcher(response, matcher.Pattern);
-        response = ApplyIgnoreMatcher(response, matcher.Ignore);
-        return response;
-    }
+        var settings = MatchSettings.From(matcher);
+        if (!settings.IsDefault && expected is not null)
+            failures.AddRange(BodyAligner.Align(actual, expected, settings));
 
-    private static JToken? ApplyPatternMatcher(JToken response, Dictionary<string, string>? patterns)
-    {
-        if (patterns is { Count: > 0 })
-            foreach (var (keyWithParent, regex) in patterns)
-            {
-                var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-                RemoveField(response, key, BuildParentTemplate(parents), regex);
-            }
+        // A direct caller can pass an omitted body as C# null: JsonDiffPatch reads that as an empty string, which
+        // differs from a null token. The pipeline always passes a null token (JSON round-trip).
+        var differ = new JsonDiffPatch(DiffOptions);
+        var diff   = differ.Diff(actual, expected ?? JValue.CreateNull());
 
-        return response;
-    }
-
-    private static JToken? ApplyIgnoreMatcher(JToken? response, List<string>? ignore)
-    {
-        if (response is not null && ignore is { Count: > 0 })
-            foreach (var keyWithParent in ignore)
-            {
-                var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-                RemoveField(response, key, BuildParentTemplate(parents));
-            }
-
-        return response;
-    }
-
-    private static void RemoveField(this JToken token, string key, string parentTemplate, string? regex = null)
-    {
-        if (token is not JContainer container) return;
-
-        var removeList = new List<JToken>();
-        foreach (var el in container.Children())
+        // Only when something already differs: elements that are in the response but at another position are
+        // reported as moved, so the diff below shows what really differs instead of a cascade of position changes.
+        if (diff is not null && !settings.AnyOrder && expected is not null)
         {
-            if (el is JProperty p && key.Equals(p.Name) && IsParentMatching(p, parentTemplate))
-                if (string.IsNullOrWhiteSpace(regex) || Regex.IsMatch(p.Value.ToString(), regex))
-                    removeList.Add(el);
-
-            el.RemoveField(key, parentTemplate, regex);
+            var moves = BodyAligner.DetectMoves(actual, expected);
+            if (moves.Count > 0)
+            {
+                failures.AddRange(moves);
+                diff = differ.Diff(actual, expected);
+            }
         }
 
-        foreach (var el in removeList)
-            el.Remove();
+        if (diff is not null)
+            failures.Add(DeltaFormatter.Format(diff));
+
+        return failures.Count == 0 ? MatchResult.Ok : MatchResult.Failed(failures);
+    }
+
+    // A pattern that addresses no field is not a failure: a wildcard path over an empty array must keep passing.
+    // A field that does not match is reported here and removed, so the diff does not list it again.
+    private static List<string> ApplyPatternMatcher(JToken actual, Dictionary<string, string>? patterns)
+    {
+        var failures = new List<string>();
+        if (patterns is not { Count: > 0 }) return failures;
+
+        foreach (var (keyWithParent, regex) in patterns)
+        {
+            var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
+            foreach (var property in FindProperties(actual, key, BuildParentTemplate(parents)).ToList())
+            {
+                var text = property.Value.ToString();
+                if (!string.IsNullOrWhiteSpace(regex) && !Regex.IsMatch(text, regex))
+                    failures.Add($"field '{property.Path}' [pattern {regex}]: value '{Display(property.Value, text)}' does not match");
+
+                property.Remove();
+            }
+        }
+
+        return failures;
+    }
+
+    private static string Display(JToken value, string text) =>
+        value is JValue ? text : value.ToString(Formatting.None);
+
+    // A body value a matcher.assert entry judges leaves the exact comparison, on both sides, so it is never judged
+    // twice and an expected placeholder for it is not compared with the real value.
+    private static void ClaimAssertedValues(JToken actual, JToken? expected, IEnumerable<string> bodyPaths)
+    {
+        foreach (var path in bodyPaths)
+            foreach (var body in new[] { actual, expected })
+                if (body is not null)
+                    foreach (var property in body.SelectTokens(path).Select(value => value.Parent).OfType<JProperty>().ToList())
+                        property.Remove();
+    }
+
+    private static void ApplyIgnoreMatcher(JToken? token, List<string>? ignore)
+    {
+        if (token is null || ignore is not { Count: > 0 }) return;
+
+        foreach (var keyWithParent in ignore)
+        {
+            var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
+            foreach (var property in FindProperties(token, key, BuildParentTemplate(parents)).ToList())
+                property.Remove();
+        }
+    }
+
+    private static IEnumerable<JProperty> FindProperties(JToken token, string key, string parentTemplate)
+    {
+        if (token is not JContainer container) yield break;
+
+        foreach (var child in container.Children())
+        {
+            if (child is JProperty property && key.Equals(property.Name) && IsParentMatching(property, parentTemplate))
+                yield return property;
+
+            foreach (var nested in FindProperties(child, key, parentTemplate))
+                yield return nested;
+        }
     }
 
     private static bool IsParentMatching(JProperty prop, string parentTemplate)

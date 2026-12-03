@@ -17,9 +17,17 @@ the test against reality, and tell the user the spec is out of date.
 
 Two consequences:
 
-- **Omitting `body` fails the test.** Use `body: {}` when every field is claimed by a matcher.
-- **An empty response body cannot be asserted.** A `204`, or any zero-length body, fails while
-  being parsed as JSON. Verify such an endpoint through a follow-up request instead.
+- **Omitting `body` asserts an empty response.** A `204` passes with no `body` key. Against a
+  response that has a body it fails with `expected an empty body` — use `body: {}` when every
+  field is claimed by a matcher.
+- **The body kind follows the response `Content-Type`.** JSON (and `+json`, or no type) is compared as JSON;
+  `text/*` is a string at `$.body`; XML (`application/xml`, `text/xml`, `+xml`) is converted to JSON at `$.body`.
+  `bodyText` is an exact match on the raw text of any kind, and `$.bodyText` is addressable by `matcher.assert`
+  and `extract`. A body that contradicts its label (HTML behind `application/json`, malformed XML) fails with
+  `response body is not JSON` / `is not valid XML` and the content type; `body: {…}` against a text response
+  says a JSON body was expected and the response was text; a `body` against an empty response fails with
+  `response body was empty`. A `204` only proves the status, so follow a delete with a read that
+  proves it.
 
 ## Field reference
 
@@ -31,11 +39,15 @@ Two consequences:
 | `depends` | prerequisite test names — same file, defined earlier. Skips instead of failing when one did not pass |
 | `mock` | **not valid here** — an integration suite has no mock server |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
+| `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `headers`, `matcher`, `extract` |
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
+| `api.response.headers` | headers to compare with the response: names ignore case, `Content-Type` without parameters compares the media type, `~` asserts the header is absent. `matcher.headers.pattern` / `.semantic` validate a header by shape. Unlisted headers are never checked |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
 | `{{var}}` | injects an extracted value into path, body, headers, params |
-| `${ENV}` | process environment — secrets, and run-scoped values like `${RUN_ID}` |
+| `vars` | test-level named values, declared once and evaluated in order: `vars: { email: "{{$randomEmail}}" }`. Another test reads one as `{{Test.email}}` |
+| `{{$uuid}}` … | generators — `$uuid`, `$now`, `$now(+1d)`, `$timestamp`, `$randomInt(a,b)`, `$randomString(n)`, `$randomEmail`, `$runId`. Fresh on every occurrence except `$runId` |
+| `${ENV}` | process environment — secrets and values that must come from outside the suite |
 
 Nested paths use `__`: `address__city`. A bare key name in `ignore`/`pattern` matches at **every**
 depth; a `__` path is anchored to the root.
@@ -49,7 +61,7 @@ The instinct is the opposite of a component suite's. **You do not control the da
 what the contract guarantees rather than what the environment holds today.
 
 1. **Did this suite create the value, this run?** Then it is deterministic and you may assert the
-   literal — that is what `${RUN_ID}`-scoped data buys you.
+   literal — that is what generated data (`{{$randomEmail}}`, `{{$runId}}`) buys you.
 2. **Otherwise, does a built-in `semantic` matcher describe it?** This is the default here:
    `isUuid`, `isIsoDate`, `isIsoDateTime`, `isEmail`, `isNull`, `isNotNull`, `isEmpty`,
    `isNotEmpty`, `greaterThan(n)`, `lessThan(n)`, `hasLength(n)`, `hasLength(min,max)`.
@@ -72,7 +84,7 @@ without `depends` a dependent test fails on a missing variable and hides the rea
 must be in the same file, prerequisites first — files load alphabetically, and `depends` is
 file-scoped.
 
-In this mode the chain usually starts with a create that owns its own `${RUN_ID}`-scoped data, so
+In this mode the chain usually starts with a create that owns its own generated data, so
 the rest of the file operates on something the run definitely owns.
 
 ## Which example shows what
@@ -92,6 +104,8 @@ environment.
 | deeply nested structures | `User.IntegrationTests/TestCase/06-nested-structures.yaml` |
 | cascading skips | `User.IntegrationTests/TestCase/07-depends.yaml` |
 | GraphQL query, mutation, error arrays | `User.IntegrationTests/TestCase/08-graphql.yaml` |
+| query string via `params`, merged with a query already in `path` | `User.IntegrationTests/TestCase/09-query-params.yaml` |
+| a `204` with no `body`, verified by a follow-up read | `User.IntegrationTests/TestCase/10-delete-user.yaml` |
 | multi-environment config with per-environment auth | `User.IntegrationTests/suite.config.yaml` |
 
 ---
@@ -120,5 +134,6 @@ Then the field-level output (`doc/failure-output.md`):
 
 Paths use dots for objects and brackets for arrays: `orders[0].lines[2].sku`.
 
-**Zero tests discovered** is never a ConfIT problem — the file is missing its `<None Update>` /
-`CopyToOutputDirectory` entry, so it does not exist in the build output.
+**Zero tests discovered** is never a ConfIT problem — the file never reached the build output. The
+ConfIT package copies `TestCase/**` and `suite.config.yaml` itself; a `ProjectReference` setup must
+import `ConfIT.targets`, or list the file with a `<None Update>` / `CopyToOutputDirectory` entry.

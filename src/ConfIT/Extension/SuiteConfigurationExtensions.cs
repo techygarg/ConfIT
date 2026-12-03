@@ -16,7 +16,10 @@ public static class SuiteConfigurationExtensions
             EnableMockServerLogs = config.Mock?.EnableLogs ?? false,
             ApiResponseFolder = config.Folders?.Response ?? string.Empty,
             RequestBodyFolder = config.Folders?.RequestBody ?? string.Empty,
-            ResponseBodyFolder = config.Folders?.ResponseBody ?? string.Empty
+            ResponseBodyFolder = config.Folders?.ResponseBody ?? string.Empty,
+            RedactHeaders = config.RedactHeaders ?? new List<string>(),
+            MatcherMode = config.Matcher?.Mode,
+            MatcherArrayOrder = config.Matcher?.ArrayOrder
         };
     }
 
@@ -27,7 +30,10 @@ public static class SuiteConfigurationExtensions
             ApiServerUrl = config.Api.Url ?? string.Empty,
             ApiResponseFolder = config.Folders?.Response ?? string.Empty,
             RequestBodyFolder = config.Folders?.RequestBody ?? string.Empty,
-            ResponseBodyFolder = config.Folders?.ResponseBody ?? string.Empty
+            ResponseBodyFolder = config.Folders?.ResponseBody ?? string.Empty,
+            RedactHeaders = config.RedactHeaders ?? new List<string>(),
+            MatcherMode = config.Matcher?.Mode,
+            MatcherArrayOrder = config.Matcher?.ArrayOrder
         };
     }
 

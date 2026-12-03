@@ -1,6 +1,6 @@
 ---
 name: confit-integration-tests
-description: This skill should be used when someone asks to "write API tests for our deployed service", "here's our OpenAPI/Swagger spec, write tests", "test the staging/QA environment", "write integration tests", "convert this Postman collection to ConfIT", "add end-to-end API tests", "point the suite at a different environment", or when adding or editing test definitions in a ConfIT suite whose config has an `integration:` section. Black box: works from a spec, a collection or a live endpoint plus a token, assuming no access to the service's source code. For tests written against your own code with mocked dependencies, use confit-component-tests instead.
+description: This skill should be used when someone asks to "write API tests for our deployed service", "here's our OpenAPI/Swagger spec, write tests", "test the staging/QA environment", "write integration tests", "convert this Postman collection to ConfIT", "add end-to-end API tests", "point the suite at a different environment", or when adding or editing test definitions in a ConfIT suite whose config has an `integration:` section. This is black-box testing, which works from a spec, a collection or a live endpoint plus a token, assuming no access to the service's source code. For tests written against your own code with mocked dependencies, use confit-component-tests instead.
 ---
 
 # ConfIT Integration Tests
@@ -92,28 +92,29 @@ Two instincts that are the opposite of the component mode's:
 python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
-Catches a response with no expected body, `depends:` naming an unknown or later test,
-unresolvable `{{variables}}`, unknown or malformed matcher names, `mock:` blocks that do not
-belong in an integration suite, and unregistered test files.
+Catches `depends:` naming an unknown or later test, unresolvable `{{variables}}`, unknown or
+malformed matcher names, `mock:` blocks that do not belong in an integration suite, and
+unregistered test files. It warns about a `2xx` other than `204` with no expected body — an omitted
+`body` expects an empty response.
 
 Then run it against the environment — twice. **A suite that passes once and fails the second time
 is the characteristic integration-suite bug**, and it means data is not unique per run.
 
-Every test file needs a `<None Update>` entry with
-`<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime.
+A test file under `TestCase/` is copied to the output folder by the ConfIT package's build targets. If the
+project lists its files with `<None Update>` entries instead (a `ProjectReference` setup), each file needs
+one with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`, or it will not exist at runtime.
 
 ## What ConfIT does not do for you
 
-Do not design tests around features that are not there. There are no cleanup hooks, no retry or
-polling for eventual consistency, no per-request timeout configuration, no unique-data helpers,
-no read-only guard, and no latency assertions. The workarounds that do work — and the ones that
+Do not design tests around features that are not there. There is no per-test cleanup (a file's `teardown:` and the suite hooks cover the rest), no read-only guard, and no latency assertions (eventual consistency is
+`api.retry`). The workarounds that do work — and the ones that
 do not exist at all — are in `references/state-and-data.md`.
 
 ## Additional resources
 
 - **`references/environments-and-auth.md`** — environment selection and precedence, the three auth
   profiles, the OAuth2 refresh caveat, `${ENV_VAR}` secrets, auth tests worth writing.
-- **`references/state-and-data.md`** — shared persistent state, per-run unique data, cleanup,
+- **`references/state-and-data.md`** — shared persistent state, generated per-run data (`{{$randomEmail}}`, `vars`), cleanup (`teardown:`, suite hooks), polling with `api.retry`,
   the verified list of what the library does not support.
 - **`references/writing-tests.md`** — DSL field table, matcher decision order, example index,
   diagnosing failures.
