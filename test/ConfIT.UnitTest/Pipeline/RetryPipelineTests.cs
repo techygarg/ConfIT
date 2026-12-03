@@ -331,6 +331,50 @@ public class RetryPipelineTests
         harness.CallCount.Should().Be(0);
     }
 
+    // Only a response can show that a path selects several values, so this one is raised while verifying: the first
+    // attempt that sees it ends the test, instead of waiting out every interval for an error that will not change.
+    [Fact]
+    public async Task Run_RetriedAssertionPathSelectsSeveralValuesWithoutEach_FailsOnTheFirstAttempt()
+    {
+        // Given
+        using var harness = new PipelineHarness(
+            _ => Task.FromResult(new StubResponse(HttpStatusCode.OK, """{ "items": [ { "age": 1 }, { "age": 2 } ] }""")));
+
+        // When
+        var outcome = await harness.Run("""
+            { "Poll": { "api": { "retry": { "attempts": 5, "intervalMs": 10 },
+                "request": { "method": "GET", "path": "/api/job" },
+                "response": { "statusCode": 200, "body": {}, "matcher": { "mode": "subset",
+                    "assert": [ { "path": "$.body.items[*].age", "gt": 0 } ] } } } } }
+            """);
+
+        // Then
+        outcome.Exception.Should().BeAssignableTo<InvalidOperationException>();
+        outcome.Message.Should().Contain("selected 2 values").And.NotContain("Failed after");
+        harness.CallCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(""" "pattern": { "status": "[" } """, "matcher.pattern 'status'")]
+    [InlineData(""" "headers": { "pattern": { "Location": "(" } } """, "matcher.headers.pattern 'Location'")]
+    public async Task Run_RetriedTestHasAnInvalidPattern_FailsNamingTheKeyBeforeAnyRequest(string matcher, string expectedMessage)
+    {
+        // Given
+        using var harness = new PipelineHarness(DoneOnRead(1));
+
+        // When
+        var outcome = await harness.Run($$"""
+            { "Poll": { "api": { "retry": { "attempts": 5, "intervalMs": 10 },
+                "request": { "method": "GET", "path": "/api/job" },
+                "response": { "statusCode": 200, "body": {}, "matcher": { "mode": "subset", {{matcher}} } } } } }
+            """);
+
+        // Then
+        outcome.Exception.Should().BeOfType<ArgumentException>().Which.Message
+            .Should().Contain(expectedMessage).And.Contain("is not a valid regular expression");
+        harness.CallCount.Should().Be(0);
+    }
+
     [Theory]
     [InlineData(""" "retry": { "attempts": 0 }, """, "api.retry.attempts must be at least 1, got 0")]
     [InlineData(""" "retry": { "intervalMs": 10 }, """, "api.retry.attempts is required")]

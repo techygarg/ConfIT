@@ -156,6 +156,8 @@ public abstract class BaseTest : IDisposable
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
             SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
             AssertionEvaluator.Validate(resolvedCase.Api.Response.Matcher?.Assert);
+            PatternRules.Validate(resolvedCase.Api.Response.Matcher?.Pattern, "matcher.pattern");
+            PatternRules.Validate(resolvedCase.Api.Response.Matcher?.Headers?.Pattern, "matcher.headers.pattern");
             MockResponseRules.RejectMockOnlyFields(resolvedCase.Api.Response, testName);
             var plan = ExecutionPlan.From(resolvedCase.Api, HttpClient.Timeout);
             delayAfter = plan.DelayAfter;
@@ -225,7 +227,8 @@ public abstract class BaseTest : IDisposable
 
     // Sends the request and verifies the response, again and again up to the plan's attempts. Anything that goes wrong
     // in an attempt that is not the last (a failed verification, a transport error, a timeout, whatever an overridden
-    // Verify throws) ends it quietly and the next one starts after the interval. The last attempt keeps the order
+    // Verify throws) ends it quietly and the next one starts after the interval, except a mistake in the test that only
+    // a response could show (a DefinitionError), which ends the test at once. The last attempt keeps the order
     // every test had before retries existed: Log, After, then Verify, so a test without retry is unchanged. After runs
     // once, for the attempt that ended the loop.
     private async Task<(HttpResponseMessage Response, JToken Body)> SendUntilVerified(
@@ -258,7 +261,7 @@ public abstract class BaseTest : IDisposable
 
                 return (response, actualBody);
             }
-            catch (Exception) when (!isLast)
+            catch (Exception exception) when (!isLast && !DefinitionError.IsMarked(exception))
             {
                 await Task.Delay(plan.Interval);
             }
@@ -266,7 +269,7 @@ public abstract class BaseTest : IDisposable
             {
                 throw new ConfITAssertionException(exception.Failures, plan.Attempts, exception);
             }
-            catch (Exception) when (plan.Attempts > 1)
+            catch (Exception exception) when (plan.Attempts > 1 && !DefinitionError.IsMarked(exception))
             {
                 _consoleBuffer.Add(TestColor.Error($"Failed after {plan.Attempts} attempts; the last attempt's error follows"));
                 throw;

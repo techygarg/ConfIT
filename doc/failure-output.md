@@ -231,7 +231,7 @@ Status code: expected 200 (OK), but the response was 500 (InternalServerError)
 - **A failed verification** is still a `ConfITAssertionException`; the last attempt's own exception is its `InnerException`.
 - **A transport error or timeout** keeps its own exception type (`HttpRequestException`, `TimeoutException`). The attempt count is printed above the request block: `Failed after 3 attempts; the last attempt's error follows`.
 - **The request block describes the last attempt only**; earlier attempts leave no trace in the output.
-- **A mistake in the definition is not retried.** An undefined variable, an unknown matcher or an invalid setting fails once, before the first request (see [Mistakes in the definition](#mistakes-in-the-definition)).
+- **A mistake in the definition is not retried.** An undefined variable, an unknown matcher, a `pattern` that is not a valid regular expression or an invalid setting fails once, before the first request (see [Mistakes in the definition](#mistakes-in-the-definition)).
 
 📄 Pinned by: [`ConfIT.UnitTest/Pipeline/RetryPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/RetryPipelineTests.cs)
 
@@ -321,6 +321,8 @@ These fail the test, or the stub registration, **before the first request**, nam
 | `api.request.timeoutMs must be at least 1, got 0` | a zero or negative timeout |
 | `api.request.timeoutMs 200000 is larger than the HttpClient's own timeout of 100000 ms; raise HttpClient.Timeout or lower the value` | a per-attempt limit the client would never reach |
 | `<test>: api.response.delayMs applies to mock responses only; remove it from the test's own expectation` | `delayMs`, `fault` or `contentType` on `api.response` |
+
+A `pattern` that is not a regular expression fails the same way, before the first request and never retried, but is raised as an `ArgumentException` that names the key, the field and the pattern: `matcher.pattern 'status': '[' is not a valid regular expression (...)`, or `matcher.headers.pattern 'Location': ...` for a header.
 
 A stub's definition names the interaction and the stub it matches:
 

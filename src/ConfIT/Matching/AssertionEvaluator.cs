@@ -63,7 +63,10 @@ internal static class AssertionEvaluator
     #region Evaluation
 
     /// <returns>One failure per violated operator (per selected value under <c>each</c>), in entry order.</returns>
-    /// <exception cref="InvalidOperationException">a path selects several values and the entry does not say <c>each</c></exception>
+    /// <exception cref="InvalidOperationException">
+    ///     a path selects several values and the entry does not say <c>each</c>; marked with <see cref="DefinitionError" />,
+    ///     so a retried test stops at once
+    /// </exception>
     internal static IReadOnlyList<string> Evaluate(IEnumerable<AssertRule>? rules, JObject document)
     {
         var failures = new List<string>();
@@ -78,8 +81,8 @@ internal static class AssertionEvaluator
         var selected = document.SelectTokens(rule.Path).ToList();
 
         if (selected.Count > 1 && !rule.Each && rule.Operators.Keys.Any(name => name != Exists))
-            throw new InvalidOperationException(
-                $"matcher.assert path '{rule.Path}' selected {selected.Count} values; add 'each: true' to require every one to satisfy the operators");
+            throw DefinitionError.Mark(new InvalidOperationException(
+                $"matcher.assert path '{rule.Path}' selected {selected.Count} values; add 'each: true' to require every one to satisfy the operators"));
 
         foreach (var (name, operand) in rule.Operators)
             if (name == Exists)
