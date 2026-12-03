@@ -47,7 +47,7 @@ public class BootstrappedSuiteLifecycleTests : IDisposable
         """;
 
     [Fact]
-    public void Dispose_WithATeardownHook_RunsItBeforeTheInfrastructureIsStopped()
+    public void Dispose_TeardownHookConfigured_RunsItBeforeTheInfrastructureIsStopped()
     {
         // Given
         var (suite, events) = Build(CleanupStep);
@@ -123,7 +123,7 @@ public class BootstrappedSuiteLifecycleTests : IDisposable
     }
 
     [Fact]
-    public void Dispose_WithoutAnyHook_BehavesAsBefore()
+    public void Dispose_NoHookConfigured_StopsOnlyTheInfrastructure()
     {
         // Given
         var (suite, events) = Build(null);

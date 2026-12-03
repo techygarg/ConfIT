@@ -354,7 +354,7 @@ public class SemanticMatcherTests
     public void Contains_ArrayWithTheElement_Passes() => Check("contains(admin)", "['user','admin']").Should().BeNull();
 
     [Fact]
-    public void Contains_WithoutAParameter_SaysItNeedsOne() =>
+    public void Contains_NoParameter_SaysItNeedsOne() =>
         Check("contains", "'x'").Should().Contain("requires a parameter");
 
     [Fact]

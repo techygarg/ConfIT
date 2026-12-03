@@ -73,7 +73,7 @@ public class TestHttpClientTimeoutTests
     }
 
     [Fact]
-    public void Timeout_ReportsTheWrappedClientsTimeout()
+    public void Timeout_ClientTimeoutConfigured_ReportsTheWrappedClientsTimeout()
     {
         using var client = ClientAnsweringAfter(TimeSpan.Zero, clientTimeout: TimeSpan.FromSeconds(7));
         client.Timeout.Should().Be(TimeSpan.FromSeconds(7));

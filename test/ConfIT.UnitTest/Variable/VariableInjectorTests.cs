@@ -449,7 +449,7 @@ public class VariableInjectorTests
     }
 
     [Fact]
-    public void Inject_WithTestName_RecordsVarsForOtherTestsToReachByFullName()
+    public void Inject_TestNameGiven_RecordsVarsForOtherTestsToReachByFullName()
     {
         // Given
         var store    = new VariableStore();
@@ -464,7 +464,7 @@ public class VariableInjectorTests
     }
 
     [Fact]
-    public void Inject_WithTestName_VarIsNotReachableByShortName()
+    public void Inject_TestNameGiven_VarIsNotReachableByShortName()
     {
         // Given
         var store    = new VariableStore();
@@ -479,7 +479,7 @@ public class VariableInjectorTests
     }
 
     [Fact]
-    public void Inject_WithoutTestName_DoesNotRecordVars()
+    public void Inject_NoTestNameGiven_DoesNotRecordVars()
     {
         // Given
         var store    = new VariableStore();

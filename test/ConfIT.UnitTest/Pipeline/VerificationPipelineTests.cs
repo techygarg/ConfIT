@@ -601,7 +601,7 @@ public class VerificationPipelineTests
     }
 
     [Fact]
-    public async Task Run_SubsetStillReportsAWrongNamedField()
+    public async Task Run_SubsetModeAndANamedFieldDiffers_ReportsTheFieldWithBothValues()
     {
         // Given
         using var harness = WithSuiteDefaults("""{ "id": 7, "name": "alice" }""", mode: "subset");

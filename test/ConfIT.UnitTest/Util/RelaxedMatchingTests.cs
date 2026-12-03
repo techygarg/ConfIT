@@ -80,7 +80,7 @@ public class RelaxedMatchingTests
         Match("{'id': 7}", "{}", Subset).Passed.Should().BeTrue();
 
     [Fact]
-    public void Subset_WithIgnorePatternAndSemanticMatchers_StillAppliesThem()
+    public void Subset_IgnorePatternAndSemanticMatchersListed_StillAppliesThem()
     {
         // Given
         var matcher = new Matcher
@@ -121,7 +121,7 @@ public class RelaxedMatchingTests
         Match("{'items': [{'tags': ['a', 'b']}]}", "{'items': [{'tags': ['b', 'a']}]}", AnyOrder).Passed.Should().BeTrue();
 
     [Fact]
-    public void AnyOrder_WithSubset_MatchesElementsUnderSubsetRules() =>
+    public void AnyOrder_SubsetMode_MatchesElementsUnderSubsetRules() =>
         Match("[{'id': 1, 'n': 'a'}, {'id': 2, 'n': 'b'}]", "[{'id': 2}, {'id': 1}]", SubsetAnyOrder).Passed.Should().BeTrue();
 
     [Fact]

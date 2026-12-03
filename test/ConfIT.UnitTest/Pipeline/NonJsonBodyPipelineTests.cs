@@ -189,7 +189,7 @@ public class NonJsonBodyPipelineTests
     }
 
     [Fact]
-    public async Task Run_OneItemIsAnObjectAndTwoItemsAreAnArray()
+    public async Task Run_CountOnXmlItemThatOccursOnceOrTwice_FailsForOnceAndPassesForTwice()
     {
         // Given
         using var single   = Answering("<root><item><sku>A1</sku></item></root>", "application/xml");
