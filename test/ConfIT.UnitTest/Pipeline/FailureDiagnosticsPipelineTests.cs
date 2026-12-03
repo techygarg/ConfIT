@@ -273,6 +273,63 @@ public class FailureDiagnosticsPipelineTests
         harness.Output.ToString().Should().NotContain("t0ps3cret").And.Contain("Authorization: ***");
     }
 
+    [Fact]
+    public async Task Run_ExpectedSecretHeaderDiffers_NeitherTheMessageNorTheOutputShowsEitherValue()
+    {
+        // Given
+        using var harness = Answering(HttpStatusCode.OK, """{ "ok": true }""",
+            headers: new Dictionary<string, string> { ["Set-Cookie"] = "session=r3al-s3cret" });
+
+        // When
+        var outcome = await harness.Run(Definition(
+            response: """ "statusCode": 200, "headers": { "Set-Cookie": "session=0ther-expected" }, "body": { "ok": true } """));
+
+        // Then
+        outcome.Exception.Should().BeOfType<ConfITAssertionException>();
+        outcome.Message.Should().Contain("Set-Cookie");
+        foreach (var text in new[] { outcome.Message, harness.Output.ToString() })
+            text.Should().NotContain("r3al-s3cret").And.NotContain("0ther-expected");
+    }
+
+    [Fact]
+    public async Task Run_HeaderNamedInRedactHeadersFailsItsPattern_NeitherTheMessageNorTheOutputShowsTheValue()
+    {
+        // Given
+        using var harness = Answering(HttpStatusCode.OK, """{ "ok": true }""",
+            headers: new Dictionary<string, string> { ["X-Internal-Secret"] = "abc-s3cret" },
+            configure: config => config.RedactHeaders.Add("X-Internal-Secret"));
+
+        // When
+        var outcome = await harness.Run(Definition(response: """
+            "statusCode": 200, "body": { "ok": true },
+            "matcher": { "headers": { "pattern": { "X-Internal-Secret": "^\\d+$" } } }
+            """));
+
+        // Then
+        outcome.Message.Should().Contain("X-Internal-Secret");
+        foreach (var text in new[] { outcome.Message, harness.Output.ToString() })
+            text.Should().NotContain("abc-s3cret");
+    }
+
+    [Fact]
+    public async Task Run_AssertionOnASecretHeaderFails_NeitherTheMessageNorTheOutputShowsTheValue()
+    {
+        // Given
+        using var harness = Answering(HttpStatusCode.OK, """{ "ok": true }""",
+            headers: new Dictionary<string, string> { ["Set-Cookie"] = "session=r3al-s3cret" });
+
+        // When
+        var outcome = await harness.Run(Definition(response: """
+            "statusCode": 200, "body": { "ok": true },
+            "matcher": { "assert": [ { "path": "$.headers['set-cookie']", "startsWith": "other=" } ] }
+            """));
+
+        // Then
+        outcome.Message.Should().Contain("startsWith");
+        foreach (var text in new[] { outcome.Message, harness.Output.ToString() })
+            text.Should().NotContain("r3al-s3cret").And.NotContain("other=");
+    }
+
     #endregion
 
     #region Quiet when nothing failed

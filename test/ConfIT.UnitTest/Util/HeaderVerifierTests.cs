@@ -26,8 +26,11 @@ public class HeaderVerifierTests
 
     private static IReadOnlyList<string> Verify(
         Dictionary<string, string?>? expected, ResponseHeaders actual, HeaderMatcher? rules = null,
-        Dictionary<string, SemanticMatcherFunc>? custom = null) =>
-        HeaderVerifier.Verify(expected, rules, actual, custom);
+        Dictionary<string, SemanticMatcherFunc>? custom = null, Func<string, bool>? isSecret = null) =>
+        HeaderVerifier.Verify(expected, rules, actual, custom, isSecret);
+
+    private static bool SecretSessionAndKey(string name) =>
+        name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase) || name.Equals("X-Api-Key", StringComparison.OrdinalIgnoreCase);
 
     #region Exact values
 
@@ -215,6 +218,76 @@ public class HeaderVerifierTests
     public void Verify_NumericMatcherOnAHeader_FailsBecauseHeaderValuesAreText() =>
         Verify(null, Actual(("X-Count", "5")), Semantic("X-Count", "greaterThan(1)")).Should().ContainSingle()
             .Which.Should().Contain("requires a numeric field");
+
+    #endregion
+
+    #region Secret headers
+
+    // A failure about a secret header says which header and what kind of failure, never a value.
+
+    [Fact]
+    public void Verify_SecretHeaderValueDiffers_ShowsNeitherTheExpectedNorTheActualValue()
+    {
+        // When
+        var failures = Verify(Expect(("Set-Cookie", "session=0ther")), Actual(("Set-Cookie", "session=r3al")), isSecret: SecretSessionAndKey);
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().StartWith("Header 'Set-Cookie'")
+            .And.NotContain("0ther").And.NotContain("r3al");
+    }
+
+    [Fact]
+    public void Verify_SecretHeaderExpectedAbsentButPresent_DoesNotShowTheValueItHad()
+    {
+        // When
+        var failures = Verify(Expect(("Set-Cookie", null)), Actual(("Set-Cookie", "session=r3al")), isSecret: SecretSessionAndKey);
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain("expected it to be absent").And.NotContain("r3al");
+    }
+
+    [Fact]
+    public void Verify_SecretHeaderMissingFromTheResponse_DoesNotShowTheExpectedValue()
+    {
+        // When
+        var failures = Verify(Expect(("X-Api-Key", "k3y-expected")), Actual(), isSecret: SecretSessionAndKey);
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain("did not carry this header").And.NotContain("k3y-expected");
+    }
+
+    [Fact]
+    public void Verify_SecretHeaderFailsItsPattern_ShowsThePatternButNotTheValue()
+    {
+        // When
+        var failures = Verify(null, Actual(("X-Api-Key", "k3y-r3al")), Pattern("X-Api-Key", @"^\d+$"), isSecret: SecretSessionAndKey);
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain(@"[pattern ^\d+$]").And.NotContain("k3y-r3al");
+    }
+
+    [Fact]
+    public void Verify_SecretHeaderFailsItsSemanticRule_DoesNotShowTheValue()
+    {
+        // Given
+        var custom = new Dictionary<string, SemanticMatcherFunc> { ["isShort"] = (value, _) => $"'{value}' is too long" };
+
+        // When
+        var failures = Verify(null, Actual(("X-Api-Key", "k3y-r3al")), Semantic("X-Api-Key", "isShort"), custom, SecretSessionAndKey);
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().StartWith("Header 'X-Api-Key' [isShort]").And.NotContain("k3y-r3al");
+    }
+
+    [Fact]
+    public void Verify_HeaderThatIsNotSecretDiffers_StillShowsBothValues()
+    {
+        // When
+        var failures = Verify(Expect(("Location", "/a")), Actual(("Location", "/b")), isSecret: SecretSessionAndKey);
+
+        // Then
+        failures.Should().Equal("Header 'Location': expected '/a', but the response had '/b'");
+    }
 
     #endregion
 }

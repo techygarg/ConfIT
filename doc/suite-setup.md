@@ -131,7 +131,7 @@ An unknown value fails when the config is loaded, naming the key and the allowed
 
 #### `redactHeaders`
 
-When a test fails, ConfIT prints the request it sent (see [The request that failed](./failure-output.md#the-request-that-failed)). Header values are masked in that output: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the header your `auth` block sets are always masked. List further header names under `redactHeaders`, in the `component:` section or in an integration environment block:
+When a test fails, ConfIT prints the request it sent (see [The request that failed](./failure-output.md#the-request-that-failed)). Header values are masked in that output, and a failed header check never quotes them: `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the header your `auth` block sets are always masked. List further header names under `redactHeaders`, in the `component:` section or in an integration environment block:
 
 ```yaml
 component:

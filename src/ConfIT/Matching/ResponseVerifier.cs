@@ -19,12 +19,17 @@ internal static class ResponseVerifier
     ///     argument a subclass's <c>BaseTest.Verify</c> override hands on.
     /// </param>
     /// <param name="expected">The test's status code, headers and matcher.</param>
+    /// <param name="isSecretHeader">
+    ///     Whether a header's value is a secret: a failure about one never quotes its value (see
+    ///     <see cref="HeaderVerifier" />). Null means none is.
+    /// </param>
     /// <returns>Every failure, in report order; empty when the response satisfies the test.</returns>
     internal static IReadOnlyList<string> Verify(
         ActualResponse actual,
         JToken? expectedBody,
         HttpTestResponse expected,
-        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers,
+        Func<string, bool>? isSecretHeader = null)
     {
         var failures = new List<string>();
 
@@ -32,11 +37,13 @@ internal static class ResponseVerifier
             failures.Add($"Status code: expected {Describe(expected.StatusCode)}, " +
                          $"but the response was {Describe(actual.StatusCode)}");
 
-        failures.AddRange(HeaderVerifier.Verify(expected.Headers, expected.Matcher?.Headers, actual.Headers, customMatchers));
+        failures.AddRange(HeaderVerifier.Verify(
+            expected.Headers, expected.Matcher?.Headers, actual.Headers, customMatchers, isSecretHeader));
 
         if (expected.Matcher?.Assert is { Count: > 0 } rules)
             failures.AddRange(AssertionEvaluator.Evaluate(
-                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers, actual.BodyText)));
+                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers, actual.BodyText),
+                isSecretHeader));
 
         if (expected.BodyText is not null && actual.BodyText != expected.BodyText)
             failures.Add(BodyTextMismatch(expected.BodyText, actual.BodyText));

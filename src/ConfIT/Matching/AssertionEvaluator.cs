@@ -67,16 +67,21 @@ internal static class AssertionEvaluator
     ///     a path selects several values and the entry does not say <c>each</c>; marked with <see cref="DefinitionError" />,
     ///     so a retried test stops at once
     /// </exception>
-    internal static IReadOnlyList<string> Evaluate(IEnumerable<AssertRule>? rules, JObject document)
+    /// <param name="isSecretHeader">
+    ///     Whether a header's value is a secret: a failure about a value under <c>$.headers</c> never quotes it, nor the
+    ///     operand it was compared with. Null means no header is secret.
+    /// </param>
+    internal static IReadOnlyList<string> Evaluate(
+        IEnumerable<AssertRule>? rules, JObject document, Func<string, bool>? isSecretHeader = null)
     {
         var failures = new List<string>();
         foreach (var rule in rules ?? Enumerable.Empty<AssertRule>())
-            EvaluateRule(rule, document, failures);
+            EvaluateRule(rule, document, failures, isSecretHeader ?? (_ => false));
 
         return failures;
     }
 
-    private static void EvaluateRule(AssertRule rule, JObject document, List<string> failures)
+    private static void EvaluateRule(AssertRule rule, JObject document, List<string> failures, Func<string, bool> isSecretHeader)
     {
         var selected = document.SelectTokens(rule.Path).ToList();
 
@@ -86,13 +91,14 @@ internal static class AssertionEvaluator
 
         foreach (var (name, operand) in rule.Operators)
             if (name == Exists)
-                CheckExists(rule, operand, selected, failures);
+                CheckExists(rule, operand, selected, failures, isSecretHeader);
             else
-                CheckOperator(rule, name, operand, selected, failures);
+                CheckOperator(rule, name, operand, selected, failures, isSecretHeader);
     }
 
     private static void CheckOperator(
-        AssertRule rule, string name, JToken operand, List<JToken> selected, List<string> failures)
+        AssertRule rule, string name, JToken operand, List<JToken> selected, List<string> failures,
+        Func<string, bool> isSecretHeader)
     {
         if (selected.Count == 0)
         {
@@ -103,22 +109,44 @@ internal static class AssertionEvaluator
 
         foreach (var value in selected)
             if (AssertionOperators.Evaluate(name, value, operand) is { } reason)
-                failures.Add(Describe(rule, name, operand, reason, value));
+                failures.Add(Describe(rule, name, operand, reason, value, isSecretHeader));
     }
 
-    private static void CheckExists(AssertRule rule, JToken operand, List<JToken> selected, List<string> failures)
+    private static void CheckExists(
+        AssertRule rule, JToken operand, List<JToken> selected, List<string> failures, Func<string, bool> isSecretHeader)
     {
         var expectPresent = operand.Value<bool>();
         if (expectPresent && selected.Count == 0)
             failures.Add($"Assert {rule.Path} exists: the path selected no value");
         else if (!expectPresent && selected.Count > 0)
-            failures.Add($"Assert {rule.Path} exists false: expected no value, actual {AssertionOperators.Show(selected[0])}");
+            failures.Add($"Assert {rule.Path} exists false: expected no value, actual {Shown(selected[0], isSecretHeader)}");
     }
 
-    private static string Describe(AssertRule rule, string name, JToken operand, string reason, JToken value)
+    // The operand is hidden too: a test can inject a secret into what it expects (`"Bearer {{token}}"`).
+    private static string Describe(
+        AssertRule rule, string name, JToken operand, string reason, JToken value, Func<string, bool> isSecretHeader)
     {
         var location = rule.Each ? $" (at {LocationOf(value)})" : string.Empty;
-        return $"Assert {rule.Path} {name} {AssertionOperators.Show(operand)}{location}: {reason}";
+
+        return SecretHeaderOf(value, isSecretHeader) is { } header
+            ? $"Assert {rule.Path} {name} {HeaderVerifier.NotShown}{location}: the value of header '{header}' does not satisfy it"
+            : $"Assert {rule.Path} {name} {AssertionOperators.Show(operand)}{location}: {reason}";
+    }
+
+    private static string Shown(JToken value, Func<string, bool> isSecretHeader) =>
+        SecretHeaderOf(value, isSecretHeader) is null ? AssertionOperators.Show(value) : HeaderVerifier.NotShown;
+
+    // The header a selected value belongs to, when it sits under `headers` of the response document itself (not under a
+    // body field that happens to be called `headers`) and that header is secret.
+    private static string? SecretHeaderOf(JToken value, Func<string, bool> isSecretHeader)
+    {
+        for (JToken? current = value; current is not null; current = current.Parent)
+            if (current.Parent is JProperty { Parent: JObject headers } property
+                && headers.Parent is JProperty { Name: "headers", Parent: JObject { Parent: null } }
+                && isSecretHeader(property.Name))
+                return property.Name;
+
+        return null;
     }
 
     private static string LocationOf(JToken value) => string.IsNullOrEmpty(value.Path) ? "$" : $"$.{value.Path}";

@@ -169,7 +169,7 @@ Check the target framework against the `TargetFrameworks` of the ConfIT package.
 
 ### A failing test shows the request, and a secret is visible
 
-A failing test prints the request it sent, with `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the `auth` block's header masked as `***`. Any other secret header: list it under `redactHeaders` ([`redactHeaders`](./suite-setup.md#redactheaders)). Bodies and URLs are printed as sent, so keep secrets in headers.
+A failing test prints the request it sent, with `Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie` and the `auth` block's header masked as `***`, and a failed header check never quotes their values. Any other secret header: list it under `redactHeaders` ([`redactHeaders`](./suite-setup.md#redactheaders)). Bodies and URLs are printed as sent, so keep secrets in headers.
 
 ---
 

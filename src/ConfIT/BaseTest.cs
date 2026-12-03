@@ -132,7 +132,7 @@ public abstract class BaseTest : IDisposable
     private async Task RunTest(string testName, TestCase testCase, string? sourceFile)
     {
         var sw       = Stopwatch.StartNew();
-        var exchange   = new HttpExchange(new HeaderRedactor(_config.RedactHeaders, HttpClient.AuthHeaderName));
+        var exchange   = new HttpExchange(CreateRedactor());
         var delayAfter = TimeSpan.Zero;
         try
         {
@@ -308,11 +308,14 @@ public abstract class BaseTest : IDisposable
         var failures = ResponseVerifier.Verify(
             new ActualResponse((int)response.StatusCode, actualResponseBody, ResponseHeaders.From(response),
                 ResponseBodyInfo.TextOf(actualResponseBody)),
-            expectedResponseBody, testApi.Response, _config.CustomMatchers);
+            expectedResponseBody, testApi.Response, _config.CustomMatchers, CreateRedactor().IsSecret);
 
         if (failures.Count > 0)
             throw new ConfITAssertionException(failures);
     }
+
+    // The same rule decides what the request block masks and what a header failure may quote.
+    private HeaderRedactor CreateRedactor() => new(_config.RedactHeaders, HttpClient.AuthHeaderName);
 
     protected bool ShouldSkipTheTest(string testName, TestCase testCase)
     {

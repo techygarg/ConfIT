@@ -138,6 +138,66 @@ public class AssertionEvaluatorTests
 
     #endregion
 
+    #region Secret headers
+
+    // A failure about a value under $.headers of a secret header says which entry failed, never a value.
+
+    private static bool SetCookieIsSecret(string name) => name.Equals("set-cookie", StringComparison.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<string> EvaluateWithSecrets(JObject document, params AssertRule[] rules) =>
+        AssertionEvaluator.Evaluate(rules, document, SetCookieIsSecret);
+
+    [Fact]
+    public void Evaluate_OperatorFailsOnASecretHeader_ShowsNeitherTheValueNorTheOperand()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("{}", """{ "set-cookie": "session=r3al" }"""),
+            Rule("$.headers['set-cookie']", false, ("eq", "\"session=0ther\"")));
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().StartWith("Assert $.headers['set-cookie'] eq")
+            .And.NotContain("r3al").And.NotContain("0ther");
+    }
+
+    [Fact]
+    public void Evaluate_ExistsFalseOnAPresentSecretHeader_DoesNotShowTheValue()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("{}", """{ "set-cookie": "session=r3al" }"""),
+            Rule("$.headers['set-cookie']", false, ("exists", "false")));
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain("expected no value").And.NotContain("r3al");
+    }
+
+    [Fact]
+    public void Evaluate_OperatorFailsOnAHeaderThatIsNotSecret_StillShowsTheValue()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("{}", """{ "location": "/b" }"""),
+            Rule("$.headers.location", false, ("eq", "\"/a\"")));
+
+        // Then
+        failures.Should().Equal("Assert $.headers.location eq \"/a\": expected \"/a\", actual \"/b\"");
+    }
+
+    [Fact]
+    public void Evaluate_BodyFieldNamedLikeASecretHeader_StillShowsTheValue()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("""{ "headers": { "set-cookie": "from-the-body" } }"""),
+            Rule("$.body.headers['set-cookie']", false, ("eq", "\"expected\"")));
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain("from-the-body");
+    }
+
+    #endregion
+
     #region Claiming
 
     [Fact]
