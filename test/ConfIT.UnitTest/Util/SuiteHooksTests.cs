@@ -34,11 +34,14 @@ public class SuiteHooksTests : IDisposable
         return new TestSuiteContext(client, config, Filter: filter);
     }
 
-    private static SuiteHooks Hooks(string? setup, string? teardown, TestSuiteContext context)
+    private static BoundHooks Hooks(string? setup, string? teardown, TestSuiteContext context) =>
+        new(SuiteHooks.Load(new HooksConfig { Setup = setup, Teardown = teardown })!, context);
+
+    // The hooks and the suite context a bootstrapper would run them in.
+    private sealed record BoundHooks(SuiteHooks Hooks, TestSuiteContext Context)
     {
-        var hooks = SuiteHooks.Load(new HooksConfig { Setup = setup, Teardown = teardown })!;
-        hooks.Bind(context);
-        return hooks;
+        public void RunSetup() => Hooks.RunSetup(Context);
+        public void RunTeardown() => Hooks.RunTeardown(Context);
     }
 
     #region Loading

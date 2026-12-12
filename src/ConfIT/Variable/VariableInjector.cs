@@ -48,7 +48,7 @@ public static class VariableInjector
             if (testCase.Api.Response.Extract?.ContainsKey(prop.Name) == true)
                 throw new VariableCollisionException(testName ?? "(unnamed test)", prop.Name);
 
-            ReplacePropertyValue(prop, scope);
+            InjectIntoProperty(prop, scope);
             scope.Declare(prop.Name, prop.Value);
         }
     }
@@ -124,7 +124,7 @@ public static class VariableInjector
 
     private static string? InjectIntoString(string? value, Scope scope)
     {
-        if (value == null || (!value.Contains("{{") && !value.Contains("${")))
+        if (value == null || !HasReference(value))
             return value;
 
         return CombinedPattern.Replace(value, match => ResolveToString(match, scope));
@@ -150,48 +150,40 @@ public static class VariableInjector
         {
             case JObject obj:
                 foreach (var prop in obj.Properties().ToList())
-                    ReplacePropertyValue(prop, scope);
+                    InjectIntoProperty(prop, scope);
                 break;
             case JArray arr:
                 for (var i = 0; i < arr.Count; i++)
-                    ReplaceArrayElement(arr, i, scope);
+                    if (Substitute(arr[i], scope) is { } replacement)
+                        arr[i] = replacement;
+                    else
+                        InjectIntoJTokenInPlace(arr[i], scope);
                 break;
         }
     }
 
-    private static void ReplacePropertyValue(JProperty prop, Scope scope)
+    private static void InjectIntoProperty(JProperty prop, Scope scope)
     {
-        if (prop.Value is JValue { Type: JTokenType.String } strVal)
-        {
-            var str = strVal.Value<string>()!;
-            var exactMatch = ExactRuntimePattern.Match(str);
-            if (exactMatch.Success)
-                prop.Value = scope.Resolve(exactMatch.Groups[1].Value);
-            else if (str.Contains("{{") || str.Contains("${"))
-                prop.Value = new JValue(InjectIntoString(str, scope));
-        }
+        if (Substitute(prop.Value, scope) is { } replacement)
+            prop.Value = replacement;
         else
-        {
             InjectIntoJTokenInPlace(prop.Value, scope);
-        }
     }
 
-    private static void ReplaceArrayElement(JArray arr, int index, Scope scope)
+    // The new value of a string that holds a reference, or null for anything else. A string that is exactly one
+    // reference takes the resolved value with its type; any other is text with each reference written into it.
+    private static JToken? Substitute(JToken token, Scope scope)
     {
-        if (arr[index] is JValue { Type: JTokenType.String } strVal)
-        {
-            var str = strVal.Value<string>()!;
-            var exactMatch = ExactRuntimePattern.Match(str);
-            if (exactMatch.Success)
-                arr[index] = scope.Resolve(exactMatch.Groups[1].Value);
-            else if (str.Contains("{{") || str.Contains("${"))
-                arr[index] = new JValue(InjectIntoString(str, scope));
-        }
-        else
-        {
-            InjectIntoJTokenInPlace(arr[index], scope);
-        }
+        if (token is not JValue { Type: JTokenType.String } value) return null;
+
+        var text       = value.Value<string>()!;
+        var exactMatch = ExactRuntimePattern.Match(text);
+        if (exactMatch.Success) return scope.Resolve(exactMatch.Groups[1].Value);
+
+        return HasReference(text) ? new JValue(InjectIntoString(text, scope)) : null;
     }
+
+    private static bool HasReference(string text) => text.Contains("{{") || text.Contains("${");
 
     private static string ResolveToString(Match match, Scope scope)
     {

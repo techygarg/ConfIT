@@ -40,8 +40,7 @@ public static class TestReader
 
         // Steps follow the tests, so a step may depend on a test or on an earlier step but never on a later one.
         var everything = tests.Concat(steps).ToList();
-        DependencyValidator.Validate(everything, filePath);
-        MatcherSettingsValidator.Validate(everything, filePath);
+        ValidateSteps(everything, filePath);
 
         foreach (var (name, token) in everything)
             yield return [name, token, fileName];
@@ -79,6 +78,13 @@ public static class TestReader
         }
 
         return marked;
+    }
+
+    /// <summary>The checks every list of runnable steps gets, from a test file or a hook file: depends and matcher settings.</summary>
+    internal static void ValidateSteps(IReadOnlyList<(string Name, JToken Token)> steps, string filePath)
+    {
+        DependencyValidator.Validate(steps, filePath);
+        MatcherSettingsValidator.Validate(steps, filePath);
     }
 
     internal static JObject ParseFile(string filePath)

@@ -68,9 +68,9 @@ internal static class HeaderVerifier
             return $"Header '{name}': expected {Quoted(expected, secret)}, but the response did not carry this header";
 
         if (ComparesMediaType(name, expected))
-            return MediaType(received).Equals(MediaType(expected), StringComparison.OrdinalIgnoreCase)
+            return MediaType.Of(received).Equals(MediaType.Of(expected), StringComparison.OrdinalIgnoreCase)
                 ? null
-                : $"Header '{name}': expected media type {Quoted(expected, secret)}, but the response had {Quoted(MediaType(received), secret)}";
+                : $"Header '{name}': expected media type {Quoted(expected, secret)}, but the response had {Quoted(MediaType.Of(received), secret)}";
 
         if (received == expected) return null;
 
@@ -81,8 +81,6 @@ internal static class HeaderVerifier
 
     private static bool ComparesMediaType(string name, string expected) =>
         name.Equals(ContentType, StringComparison.OrdinalIgnoreCase) && !expected.Contains(';');
-
-    private static string MediaType(string contentType) => contentType.Split(';')[0].Trim();
 
     private static string? CheckPattern(string name, string regex, ResponseHeaders actual, bool secret)
     {

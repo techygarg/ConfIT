@@ -15,6 +15,12 @@ public class BootstrappedSuiteLifecycleTests : IDisposable
         public void Dispose() => events.Add("infrastructure disposed");
     }
 
+    private sealed class BrokenAuthProvider : IAuthTokenProvider
+    {
+        public string Token() => throw new InvalidOperationException("no token");
+        public string HeaderKey() => throw new InvalidOperationException("no header");
+    }
+
     private (BootstrappedSuite Suite, List<string> Events) Build(string? teardownYaml)
     {
         var events = new List<string>();
@@ -33,7 +39,6 @@ public class BootstrappedSuiteLifecycleTests : IDisposable
             var path = Path.Combine(_folder.FullPath, "teardown.yaml");
             File.WriteAllText(path, teardownYaml);
             hooks = SuiteHooks.Load(new HooksConfig { Teardown = path });
-            hooks!.Bind(context);
         }
 
         return (new BootstrappedSuite(context, new RecordingInfrastructure(events), collector, hooks: hooks), events);
@@ -76,13 +81,13 @@ public class BootstrappedSuiteLifecycleTests : IDisposable
     [Fact]
     public void Dispose_TeardownHookCannotRunAtAll_StillStopsTheInfrastructureAndDoesNotThrow()
     {
-        // Given — hooks that were never bound to a suite context cannot create their runner
+        // Given — an auth provider that throws, so the hook runner itself cannot be created
         var events    = new List<string>();
         var path      = Path.Combine(_folder.FullPath, "teardown.yaml");
         File.WriteAllText(path, CleanupStep);
         var hooks     = SuiteHooks.Load(new HooksConfig { Teardown = path });
         var collector = new TestResultCollector();
-        var client    = new TestHttpClient(new System.Net.Http.HttpClient(new StubHandler(new StubResponse())));
+        var client    = new TestHttpClient(new System.Net.Http.HttpClient(new StubHandler(new StubResponse())), new BrokenAuthProvider());
         var suite     = new BootstrappedSuite(
             new TestSuiteContext(client, new SuiteConfig(), ResultCollector: collector),
             new RecordingInfrastructure(events), collector, hooks: hooks);

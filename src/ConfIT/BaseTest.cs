@@ -31,6 +31,7 @@ public abstract class BaseTest : IDisposable
     private readonly List<string>         _consoleBuffer = new();
     private readonly TestResultCollector? _resultCollector;
     private readonly SuiteConfig          _config;
+    private readonly HeaderRedactor       _redactor;       // the one rule for what the request block masks and a header failure may quote
     protected readonly ITestProcessorFactory? Factory;
     protected readonly TestFilter?            Filter;
     protected readonly TestHttpClient         HttpClient;
@@ -51,6 +52,7 @@ public abstract class BaseTest : IDisposable
         TestOutputLogger = logger;
         Filter           = context.Filter;
         _resultCollector = context.ResultCollector;
+        _redactor        = new HeaderRedactor(_config.RedactHeaders, HttpClient.AuthHeaderName);
 
         if (!string.IsNullOrWhiteSpace(_config.MockServerUrl))
             HttpMockServer = new HttpMockServer(_config.MockServerUrl, _config.EnableMockServerLogs);
@@ -132,7 +134,7 @@ public abstract class BaseTest : IDisposable
     private async Task RunTest(string testName, TestCase testCase, string? sourceFile)
     {
         var sw       = Stopwatch.StartNew();
-        var exchange   = new HttpExchange(CreateRedactor());
+        var exchange   = new HttpExchange(_redactor);
         var delayAfter = TimeSpan.Zero;
         try
         {
@@ -152,13 +154,7 @@ public abstract class BaseTest : IDisposable
             }
 
             ApplySuiteMatcherDefaults(resolvedCase.Api.Response);
-            MatchSettings.From(resolvedCase.Api.Response.Matcher);      // a bad value is a definition error: fail before the request
-            SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Semantic, _config.CustomMatchers);
-            SemanticMatcher.ValidateSpecs(resolvedCase.Api.Response.Matcher?.Headers?.Semantic, _config.CustomMatchers);
-            AssertionEvaluator.Validate(resolvedCase.Api.Response.Matcher?.Assert);
-            PatternRules.Validate(resolvedCase.Api.Response.Matcher?.Pattern, "matcher.pattern");
-            PatternRules.Validate(resolvedCase.Api.Response.Matcher?.Headers?.Pattern, "matcher.headers.pattern");
-            MockResponseRules.RejectMockOnlyFields(resolvedCase.Api.Response, testName);
+            ValidateDefinition(resolvedCase.Api.Response, testName);
             var plan = ExecutionPlan.From(resolvedCase.Api, HttpClient.Timeout);
             delayAfter = plan.DelayAfter;
             HttpMockServer?.Initialize(resolvedCase.Mock);
@@ -167,8 +163,9 @@ public abstract class BaseTest : IDisposable
             await Task.Delay(plan.DelayBefore);
             var (response, actualBody) = await SendVerifyAndCheckMocks(resolvedCase, testProcessor, plan, exchange);
 
-            VariableExtractor.Extract(testName, response, actualBody,
-                resolvedCase.Api.Response.Extract, VariableStore.Instance);
+            using (response)
+                VariableExtractor.Extract(testName, response, actualBody,
+                    resolvedCase.Api.Response.Extract, VariableStore.Instance);
             SaveApiResponse(_config.ApiResponseFolder, testName, actualBody);
 
             _consoleBuffer.Add(TestColor.Subtle(FooterSep));
@@ -194,8 +191,9 @@ public abstract class BaseTest : IDisposable
     }
 
     // The mock server is judged once, after the last attempt: inside the loop a `verify` count would be met by retrying.
-    // The response failures come first and the mock failures follow in the same exception. Any other exception from the
-    // loop (a transport error, a timeout, a consumer's own Verify) propagates unchanged: it must not be disguised.
+    // The response failures come first and the mock failures follow in the same exception, led by the attempt count
+    // when the test was retried. Any other exception from the loop (a transport error, a timeout, a consumer's own
+    // Verify) propagates unchanged: it must not be disguised.
     private async Task<(HttpResponseMessage Response, JToken Body)> SendVerifyAndCheckMocks(
         TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
     {
@@ -209,28 +207,36 @@ public abstract class BaseTest : IDisposable
         {
             responseFailure = failure;
         }
+        catch (Exception exception) when (plan.Attempts > 1 && !DefinitionError.IsMarked(exception))
+        {
+            _consoleBuffer.Add(TestColor.Error($"Failed after {plan.Attempts} attempts; the last attempt's error follows"));
+            throw;
+        }
 
         var mockFailures = HttpMockServer is null
             ? new List<string>()
             : (await HttpMockServer.VerifyAsync(MockLogSettleTime)).ToList();
 
-        if (mockFailures.Count == 0)
-            return responseFailure is null ? sent : throw responseFailure;
         if (responseFailure is null)
+        {
+            if (mockFailures.Count == 0) return sent;
+
+            sent.Response.Dispose();
             throw new ConfITAssertionException(mockFailures);
+        }
 
         var failures = responseFailure.Failures.Concat(mockFailures).ToList();
-        throw plan.Attempts > 1
-            ? new ConfITAssertionException(failures, plan.Attempts, responseFailure)
-            : new ConfITAssertionException(failures);
+        if (plan.Attempts > 1)
+            throw new ConfITAssertionException(failures, plan.Attempts, responseFailure);
+        throw mockFailures.Count == 0 ? responseFailure : new ConfITAssertionException(failures);
     }
 
     // Sends the request and verifies the response, again and again up to the plan's attempts. Anything that goes wrong
     // in an attempt that is not the last (a failed verification, a transport error, a timeout, whatever an overridden
     // Verify throws) ends it quietly and the next one starts after the interval, except a mistake in the test that only
-    // a response could show (a DefinitionError), which ends the test at once. The last attempt keeps the order
-    // every test had before retries existed: Log, After, then Verify, so a test without retry is unchanged. After runs
-    // once, for the attempt that ended the loop.
+    // a response could show (a DefinitionError), which ends the test at once. An earlier attempt is verified before
+    // anything else, so one that fails logs nothing; the last keeps the order every test had before retries existed
+    // (Log, After, then Verify), so a test without retry is unchanged. After runs once, for the attempt that ended the loop.
     private async Task<(HttpResponseMessage Response, JToken Body)> SendUntilVerified(
         TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
     {
@@ -247,36 +253,34 @@ public abstract class BaseTest : IDisposable
                 response       = await HttpClient.Execute(api, exchange, plan.Timeout);
                 var actualBody = await ResponseBodyReader.Read(response);
 
-                if (isLast)
-                {
-                    Log(actualBody, expectedBody, testCase);
-                    testProcessor?.After(api, actualBody);
-                    Verify(response, actualBody, expectedBody, api);
-                }
-                else
-                {
-                    Verify(response, actualBody, expectedBody, api);
-                    Log(actualBody, expectedBody, testCase);
-                    testProcessor?.After(api, actualBody);
-                }
+                if (!isLast) Verify(response, actualBody, expectedBody, api);
+                Log(actualBody, expectedBody, testCase);
+                testProcessor?.After(api, actualBody);
+                if (isLast) Verify(response, actualBody, expectedBody, api);
 
                 return (response, actualBody);
             }
-            catch (Exception exception) when (!isLast && !DefinitionError.IsMarked(exception))
+            catch (Exception exception)
             {
-                response?.Dispose();    // the next attempt replaces it; its connection goes back to the pool now
+                response?.Dispose();    // a failed attempt's response is never used again; its connection goes back to the pool
+                if (isLast || DefinitionError.IsMarked(exception)) throw;
+
                 await Task.Delay(plan.Interval);
             }
-            catch (ConfITAssertionException exception) when (plan.Attempts > 1)
-            {
-                throw new ConfITAssertionException(exception.Failures, plan.Attempts, exception);
-            }
-            catch (Exception exception) when (plan.Attempts > 1 && !DefinitionError.IsMarked(exception))
-            {
-                _consoleBuffer.Add(TestColor.Error($"Failed after {plan.Attempts} attempts; the last attempt's error follows"));
-                throw;
-            }
         }
+    }
+
+    // Every mistake the expected response alone can show fails here, before the request, so it is never retried.
+    private void ValidateDefinition(HttpTestResponse response, string testName)
+    {
+        var matcher = response.Matcher;
+        MatchSettings.From(matcher);                                   // throws for a bad mode or arrayOrder
+        SemanticMatcher.ValidateSpecs(matcher?.Semantic, _config.CustomMatchers);
+        SemanticMatcher.ValidateSpecs(matcher?.Headers?.Semantic, _config.CustomMatchers);
+        AssertionEvaluator.Validate(matcher?.Assert);
+        PatternRules.Validate(matcher?.Pattern, "matcher.pattern");
+        PatternRules.Validate(matcher?.Headers?.Pattern, "matcher.headers.pattern");
+        MockResponseRules.RejectMockOnlyFields(response, testName);
     }
 
     // The suite's matcher defaults fill what the test did not set. This is the resolved copy of the test, so the
@@ -310,14 +314,11 @@ public abstract class BaseTest : IDisposable
         var failures = ResponseVerifier.Verify(
             new ActualResponse((int)response.StatusCode, actualResponseBody, ResponseHeaders.From(response),
                 ResponseBodyInfo.TextOf(actualResponseBody)),
-            expectedResponseBody, testApi.Response, _config.CustomMatchers, CreateRedactor().IsSecret);
+            expectedResponseBody, testApi.Response, _config.CustomMatchers, _redactor.IsSecret);
 
         if (failures.Count > 0)
             throw new ConfITAssertionException(failures);
     }
-
-    // The same rule decides what the request block masks and what a header failure may quote.
-    private HeaderRedactor CreateRedactor() => new(_config.RedactHeaders, HttpClient.AuthHeaderName);
 
     protected bool ShouldSkipTheTest(string testName, TestCase testCase)
     {
@@ -391,7 +392,7 @@ public abstract class BaseTest : IDisposable
             ResponseBodyKind.Xml  => ("xml", info.Text),
             _                     => ("json", response.ToString())
         };
-        File.WriteAllText($"{GetFullPath(apiResponseFolder)}/{testName.ToLower()}.{extension}", content);
+        File.WriteAllText($"{GetFullPath(apiResponseFolder)}/{testName.ToLowerInvariant()}.{extension}", content);
     }
 
     #endregion

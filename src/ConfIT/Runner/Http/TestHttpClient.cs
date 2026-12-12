@@ -31,20 +31,17 @@ public class TestHttpClient : IDisposable
     internal TimeSpan Timeout => _client.Timeout;
 
     public Task<HttpResponseMessage> Execute(TestApi testApi) =>
-        Execute(testApi, new HttpExchange(new HeaderRedactor(null, AuthHeaderName)));
-
-    internal Task<HttpResponseMessage> Execute(TestApi testApi, HttpExchange exchange) =>
-        Execute(testApi, exchange, timeout: null);
+        Execute(testApi, new HttpExchange(new HeaderRedactor(null, AuthHeaderName)), timeout: null);
 
     /// <summary>The HTTP method a test names; the same error as <see cref="Execute(TestApi)" /> gives for an unsupported one.</summary>
-    internal static HttpMethod HttpMethodOf(string method) => method.ToUpper() switch
+    internal static HttpMethod HttpMethodOf(string method) => method.ToUpperInvariant() switch
     {
         "GET"    => HttpMethod.Get,
         "PUT"    => HttpMethod.Put,
         "PATCH"  => HttpMethod.Patch,
         "POST"   => HttpMethod.Post,
         "DELETE" => HttpMethod.Delete,
-        var m    => throw new NotSupportedException($"HTTP method '{m}' is not supported.")
+        _        => throw new NotSupportedException($"HTTP method '{method}' is not supported.")
     };
 
     /// <summary>

@@ -14,6 +14,6 @@ internal sealed record MockStub(Guid Id, string Description, CallVerification? V
             ? "?" + string.Join('&', request.Params.Select(param => $"{param.Key.Trim()}={param.Value.Trim()}"))
             : string.Empty;
 
-        return $"{request.Method.ToUpper()} {request.Path}{query}";
+        return $"{request.Method.ToUpperInvariant()} {request.Path}{query}";
     }
 }

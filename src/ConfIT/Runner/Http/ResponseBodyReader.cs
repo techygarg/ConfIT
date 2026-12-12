@@ -70,14 +70,11 @@ internal static class ResponseBodyReader
         };
     }
 
-    private static Declared Declare(string? mediaType)
-    {
-        var type = mediaType?.ToLowerInvariant();
-        if (type is null) return Declared.Unknown;
-        if (type is "application/json" or "text/json" || type.EndsWith("+json")) return Declared.Json;
-        if (type is "application/xml" or "text/xml" || type.EndsWith("+xml")) return Declared.Xml;
-        return type.StartsWith("text/") ? Declared.Text : Declared.Unknown;
-    }
+    private static Declared Declare(string? mediaType) =>
+        MediaType.IsJson(mediaType) ? Declared.Json
+        : MediaType.IsXml(mediaType) ? Declared.Xml
+        : MediaType.IsText(mediaType) ? Declared.Text
+        : Declared.Unknown;
 
     private static JToken? TryJson(string text)
     {

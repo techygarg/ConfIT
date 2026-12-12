@@ -49,17 +49,8 @@ public static class SuiteBootstrapper
 
         onStarted?.Invoke(initializer.Services);
 
-        var suiteConfig      = Hydrate(cfg.ToSuiteConfig(), customMatchers);
-        var resultCollector  = new TestResultCollector();
-
-        var context = new TestSuiteContext(
-            HttpClient:      initializer.TestHttpClient,
-            Config:          suiteConfig,
-            Filter:          cfg.ToTestFilter(),
-            ResultCollector: resultCollector);
-
-        hooks?.Bind(context);
-        return RunSetup(new BootstrappedSuite(context, initializer, resultCollector, initializer.Services, hooks: hooks), hooks);
+        return Assemble(initializer.TestHttpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
+            (context, collector) => new BootstrappedSuite(context, initializer, collector, initializer.Services, hooks: hooks));
     }
 
     /// <summary>
@@ -81,17 +72,8 @@ public static class SuiteBootstrapper
         var authProvider = cfg.ToAuthTokenProvider();
         var httpClient   = TestHttpClient.Create(cfg.Api.Url!, authProvider);
 
-        var suiteConfig     = Hydrate(cfg.ToSuiteConfig(), customMatchers);
-        var resultCollector = new TestResultCollector();
-
-        var context = new TestSuiteContext(
-            HttpClient:      httpClient,
-            Config:          suiteConfig,
-            Filter:          cfg.ToTestFilter(),
-            ResultCollector: resultCollector);
-
-        hooks?.Bind(context);
-        return RunSetup(new BootstrappedSuite(context, launcher, resultCollector, ownedHttpClient: httpClient, hooks: hooks), hooks);
+        return Assemble(httpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
+            (context, collector) => new BootstrappedSuite(context, launcher, collector, ownedHttpClient: httpClient, hooks: hooks));
     }
 
     /// <summary>
@@ -113,26 +95,32 @@ public static class SuiteBootstrapper
         var authProvider = cfg.ToAuthTokenProvider();
         var httpClient   = TestHttpClient.Create(cfg.Api.Url!, authProvider);
 
-        var suiteConfig     = Hydrate(cfg.ToSuiteConfig(), customMatchers);
-        var resultCollector = new TestResultCollector();
-
-        var context = new TestSuiteContext(
-            HttpClient:      httpClient,
-            Config:          suiteConfig,
-            Filter:          cfg.ToTestFilter(),
-            ResultCollector: resultCollector);
-
-        hooks?.Bind(context);
-        return RunSetup(new BootstrappedSuite(context, infrastructure: null, resultCollector, ownedHttpClient: httpClient, hooks: hooks), hooks);
+        return Assemble(httpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
+            (context, collector) => new BootstrappedSuite(context, infrastructure: null, collector, ownedHttpClient: httpClient, hooks: hooks));
     }
 
-    // Runs the setup hook once the suite is built. A failing step aborts the startup, which disposes whatever the
-    // bootstrap started (in-process host, launched application), and the error reaches the fixture's constructor.
-    private static BootstrappedSuite RunSetup(BootstrappedSuite suite, SuiteHooks? hooks)
+    // The part every startup mode shares: the context the tests run in, the suite around it, then the setup hook. A
+    // failing setup step aborts the startup, which disposes whatever the bootstrap started (in-process host, launched
+    // application), and the error reaches the fixture's constructor.
+    private static BootstrappedSuite Assemble(
+        TestHttpClient                                         httpClient,
+        SuiteConfig                                            config,
+        TestFilter?                                            filter,
+        Dictionary<string, SemanticMatcherFunc>?               customMatchers,
+        SuiteHooks?                                            hooks,
+        Func<TestSuiteContext, TestResultCollector, BootstrappedSuite> createSuite)
     {
+        var resultCollector = new TestResultCollector();
+        var context = new TestSuiteContext(
+            HttpClient:      httpClient,
+            Config:          Hydrate(config, customMatchers),
+            Filter:          filter,
+            ResultCollector: resultCollector);
+        var suite = createSuite(context, resultCollector);
+
         try
         {
-            hooks?.RunSetup();
+            hooks?.RunSetup(context);
             return suite;
         }
         catch

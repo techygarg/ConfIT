@@ -103,7 +103,7 @@ internal static class CallChecker
     private static string Describe(IRequestMessage request)
     {
         var query = request.RawQuery?.TrimStart('?');
-        return $"{request.Method.ToUpper()} {request.Path}{(string.IsNullOrEmpty(query) ? string.Empty : "?" + query)}";
+        return $"{request.Method.ToUpperInvariant()} {request.Path}{(string.IsNullOrEmpty(query) ? string.Empty : "?" + query)}";
     }
 
     private static string Closest(ILogEntry entry, IReadOnlyList<MockStub> stubs)

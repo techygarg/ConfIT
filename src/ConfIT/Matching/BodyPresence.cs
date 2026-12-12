@@ -65,7 +65,7 @@ internal static class BodyPresence
     // A body that contradicts its declared type: HTML behind an application/json label, or malformed XML.
     private static MatchResult NotJsonBody(ResponseBodyInfo received, JToken expected) =>
         Mismatch(
-            IsXml(received.ContentType)
+            MediaType.IsXml(MediaType.Of(received.ContentType))
                 ? $"response body is not valid XML (content type: {received.ContentType})"
                 : $"response body is not JSON (content type: {received.ContentType ?? "none"})",
             expected: Excerpt(expected.ToString(Formatting.None)),
@@ -75,7 +75,7 @@ internal static class BodyPresence
     // A DOCTYPE is refused before the XML is read (it is the route to external entities), so a body that has one is
     // reported as that, not as malformed XML.
     private static string NotJsonHint(ResponseBodyInfo received) =>
-        !IsXml(received.ContentType) ? "the Content-Type says JSON, but the body is not valid JSON"
+        !MediaType.IsXml(MediaType.Of(received.ContentType)) ? "the Content-Type says JSON, but the body is not valid JSON"
         : HasDoctype(received.Text) ? "the body declares a DOCTYPE, which is not allowed: ConfIT does not read XML " +
                                       "with a DOCTYPE, because it opens the external-entity routes"
         : "the Content-Type says XML, but the body is not well-formed XML";
@@ -92,12 +92,6 @@ internal static class BodyPresence
                 expected: Excerpt(expected.ToString(Formatting.None)),
                 actual:   Excerpt(received.Text),
                 hint:     "assert text with `bodyText`, or with `matcher.assert` on $.bodyText");
-
-    private static bool IsXml(string? contentType)
-    {
-        var mediaType = contentType?.Split(';')[0].Trim().ToLowerInvariant();
-        return mediaType is not null && (mediaType is "application/xml" or "text/xml" || mediaType.EndsWith("+xml"));
-    }
 
     private static MatchResult EmptyResponseBody(JToken expected) =>
         Mismatch(

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Threading.Tasks;
 using ConfIT.Model;
+using ConfIT.Runner.Http;
 using WireMock.Logging;
 using WireMock.RequestBuilders;
 using WireMock.ResponseProviders;
@@ -12,8 +13,6 @@ namespace ConfIT.Runner.Mock;
 
 public class HttpMockServer : IDisposable
 {
-    private static readonly HashSet<string> SupportedMethods = ["GET", "PUT", "POST", "PATCH", "DELETE"];
-
     private readonly WireMockServer _server;
     private IReadOnlyList<MockStub> _stubs = new List<MockStub>();
     private bool _strict;
@@ -29,7 +28,7 @@ public class HttpMockServer : IDisposable
 
     public void Dispose()
     {
-        _server?.Dispose();
+        _server.Dispose();
     }
 
     /// <summary>
@@ -55,9 +54,7 @@ public class HttpMockServer : IDisposable
             ValidateResponses(interaction, label);
             if (interaction.ResponseEntries.Count == 0) continue;
 
-            if (!SupportedMethods.Contains(interaction.Request.Method.ToUpper()))
-                throw new NotSupportedException(
-                    $"HTTP method '{interaction.Request.Method}' is not supported.");
+            TestHttpClient.HttpMethodOf(interaction.Request.Method);     // the same methods, and error, as the test's own request
 
             stubs.Add(SetUpMock(interaction));
         }

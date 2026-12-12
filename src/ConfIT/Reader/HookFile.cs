@@ -35,8 +35,7 @@ internal static class HookFile
                 step["$teardown"] = true;
         }
 
-        DependencyValidator.Validate(steps, fullPath);
-        MatcherSettingsValidator.Validate(steps, fullPath);
+        TestReader.ValidateSteps(steps, fullPath);
         return steps;
     }
 

@@ -58,15 +58,9 @@ internal static class AssertionOperators
     {
         if (operand.Type != JTokenType.String) return "takes a regular expression as text";
 
-        try
-        {
-            _ = new Regex(operand.Value<string>()!);
-            return null;
-        }
-        catch (ArgumentException exception)
-        {
-            return $"is not a valid regular expression ({exception.Message})";
-        }
+        return PatternRules.Problem(operand.Value<string>()!) is { } problem
+            ? $"is not a valid regular expression ({problem})"
+            : null;
     }
 
     #endregion

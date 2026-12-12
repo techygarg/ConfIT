@@ -12,17 +12,11 @@ internal sealed record ResponseBodyInfo(ResponseBodyKind Kind, string? ContentTy
     internal static ResponseBodyInfo? Of(JToken token) => token.Annotation<ResponseBodyInfo>();
 
     /// <summary>
-    ///     True when the Content-Type is a <c>text/*</c> type other than <c>text/json</c> and <c>text/xml</c>: the body
-    ///     was labelled text, even when it was read as JSON because it is an object or an array.
+    ///     True when the Content-Type is a <c>text/*</c> type that is not JSON or XML: the body was labelled text, even
+    ///     when it was read as JSON because it is an object or an array.
     /// </summary>
-    internal bool IsTextLabelled
-    {
-        get
-        {
-            var mediaType = ContentType?.Split(';')[0].Trim().ToLowerInvariant();
-            return mediaType is not null && mediaType.StartsWith("text/") && mediaType is not ("text/json" or "text/xml");
-        }
-    }
+    internal bool IsTextLabelled =>
+        MediaType.Of(ContentType) is var type && MediaType.IsText(type) && !MediaType.IsJson(type) && !MediaType.IsXml(type);
 
     /// <summary>The raw response text of a token the reader produced; for any other token, its compact JSON.</summary>
     internal static string TextOf(JToken token) =>

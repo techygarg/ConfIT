@@ -12,8 +12,6 @@ internal sealed class ResponseHeaders
 
     private ResponseHeaders(Dictionary<string, string[]> values) => _values = values;
 
-    internal static ResponseHeaders Empty { get; } = new(new Dictionary<string, string[]>());
-
     internal static ResponseHeaders From(HttpResponseMessage response)
     {
         var values = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);

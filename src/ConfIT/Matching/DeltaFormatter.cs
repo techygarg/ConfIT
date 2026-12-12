@@ -1,3 +1,4 @@
+using ConfIT.Reader;
 using ConfIT.Reporting;
 
 namespace ConfIT.Matching;
@@ -83,8 +84,8 @@ public static class DeltaFormatter
             JTokenType.String => $"\"{value}\"",
             JTokenType.Date => $"\"{((JValue)value).Value<DateTime>():s}\"",
             JTokenType.Null => "null",
-            JTokenType.Boolean => value.Value<bool>().ToString().ToLower(),
-            _ => value.ToString()
+            JTokenType.Boolean => value.Value<bool>() ? "true" : "false",
+            _ => JsonText.ToInvariantString(value)
         };
     }
 }

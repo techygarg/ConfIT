@@ -17,13 +17,8 @@ internal sealed class SequencedResponseProvider : IResponseProvider
     private readonly IReadOnlyList<IResponseProvider> _responses;
     private int _calls;
 
-    internal SequencedResponseProvider(IReadOnlyList<IResponseProvider> responses)
-    {
-        if (responses.Count == 0)
-            throw new ArgumentException("A sequence needs at least one response.", nameof(responses));
-
-        _responses = responses;
-    }
+    // Never empty: HttpMockServer rejects an empty `responses` list before building one.
+    internal SequencedResponseProvider(IReadOnlyList<IResponseProvider> responses) => _responses = responses;
 
     public Task<(IResponseMessage Message, IMapping? Mapping)> ProvideResponseAsync(
         IMapping mapping, HttpContext context, IRequestMessage requestMessage, WireMockServerSettings settings)

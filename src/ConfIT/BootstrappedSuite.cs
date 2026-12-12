@@ -62,7 +62,7 @@ public sealed class BootstrappedSuite : IDisposable
     {
         try
         {
-            _hooks?.RunTeardown();
+            _hooks?.RunTeardown(Context);
         }
         catch (Exception exception)
         {

@@ -18,14 +18,22 @@ internal static class PatternRules
         {
             if (string.IsNullOrWhiteSpace(regex)) continue;
 
-            try
-            {
-                _ = new Regex(regex);
-            }
-            catch (ArgumentException exception)
-            {
-                throw new ArgumentException($"{key} '{name}': '{regex}' is not a valid regular expression ({exception.Message})");
-            }
+            if (Problem(regex) is { } problem)
+                throw new ArgumentException($"{key} '{name}': '{regex}' is not a valid regular expression ({problem})");
+        }
+    }
+
+    /// <returns>Null when <paramref name="regex" /> is a valid regular expression, otherwise why it is not.</returns>
+    internal static string? Problem(string regex)
+    {
+        try
+        {
+            _ = new Regex(regex);
+            return null;
+        }
+        catch (ArgumentException exception)
+        {
+            return exception.Message;
         }
     }
 }
