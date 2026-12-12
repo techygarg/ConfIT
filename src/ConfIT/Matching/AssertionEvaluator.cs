@@ -128,26 +128,48 @@ internal static class AssertionEvaluator
     {
         var location = rule.Each ? $" (at {LocationOf(value)})" : string.Empty;
 
-        return SecretHeaderOf(value, isSecretHeader) is { } header
-            ? $"Assert {rule.Path} {name} {HeaderVerifier.NotShown}{location}: the value of header '{header}' does not satisfy it"
-            : $"Assert {rule.Path} {name} {AssertionOperators.Show(operand)}{location}: {reason}";
+        if (SecretHeaderAt(value, isSecretHeader) is { } header)
+            return $"Assert {rule.Path} {name} {HeaderVerifier.NotShown}{location}: the value of header '{header}' does not satisfy it";
+        if (SecretHeaderHeldBy(value, isSecretHeader) is { } held)
+            return $"Assert {rule.Path} {name} {HeaderVerifier.NotShown}{location}: the value holds header '{held}', which is secret, and does not satisfy it";
+
+        return $"Assert {rule.Path} {name} {AssertionOperators.Show(operand)}{location}: {reason}";
     }
 
     private static string Shown(JToken value, Func<string, bool> isSecretHeader) =>
-        SecretHeaderOf(value, isSecretHeader) is null ? AssertionOperators.Show(value) : HeaderVerifier.NotShown;
+        SecretHeaderAt(value, isSecretHeader) is null && SecretHeaderHeldBy(value, isSecretHeader) is null
+            ? AssertionOperators.Show(value)
+            : HeaderVerifier.NotShown;
 
     // The header a selected value belongs to, when it sits under `headers` of the response document itself (not under a
     // body field that happens to be called `headers`) and that header is secret.
-    private static string? SecretHeaderOf(JToken value, Func<string, bool> isSecretHeader)
+    private static string? SecretHeaderAt(JToken value, Func<string, bool> isSecretHeader)
     {
         for (JToken? current = value; current is not null; current = current.Parent)
             if (current.Parent is JProperty { Parent: JObject headers } property
-                && headers.Parent is JProperty { Name: "headers", Parent: JObject { Parent: null } }
+                && IsDocumentHeaders(headers)
                 && isSecretHeader(property.Name))
                 return property.Name;
 
         return null;
     }
+
+    // A secret header inside a selected value that contains the headers: the response document's headers object, or
+    // the document itself (`$`). Showing either would quote the secret.
+    private static string? SecretHeaderHeldBy(JToken value, Func<string, bool> isSecretHeader)
+    {
+        var headers = value switch
+        {
+            JObject { Parent: null } document when document["headers"] is JObject own && IsDocumentHeaders(own) => own,
+            JObject own when IsDocumentHeaders(own) => own,
+            _ => null
+        };
+
+        return headers?.Properties().Select(header => header.Name).FirstOrDefault(isSecretHeader);
+    }
+
+    private static bool IsDocumentHeaders(JObject headers) =>
+        headers.Parent is JProperty { Name: "headers", Parent: JObject { Parent: null } };
 
     private static string LocationOf(JToken value) => string.IsNullOrEmpty(value.Path) ? "$" : $"$.{value.Path}";
 
@@ -162,9 +184,13 @@ internal static class AssertionEvaluator
     internal static IEnumerable<string> BodyPaths(IEnumerable<AssertRule>? rules) =>
         (rules ?? Enumerable.Empty<AssertRule>())
             .Select(rule => rule.Path)
-            .Where(path => path.StartsWith(BodyPrefix, StringComparison.Ordinal) && path.Length > BodyPrefix.Length
-                           && path[BodyPrefix.Length] is '.' or '[')
+            .Where(path => IsBodyPath(path) && path.Length > BodyPrefix.Length)
             .Select(path => "$" + path[BodyPrefix.Length..]);
+
+    /// <summary>The path addresses the body (<c>$.body</c> or below it), not <c>$.bodyText</c>, the status or a header.</summary>
+    internal static bool IsBodyPath(string path) =>
+        path.StartsWith(BodyPrefix, StringComparison.Ordinal)
+        && (path.Length == BodyPrefix.Length || path[BodyPrefix.Length] is '.' or '[');
 
     #endregion
 }

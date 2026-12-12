@@ -215,6 +215,7 @@ public static class VariableInjector
 
         public JToken Resolve(string reference)
         {
+            reference = reference.Trim();       // `{{ name }}` is `{{name}}`, for a generator as for a variable
             if (ValueGenerators.IsGenerator(reference))
                 return ValueGenerators.Generate(reference);
 

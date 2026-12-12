@@ -55,6 +55,27 @@ public class FailureDiagnosticsTests
     }
 
     [Fact]
+    public async Task Render_HeaderTheClientSendsByDefault_IsShownAndRepeatedInCurl()
+    {
+        // Given — a consumer's own client with a default header, which the test definition never names
+        var http = new System.Net.Http.HttpClient(new ConfIT.UnitTest.Pipeline.StubHandler(new ConfIT.UnitTest.Pipeline.StubResponse()))
+        {
+            BaseAddress = new Uri("http://svc.test")
+        };
+        http.DefaultRequestHeaders.Add("X-Tenant", "acme");
+        var exchange = Exchange();
+        var api      = new TestApi { Request = new HttpTestRequest { Method = "GET", Path = "/api/user" }, Response = new HttpTestResponse() };
+
+        // When
+        using var response = await new TestHttpClient(http).Execute(api, exchange, timeout: null);
+        var lines          = FailureDiagnostics.Render(exchange);
+
+        // Then
+        Text(lines).Should().Contain("X-Tenant: acme");
+        lines.Single(line => line.Contains("curl -X")).Should().Contain("-H 'X-Tenant: acme'");
+    }
+
+    [Fact]
     public void Render_Curl_RepeatsMethodUrlHeadersAndBody()
     {
         // Given

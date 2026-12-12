@@ -230,6 +230,7 @@ A component test normally asserts what the service *answered*. `verify` asserts 
 - `body` and `headers` narrow *which calls are counted*: only calls that matched the stub **and** carry them (the body is matched the same way a stub's request body is). The stub can answer many calls while the test asserts how many carried a particular body.
 - A wrong count fails the test with the stub named and both numbers: `Mock call count for GET /api/demo: expected 2 calls, got 1`. The mock checks join the status, header and body failures in the **one** failure list, so a single run reports everything wrong.
 - The checks run **once, after the last attempt**: with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) the calls of every attempt are counted together, so a retry can never be used to reach a `verify` count.
+- `verify` and `strict` need the suite's mock server to record the calls. In a suite without one (no `mock.url`), a test that uses either fails before its request: `CreateUser: verify checks the calls the service makes, but the suite has no mock server to record them; …`. Plain stubs are still ignored there, as before, so one test file can serve a component and an integration suite.
 
 📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) — `CreateUser_VerifyCountRestrictedToABody`
 

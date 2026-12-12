@@ -21,14 +21,26 @@ public static class ResultMatcher
     ///     Every failure is collected, in this order: each semantic matcher, each pattern, each array element with no
     ///     counterpart (<c>arrayOrder: any</c>), then the structural diff of what is left. <c>matcher.mode: subset</c>
     ///     drops the response properties the expectation lacks first, <c>matcher.arrayOrder: any</c> lines arrays up. A field a matcher or pattern handled, and every ignored field, is not part of that
-    ///     diff, so a wrong field is reported once.
+    ///     diff, so a wrong field is reported once. The <c>matcher.assert</c> entries on <c>$.body</c> are judged here
+    ///     too and reported first; an entry on the status code or the headers needs the whole response, so it is left
+    ///     to the test pipeline.
     /// </summary>
+    /// <exception cref="ArgumentException">a <c>matcher.assert</c> entry on the body is malformed</exception>
     public static MatchResult MatchResponseBody(
         JToken actualResponse,
         JToken? expectedResponse,
         Matcher? matcher,
-        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null) =>
-        MatchResponseBody(actualResponse, expectedResponse, matcher, customMatchers, bodyTextStated: false);
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers = null)
+    {
+        // The pipeline judges the assertions on the whole response document before it calls the overload below,
+        // which only takes the values they judge out of the diff. A direct caller has the body alone.
+        var bodyRules = matcher?.Assert?.Where(rule => AssertionEvaluator.IsBodyPath(rule.Path)).ToList();
+        AssertionEvaluator.Validate(bodyRules);
+        var assertFailures = AssertionEvaluator.Evaluate(bodyRules, new JObject { ["body"] = actualResponse.DeepClone() });
+
+        var result = MatchResponseBody(actualResponse, expectedResponse, matcher, customMatchers, bodyTextStated: false);
+        return assertFailures.Count == 0 ? result : MatchResult.Failed(assertFailures.Concat(result.Failures).ToList());
+    }
 
     /// <param name="bodyTextStated">The test also states the raw response text (<c>api.response.bodyText</c>).</param>
     internal static MatchResult MatchResponseBody(
@@ -120,8 +132,8 @@ public static class ResultMatcher
         foreach (var path in bodyPaths)
             foreach (var body in new[] { actual, expected })
                 if (body is not null)
-                    foreach (var property in body.SelectTokens(path).Select(value => value.Parent).OfType<JProperty>().ToList())
-                        property.Remove();
+                    foreach (var value in body.SelectTokens(path).ToList())
+                        SemanticMatcher.Claim(value);
     }
 
     private static void ApplyIgnoreMatcher(JToken? token, List<string>? ignore)

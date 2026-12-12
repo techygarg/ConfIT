@@ -37,6 +37,72 @@ public class MockVerificationPipelineTests : IDisposable
         return new StubResponse(HttpStatusCode.OK, "{}");
     };
 
+    #region Without a mock server
+
+    // A suite without a mock server ignores a test's stubs, as it always has, so one file can serve a component and an
+    // integration suite. A call check is different: nothing could count the calls, so the test would pass unchecked.
+
+    private static (PipelineHarness Harness, Func<int> Requests) WithoutAMockServer()
+    {
+        var requests = 0;
+        var harness  = new PipelineHarness(_ =>
+        {
+            requests++;
+            return Task.FromResult(new StubResponse(HttpStatusCode.OK, "{}"));
+        });
+        return (harness, () => requests);
+    }
+
+    [Fact]
+    public async Task Run_VerifyWithoutAMockServer_FailsBeforeTheRequestNamingTheMissingServer()
+    {
+        // Given
+        var (harness, requests) = WithoutAMockServer();
+        using var _ = harness;
+
+        // When
+        var outcome = await harness.Run(Definition(
+            $$""" "mock": { "interactions": [ { "request": { "method": "GET", "path": "/api/demo" }, "response": { "statusCode": 200 }, "verify": { "count": 2 } } ] },"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidDataException>()
+            .Which.Message.Should().Contain("verify").And.Contain("no mock server");
+        requests().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_StrictWithoutAMockServer_FailsBeforeTheRequestNamingTheMissingServer()
+    {
+        // Given
+        var (harness, requests) = WithoutAMockServer();
+        using var _ = harness;
+
+        // When
+        var outcome = await harness.Run(Definition($$""" "mock": { "strict": true, "interactions": [ {{DemoStub}} ] },"""));
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidDataException>()
+            .Which.Message.Should().Contain("mock.strict").And.Contain("no mock server");
+        requests().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_StubsOnlyWithoutAMockServer_AreIgnoredAsBefore()
+    {
+        // Given
+        var (harness, requests) = WithoutAMockServer();
+        using var _ = harness;
+
+        // When
+        var outcome = await harness.Run(Definition($$""" "mock": { "interactions": [ {{DemoStub}} ] },"""));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+        requests().Should().Be(1);
+    }
+
+    #endregion
+
     #region One verdict
 
     [Fact]

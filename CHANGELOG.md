@@ -94,6 +94,14 @@ ConfIT uses [Semantic Versioning](https://semver.org/).
 
 - **A semantic matcher on an array element is evaluated** — `matcher.semantic: { "items[0]": … }` threw `Cannot add or remove items from JProperty` (the element's parent is the array) instead of reporting the result. The element is now judged and replaced with null on both sides, so the indices a later path addresses do not shift.
 
+- **Fixes from the pre-release review** —
+  - **Secret headers:** a `matcher.assert` entry on `$.headers` or `$` quoted the secret headers inside it (`Set-Cookie`, `Authorization`, the auth header, `redactHeaders`) when it failed. Those values are now masked like a single secret header.
+  - **Asserted array elements:** an `assert` on an array element (`$.body.tags[0]`) leaves the exact comparison, as one on a field always did, so an expected placeholder at that position no longer fails the test.
+  - **Call checks need a mock server:** `verify` and `mock.strict` in a suite with no mock server now fail the test before its request, naming the missing server. Before, they passed without checking anything. Plain stubs are still ignored there, as before.
+  - **Direct calls to `ResultMatcher.MatchResponseBody`:** they now judge the `matcher.assert` entries on `$.body` themselves. Before, those values were taken out of the comparison without being checked. Entries on the status or the headers still need the test pipeline.
+  - **Spaces inside braces:** `{{ name }}` and `{{ $uuid }}` now resolve like `{{name}}` and `{{$uuid}}`. Before, they failed as an undefined variable, and `tools/check-testcases.py` reported the generator form as unsupported.
+  - **Semantic `contains` on arrays:** `contains(5)` and `contains(true)` now find the number or boolean in an array, as `oneOf` does.
+
 - **`{{variables}}` reach every matcher value** — they were injected into `assert` operands only, so `contains({{name}})` looked for the literal text `{{name}}`. `matcher.semantic` parameters, `matcher.pattern` regexes and `matcher.headers` values are now injected too.
 
 - **The `confit-integration-tests` agent skill loads under a strict reader** — its frontmatter description held an unquoted `: `, which is not valid YAML. It has been that way since the skills were added (released in 3.2.0). `make docs.check` now rejects invalid skill frontmatter.

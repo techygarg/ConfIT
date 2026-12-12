@@ -157,7 +157,10 @@ public abstract class BaseTest : IDisposable
             ValidateDefinition(resolvedCase.Api.Response, testName);
             var plan = ExecutionPlan.From(resolvedCase.Api, HttpClient.Timeout);
             delayAfter = plan.DelayAfter;
-            HttpMockServer?.Initialize(resolvedCase.Mock);
+            if (HttpMockServer is null)
+                MockResponseRules.RejectCallChecksWithoutAServer(resolvedCase.Mock, testName);
+            else
+                HttpMockServer.Initialize(resolvedCase.Mock);
             testProcessor?.Before(resolvedCase.Api);
 
             await Task.Delay(plan.DelayBefore);

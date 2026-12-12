@@ -51,6 +51,33 @@ public class VariableInjectorTests
     }
 
     [Fact]
+    public void Inject_ReferenceWithSpacesInsideTheBraces_ResolvesTheVariable()
+    {
+        // Given
+        var store = StoreWith("ShouldCreateUser", "userId", new JValue("abc-123"));
+        var testCase = BuildTestCase("/api/users/{{ userId }}");
+
+        // When
+        var result = VariableInjector.Inject(testCase, store);
+
+        // Then
+        result.Api.Request.Path.Should().Be("/api/users/abc-123");
+    }
+
+    [Fact]
+    public void Inject_GeneratorWithSpacesInsideTheBraces_IsGeneratedAndKeepsItsType()
+    {
+        // Given
+        var testCase = BuildTestCase(requestBody: JToken.Parse("""{ "age": "{{ $randomInt(1,9) }}" }"""));
+
+        // When
+        var result = VariableInjector.Inject(testCase, new VariableStore());
+
+        // Then
+        result.Api.Request.Body!["age"]!.Type.Should().Be(JTokenType.Integer);
+    }
+
+    [Fact]
     public void Inject_PathWithFullPrefix_ResolvesCorrectly()
     {
         // Given

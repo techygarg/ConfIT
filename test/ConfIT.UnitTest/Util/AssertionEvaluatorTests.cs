@@ -173,6 +173,43 @@ public class AssertionEvaluatorTests
     }
 
     [Fact]
+    public void Evaluate_OperatorFailsOnTheHeadersObjectHoldingASecretHeader_ShowsNeitherItNorTheOperand()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("{}", """{ "set-cookie": "session=r3al", "location": "/b" }"""),
+            Rule("$.headers", false, ("eq", """{ "set-cookie": "session=0ther" }""")));
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().StartWith("Assert $.headers eq")
+            .And.Contain("set-cookie").And.NotContain("r3al").And.NotContain("0ther");
+    }
+
+    [Fact]
+    public void Evaluate_ExistsFalseOnTheHeadersObjectHoldingASecretHeader_DoesNotShowIt()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("{}", """{ "set-cookie": "session=r3al" }"""),
+            Rule("$.headers", false, ("exists", "false")));
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain("expected no value").And.NotContain("r3al");
+    }
+
+    [Fact]
+    public void Evaluate_OperatorFailsOnTheWholeDocumentHoldingASecretHeader_DoesNotShowIt()
+    {
+        // When
+        var failures = EvaluateWithSecrets(
+            Document("{}", """{ "set-cookie": "session=r3al" }"""),
+            Rule("$", false, ("matches", "\"^nothing$\"")));
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().NotContain("r3al");
+    }
+
+    [Fact]
     public void Evaluate_OperatorFailsOnAHeaderThatIsNotSecret_StillShowsTheValue()
     {
         // When

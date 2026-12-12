@@ -365,6 +365,16 @@ public class SemanticMatcherTests
     public void Contains_ArrayWithTheElement_Passes() => Check("contains(admin)", "['user','admin']").Should().BeNull();
 
     [Fact]
+    public void Contains_ArrayWithTheNumberAsAnElement_Passes() => Check("contains(5)", "[3, 5]").Should().BeNull();
+
+    [Fact]
+    public void Contains_ArrayWithTheBooleanAsAnElement_Passes() => Check("contains(true)", "[false, true]").Should().BeNull();
+
+    [Fact]
+    public void Contains_ArrayWithoutTheNumber_FailsNamingIt() =>
+        Check("contains(5)", "[3, 4]").Should().Contain("5").And.Contain("[3,4]");
+
+    [Fact]
     public void Contains_NoParameter_SaysItNeedsOne() =>
         Check("contains", "'x'").Should().Contain("requires a parameter");
 

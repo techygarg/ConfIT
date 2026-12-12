@@ -20,7 +20,7 @@ public static class SemanticMatcher
             ["greaterThan"]   = CheckGreaterThan,
             ["lessThan"]      = CheckLessThan,
             ["hasLength"]     = CheckHasLength,
-            ["contains"]      = (v, p) => CheckWithOperator("contains", v, p),
+            ["contains"]      = CheckContains,
             ["startsWith"]    = (v, p) => CheckWithOperator("startsWith", v, p),
             ["oneOf"]         = CheckOneOf,
             ["isUrl"]         = (v, _) => CheckIsUrl(v),
@@ -103,8 +103,9 @@ public static class SemanticMatcher
 
     // A field leaves the diff with its property. An array element cannot be removed that way (its parent is the
     // array, which a property cannot lose), and removing it would shift the indices a later path such as items[1]
-    // addresses, so it is replaced with null on both sides instead: the diff sees the same value twice.
-    private static void Claim(JToken? field)
+    // addresses, so it is replaced with null on both sides instead: the diff sees the same value twice. Shared with
+    // matcher.assert, whose judged values leave the diff the same way.
+    internal static void Claim(JToken? field)
     {
         switch (field?.Parent)
         {
@@ -207,17 +208,31 @@ public static class SemanticMatcher
             ? $"{operatorName} requires a parameter, for example {operatorName}(text)"
             : AssertionOperators.Evaluate(operatorName, value, new JValue(param));
 
+    // The parameter is text, so an array element is matched by its text: contains(5) finds the number 5 and the
+    // string "5", as oneOf does. In a string it is a substring, as the contains operator.
+    private static string? CheckContains(JToken value, string? param)
+    {
+        if (param is null || value is not JArray array) return CheckWithOperator("contains", value, param);
+
+        return array.Any(item => item is JValue { Type: not JTokenType.Null } && TextOf(item) == param)
+            ? null
+            : $"expected the array to contain {param}, actual {AssertionOperators.Show(value)}";
+    }
+
     // oneOf(a,b,c) compares the value's text, since the parameter is text.
     private static string? CheckOneOf(JToken value, string? param)
     {
         if (param is null) return "oneOf requires a list, for example oneOf(done,failed)";
 
         var options = param.Split(',').Select(option => option.Trim()).ToList();
-        var text    = value.Type == JTokenType.Boolean ? value.Value<bool>().ToString().ToLowerInvariant() : JsonText.ToInvariantString(value);
-        return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(text, StringComparer.Ordinal)
+        return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(TextOf(value), StringComparer.Ordinal)
             ? $"expected one of [{string.Join(", ", options)}] but got {AssertionOperators.Show(value)}"
             : null;
     }
+
+    // A scalar as a test file writes it: true and false in lower case, numbers in invariant culture.
+    private static string TextOf(JToken value) =>
+        value.Type == JTokenType.Boolean ? value.Value<bool>() ? "true" : "false" : JsonText.ToInvariantString(value);
 
     private static string? CheckIsUrl(JToken value)
     {

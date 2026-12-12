@@ -935,9 +935,7 @@ def check_variables(files, report):
                 if reference in seen:
                     continue
                 seen.add(reference)
-                if match.group(1) or match.group(4):
-                    report.error(path, name, "%s — spaces inside {{ }} are not supported" % reference)
-                elif generators is not None and match.group(2) not in generators:
+                if generators is not None and match.group(2) not in generators:
                     report.error(path, name, "%s — unknown generator (supported: %s)"
                                  % (reference, ", ".join("$" + g for g in sorted(generators))))
             for match in VAR_REF.finditer(text):

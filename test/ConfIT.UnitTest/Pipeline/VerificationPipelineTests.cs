@@ -737,6 +737,20 @@ public class VerificationPipelineTests
     }
 
     [Fact]
+    public async Task Run_PlaceholderForAnAssertedArrayElement_IsNotComparedWithTheRealValue()
+    {
+        // Given
+        using var harness = Answering("""{ "tags": ["admin", "beta"] }""");
+
+        // When
+        var outcome = await harness.Run(Asserting(
+            """[ { "path": "$.body.tags[0]", "eq": "admin" } ]""", """{ "tags": ["placeholder", "beta"] }""", mode: "strict"));
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
     public async Task Run_FailingAssertionOnAClaimedField_IsListedOnceAndTheFieldIsNotAlsoUnexpected()
     {
         // Given

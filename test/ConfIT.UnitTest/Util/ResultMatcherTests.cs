@@ -344,6 +344,56 @@ public class ResultMatcherTests
 
     #endregion
 
+    #region Assertions
+
+    // A direct call has only the body, so it judges the body assertions itself; status and header ones need the pipeline.
+    private static Matcher Asserting(string path, string op, string operand) =>
+        new() { Assert = [new AssertRule { Path = path, Operators = { [op] = JToken.Parse(operand) } }] };
+
+    [Fact]
+    public void MatchResponseBody_FailingBodyAssertion_ReportsItInsteadOfDroppingTheField()
+    {
+        // Given
+        var actual   = JToken.Parse("{'id': 0, 'name': 'test'}");
+        var expected = JToken.Parse("{'name': 'test'}");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, Asserting("$.body.id", "gt", "0"));
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Failures.Should().ContainSingle().Which.Should().StartWith("Assert $.body.id gt 0");
+    }
+
+    [Fact]
+    public void MatchResponseBody_PassingBodyAssertion_Passes()
+    {
+        // Given
+        var actual   = JToken.Parse("{'id': 7, 'name': 'test'}");
+        var expected = JToken.Parse("{'name': 'test'}");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, Asserting("$.body.id", "gt", "0"));
+
+        // Then
+        result.Passed.Should().BeTrue(result.Description);
+    }
+
+    [Fact]
+    public void MatchResponseBody_StatusAssertion_IsLeftToThePipeline()
+    {
+        // Given
+        var body = JToken.Parse("{'name': 'test'}");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(body, body.DeepClone(), Asserting("$.statusCode", "eq", "201"));
+
+        // Then
+        result.Passed.Should().BeTrue(result.Description);
+    }
+
+    #endregion
+
     #region Array-wildcard matching
 
     [Fact]

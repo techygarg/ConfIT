@@ -408,6 +408,18 @@ teardown:
 - **Steps may use** what the file's tests extracted and the `vars` they stored, including from tests that failed (`{{CreateUser.email}}`).
 - **A step is skipped, not failed,** when a variable it uses was never defined (the test that creates the data never extracted it, so there is nothing to clean up) or when its own `depends` did not pass. `depends` may name the file's tests and earlier steps.
 - **A step that fails** is reported as its own row; earlier results do not change and later steps still run.
+- **Clean up after a test that failed by a value it set itself.** A test extracts only when it passes, so when `CreateUser` created the user but failed a later check, `{{userId}}` was never extracted and a step that uses it, or that `depends` on `CreateUser`, is skipped. A value from the test's own `vars` is stored even when it fails, so key the cleanup on that and leave out `depends`:
+
+  ```yaml
+  CreateUser:
+    vars: { email: "{{$randomEmail}}" }
+    api: ...                        # creates the user with {{email}}
+  teardown:
+    DeleteUserByEmail:
+      api:
+        request: { method: DELETE, path: "/api/user/by-email/{{CreateUser.email}}" }
+        response: { statusCode: 204 }
+  ```
 - **`teardown` is reserved:** a test cannot be named `teardown`, and loading fails naming the file if one is.
 - The steps come back from `TestReader` as ordinary 3-column rows after the file's tests, so an existing `[MemberData]` test class runs them with no change.
 - For suite-wide setup and teardown see [suite hooks](./suite-setup.md#suite-hooks).
