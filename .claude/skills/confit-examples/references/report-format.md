@@ -14,16 +14,16 @@ Date, branch and commit; scope; the line `make examples.check` printed ("N capab
 |---|---|
 | Gaps, buildable with existing endpoints | n |
 | Gaps that need an approved sample-service route | n |
-| Pending: can now be built | n of m |
-| Pending: still blocked (a service, fixture or library change) | n of m |
+| Known gaps: can now be built | n of m |
+| Known gaps: still blocked (a service, fixture or library change) | n of m |
 | Waived whose reason no longer holds | n |
-| Promises with no manifest entry (proposed) | n |
+| Promises with no name in `src/` that no example shows | n |
 | Health findings (a twin drifted, an example that would pass without its feature) | n |
 
 ## Proposed examples
 ### E-1 `<capability>` has no example in <suite>
 - **Missing from**: the suites the tool names; where it is shown today
-- **Propose**: file in each suite, the tests, the endpoint (existing, or a route below), and the manifest change (the marker that replaces `pending`, or the new entry)
+- **Propose**: file in each suite, the tests, the endpoint (existing, or a route below), and the `known-gaps.md` row it removes, if any
 - **Asserts / red proof**: what only the feature can make pass, and how it will be broken to prove it
 - **Approval**: yes or no (a route needs it)
 
@@ -34,11 +34,11 @@ Returns the exact body; the capabilities it unblocks; the examples that use it; 
 ## Blocked
 - the capability, why (a service, fixture or library change), and the change a maintainer would make
 
-## Proposed manifest entries
-- id, kind, `means`, `where`, `marker`: for a promise that has no name in `src/` and no entry (the file's header lists the fields)
+## Promises no example shows
+- the promise (a syntax or behaviour with no name in `src/`), where it is documented, and the suites that lack an example
 
 ## Health findings
-- an example that would pass without its feature; twin files with tests only one has; a marker that is too loose
+- an example that would pass without its feature; twin files with tests only one has
 
 ## Not checked
 - anything not run

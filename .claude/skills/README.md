@@ -10,8 +10,8 @@ Written 2026-11-24, after the must-have roadmap run. Update it whenever a skill 
 
 | Skill | Keeps true | Writes | Proof it stayed in bounds | Helper script |
 |---|---|---|---|---|
-| [`confit-docs`](#confit-docs) | the documentation matches the code, the examples and the CHANGELOG | `doc/**`, `README.md`, the site sidebar and homepage cards | `check-boundary.py --profile docs` | `make docs.check` |
-| [`confit-examples`](#confit-examples) | every capability has a passing example where the repository's rules say one belongs | the example suites, and a sample-service route only when you approve that route | `check-boundary.py --profile examples` | `make examples.check` |
+| [`confit-docs`](#confit-docs) | the documentation matches the code, the examples and the CHANGELOG | `doc/**`, `README.md`, the site sidebar and homepage cards | `git status` in its report | `make docs.check` |
+| [`confit-examples`](#confit-examples) | every capability has a passing example where the repository's rules say one belongs | the example suites, and a sample-service route only when you approve that route | `git status` in its report | `make examples.check` |
 | [`confit-feature`](#confit-feature) | a change reaches every place it must: planned up front, checked against the diff at the end | scratch under `tmp/feature/`; the edits go through Lattice, `confit-examples` and `confit-docs`, each under its own rail | the footprint check (a shell snippet in its reference) and the verification gate | none; `make docs.check` and `make examples.check` after |
 
 `confit-docs` and `confit-examples` share one shape: **audit, write a report, stop, build only what you approve, prove it**. `confit-feature` sits above them: **plan the footprint, stop, build, hand over, check the diff**.
@@ -26,11 +26,11 @@ Written 2026-11-24, after the must-have roadmap run. Update it whenever a skill 
 
 **Why separate skills and not one.** Each has a different job and a different right to change things, and the boundary is the point:
 
-- The docs skill must never change code or examples. An early docs run added a sample-service endpoint and moved a setting to make an example possible. Both were reverted, and the rule became a mechanical guard rather than a promise.
+- The docs skill must never change code or examples. An early docs run added a sample-service endpoint and moved a setting to make an example possible. Both were reverted, and the rule became a hard boundary: each skill shows `git status` in its report, so a change outside it is seen before anything is committed.
 - The examples skill may change the example suites, and, with your approval for that route, add a route to the sample service. It must never edit an existing expectation or touch the library, the docs or the unit tests.
 - Splitting them lets each have its own report, its own proofs and its own evals. The docs skill asks for an example; it does not write one.
 
-**Why scripts and skills.** What can be proven mechanically (broken links, an undocumented key, a capability no example uses, a file changed outside the boundary) is a script with tests, so it runs the same way every time and costs no judgment. What needs reading (is the explanation good, does the example really need the feature, which page owns the idea) is the skill's job.
+**Why scripts and skills.** What can be proven mechanically (broken links, an undocumented key, a capability no example uses) is a script with tests, so it runs the same way every time and costs no judgment. What needs reading (is the explanation good, does the example really need the feature, which page owns the idea) is the skill's job.
 
 **Why report first.** A change to a page or an example is cheap to propose and expensive to undo in review. The audit ends in a written report you can read, correct and approve; nothing is edited before that.
 
@@ -40,9 +40,8 @@ Written 2026-11-24, after the must-have roadmap run. Update it whenever a skill 
 flowchart LR
     code["src/ + CHANGELOG<br/>(names, changes)"] --> docs["confit-docs"]
     code --> ex["confit-examples"]
-    man["tools/capabilities.yaml<br/>(promises with no name)"] --> docs
-    man --> ex
-    feat -- "adds an entry" --> man
+    gaps["confit-examples/references/known-gaps.md<br/>(no example yet, and why)"] --> ex
+    feat -- "adds a row" --> gaps
     docs -- "tmp/handoff/example-requests.md<br/>(a capability has no example)" --> ex
     ex -- "tmp/handoff/examples-built.md<br/>(link these)" --> docs
     docs --> pages["doc/ README site"]
@@ -55,37 +54,13 @@ The hand-off files are plain Markdown under `tmp/handoff/`. `tmp/` is git-ignore
 
 A typical order after finishing a feature: add the example the repository's rules require (`CLAUDE.md`, "Keeping Examples in Sync"), run `confit-examples` to see whether anything is still uncovered, then `confit-docs` to document what you built, linking the new examples.
 
-## The capability manifest
+## Known gaps
 
-**The problem it solves.** ConfIT promises three kinds of things. *Names* (a DSL key, a matcher, an operator, a fault) can be found by reading `src/`, and the tools do that. *Syntax* (`a__b` for a nested field, `*` for every array element) and *behaviours* (teardown steps always run) have no name in the code, and some keys are too common to search for (`min`, `scope`). A scan can never find the last two kinds, and they were exactly where the audits kept finding gaps. [`tools/capabilities.yaml`](../../tools/capabilities.yaml) lists them.
+The tools find every *name* in `src/` (a DSL key, a matcher, an operator, a fault) and check it against the docs and the example suites. What has no name, a *syntax* (`a__b`, `*` for every array element) or a *behaviour* (teardown steps always run), no scan can find, so the skills judge it by reading the DSL notes in `CLAUDE.md`, the CHANGELOG and the suites.
 
-**Three layers, each in one place, nothing duplicated:**
+Some capabilities have no example on purpose: the sample service cannot produce what they need yet, or a passing example cannot show them (a failure path). [`confit-examples/references/known-gaps.md`](confit-examples/references/known-gaps.md) lists each with its reason, so a known gap is not rediscovered as new and one that becomes buildable is noticed. A name in `src/` that a passing example can never show is waived in `example-coverage.py` itself (`EXCEPTIONS`, kept to a handful).
 
-| Layer | Holds | Kept up to date by |
-|---|---|---|
-| names in `src/` | every key, matcher, operator, generator, fault and config key | the scan: nothing to maintain; a new name with no example shows up as a gap |
-| `tools/capabilities.yaml` | the promises with no name, each with `where`, a `marker`, and the `doc` page that must explain it; plus the exceptions (`waive`, `pending`) | whoever adds or changes a capability, through `confit-feature` |
-| the example suites | the evidence: a `marker` or a name must appear in **executable text**, never a comment | `confit-examples` |
-
-**One entry** (the file's header documents every field):
-
-```yaml
-path.wildcard:
-  kind: syntax
-  means: 'a literal * segment (errors__*__code) matches every element of an array, whatever its length'
-  where: [component, integration]      # the suites that must show it
-  marker: '__\*__'                      # what a test there must contain
-  doc: matchers-and-patterns.md        # the page that must explain it
-  docmark: '*'                         # and say this
-```
-
-**What reads it.** `make examples.check` (a gap per suite that lacks the marker; `pending` and `waive` are reported, never failed), `make docs.check` (the `doc` page must exist and mention the `docmark`), `make capabilities` (the whole picture: every capability, from `src/` and from the manifest, with the suites that show it).
-
-**Why markers, not test names or tags.** A marker says what a test must *contain*, so renaming or moving a test cannot break the link, deleting the example removes the evidence by itself, and no example file needs editing. It proves the syntax is exercised in an executable test; it does not prove the test fails when the feature breaks. That is the red proof `confit-examples` performs when it builds an example.
-
-**What keeps it honest.** The check runs in both directions: a name in `src/` with no example is a gap, and a manifest exception for a name that no longer exists, or a `covers` that names nothing, is an error. `pending` is the honest backlog (a known gap with its reason) and `waive` the permanent exception (a failure path that cannot be a passing example). The guard lets `confit-docs` edit an entry's `doc` and `docmark` and `confit-examples` its `marker`, `config`, `pending` and `waive`, and nothing else in `tools/`.
-
-**To add a capability:** if it has a name in `src/`, nothing: the scan finds it. If it is a syntax or a behaviour, add an entry (the `confit-feature` footprint has a line for it). If a name is too common to search for, add an entry with `covers`.
+An earlier version kept these promises in a 255-line manifest of regex markers that every feature had to update; it was removed because it cost more upkeep than the gaps it found.
 
 ## confit-docs
 
@@ -100,12 +75,12 @@ path.wildcard:
 
 **What it does.**
 
-1. **Audit.** Runs `make docs.check` (including the manifest's `doc` and `docmark` checks), builds the feature map from the example suites, walks each capability through the questions in `references/feature-checklist.md`, checks every quoted failure message against `src/` and `test/`, and writes `tmp/docs-audit/gap-report.md`. It then stops and asks which gaps to apply. Gaps are classified G1 to G11 (surface, orphan, undemonstrated, entry point, cross-cutting, missing page, upgrade, drift, broken reference, structure, quality) and ranked High, Medium or Low.
+1. **Audit.** Runs `make docs.check`, builds the feature map from the example suites, walks each capability through the questions in `references/feature-checklist.md`, checks every quoted failure message against `src/` and `test/`, and writes `tmp/docs-audit/gap-report.md`. It then stops and asks which gaps to apply. Gaps are classified G1 to G11 (surface, orphan, undemonstrated, entry point, cross-cutting, missing page, upgrade, drift, broken reference, structure, quality) and ranked High, Medium or Low.
 2. **Update.** Acts only on approved gaps. A broken link, a wrong count, a missing README or sidebar row and a corrected quote are mechanical and need no approval. Creating, moving, splitting or deleting a page, rewriting what a section claims and changing the homepage cards need your approval.
 
-**Where the truth comes from, in order.** The capability list (names in `src/ConfIT/`, and [the manifest](#the-capability-manifest) for what has no name), the example suites (they show what the library demonstrably does), `CHANGELOG.md` `[Unreleased]` (what changed for existing users), then the docs themselves.
+**Where the truth comes from, in order.** The capability list (names in `src/ConfIT/`, and the `CLAUDE.md` DSL notes for what has no name), the example suites (they show what the library demonstrably does), `CHANGELOG.md` `[Unreleased]` (what changed for existing users), then the docs themselves.
 
-**What it writes.** `doc/**`, `README.md`, `website/sidebars.js`, the homepage cards in `website/src/components/HomepageFeatures/`, the `doc` and `docmark` of manifest entries, and scratch under `tmp/`. Nothing else; in particular nothing under `example/`, `src/`, `test/` or the rest of `tools/`.
+**What it writes.** `doc/**`, `README.md`, `website/sidebars.js`, the homepage cards in `website/src/components/HomepageFeatures/`, and scratch under `tmp/`. Nothing else; in particular nothing under `example/`, `src/`, `test/` or `tools/`.
 
 **What it hands over.** A capability with no example becomes a request in `tmp/handoff/example-requests.md` for `confit-examples`. The docs skill links nothing that does not exist.
 
@@ -115,7 +90,7 @@ path.wildcard:
 
 **Job.** Make sure each capability has a passing example in each suite where the repository's rules say one belongs, and build the ones that are missing.
 
-**The rules it applies** (the same ones as `CLAUDE.md`, "Keeping Examples in Sync", used by the tool for names found in `src/`; each [manifest](#the-capability-manifest) entry states its own `where`):
+**The rules it applies** (the same ones as `CLAUDE.md`, "Keeping Examples in Sync", used by the tool for names found in `src/`):
 
 | The capability | Needs an example in |
 |---|---|
@@ -132,12 +107,12 @@ path.wildcard:
 
 **What it does.**
 
-1. **Audit.** Runs `make examples.check` (gaps, pending items with their reasons, manifest errors), judges each by opening the examples and the sample service (can existing endpoints show it? if not, is a small additive route enough, or does it need the library or a service change?), keeps the manifest complete by reading the DSL notes and the CHANGELOG for promises nothing would notice breaking, spot-checks that examples bite, and writes `tmp/examples-audit/coverage-report.md`. It stops there.
-2. **Build.** Takes a boundary snapshot, adds an approved route first and shows every existing example still passes, then writes the example (a header comment naming the capability, block-style YAML, tags, registration, a twin in each suite that needs one). It proves it with the make targets, and with a **red proof**: break what the example demonstrates, watch it fail, restore it. It re-runs the coverage tool, checks the boundary, and reports. It also writes `tmp/handoff/examples-built.md` so `confit-docs` can link what was built.
+1. **Audit.** Runs `make examples.check` (the gaps) and reads [the known gaps](#known-gaps), judges each by opening the examples and the sample service (can existing endpoints show it? if not, is a small additive route enough, or does it need the library or a service change?), reads the DSL notes and the CHANGELOG for promises with no name that no example shows, spot-checks that examples bite, and writes `tmp/examples-audit/coverage-report.md`. It stops there.
+2. **Build.** Adds an approved route first and shows every existing example still passes, then writes the example (a header comment naming the capability, block-style YAML, tags, registration, a twin in each suite that needs one). It proves it with the make targets, and with a **red proof**: break what the example demonstrates, watch it fail, restore it. It re-runs the coverage tool, shows `git status`, and reports. It also writes `tmp/handoff/examples-built.md` so `confit-docs` can link what was built.
 
-**What it may write.** New example files and added lines in the three example projects (`TestCase/**`, `Hooks/*.yaml`, `suite.config.yaml`), added `<None Update>` lines (and XML comments) in the component and AppLauncher `.csproj`, and a new route in `example/User.Api/Controller/` only after you approve that specific route. Never an existing expectation, never the library, the unit tests, the docs or the tools. It also edits the `marker`, `config`, `pending` and `waive` of entries in `tools/capabilities.yaml`.
+**What it may write.** New example files and added lines in the three example projects (`TestCase/**`, `Hooks/*.yaml`, `suite.config.yaml`), added `<None Update>` lines (and XML comments) in the component and AppLauncher `.csproj`, and a new route in `example/User.Api/Controller/` only after you approve that specific route. Never an existing expectation, never the library, the unit tests, the docs or the tools. It also keeps `references/known-gaps.md` current.
 
-**Files.** `SKILL.md` and `references/`: `example-rules.md` (placement, naming, tags, registration, proofs), `sample-service.md` (when a route is justified and how to ask), `report-format.md` (the report and the hand-off files). Three eval cases in `evals/`.
+**Files.** `SKILL.md` and `references/`: `example-rules.md` (placement, naming, tags, registration, proofs), `sample-service.md` (when a route is justified and how to ask), `report-format.md` (the report and the hand-off files), `known-gaps.md`. Four eval cases in `evals/`.
 
 ## confit-feature
 
@@ -162,36 +137,19 @@ path.wildcard:
 
 ## The tools
 
-Each skill runs scripts in `tools/` before it reads anything. Each script has its own tests (`python3 tools/test_<name>.py`), and the make targets run those tests first.
+The maintainer skills' scripts live in [`.claude/skills/tools/`](tools), beside the skills, so `tools/` at the root holds only what users and CI run. Each script has its own tests (`python3 .claude/skills/tools/test_<name>.py`), and the make targets run those tests first.
 
 | Script | What it does | Run it |
 |---|---|---|
-| `tools/check-docs.py` | docs against code: broken links and anchors, undocumented surface, entry points (sidebar, README, skill counts), CHANGELOG notes with no upgrade entry, page length, examples nobody links, a manifest entry whose `doc` page is missing or silent (`manifest`), a skill with no section here (`skill-index`). Errors fail, warnings are likely gaps. `--map` prints the feature map, `--only a,b` runs some checks, `--format json` | `make docs.check` |
-| `tools/example-coverage.py` | which capability each suite demonstrates and which are missing, from the names in `src/` and from the manifest; a name in a comment does not count. `--matrix` lists every capability against the three suites, `--strict` exits 1 on any gap, `--format json` | `make examples.check`, `make capabilities` |
-| `tools/capabilities.py` and `tools/capabilities.yaml` | the manifest parser and checks, and the manifest itself (shared by the two tools above; its own tests are `tools/test_capabilities.py`) | read through the two make targets |
-| `tools/check-boundary.py` | proves a skill stayed inside its write boundary (see below) | `python3 tools/check-boundary.py --profile docs\|examples snapshot` then `check` |
+| `check-docs.py` | docs against code: broken links and anchors, undocumented surface, entry points (sidebar, README, skill counts), CHANGELOG notes with no upgrade entry, page length, examples nobody links, a skill with no section here (`skill-index`). Errors fail, warnings are likely gaps. `--map` prints the feature map, `--only a,b` runs some checks, `--format json` | `make docs.check` |
+| `example-coverage.py` | which name from `src/` each suite demonstrates and which are missing; a name in a comment does not count. `--matrix` lists every capability against the three suites, `--strict` exits 1 on any gap, `--format json` | `make examples.check`, `make capabilities` |
 
 These are separate from the checks the consumer skills use (`tools/check-testcases.py`, `tools/verify-suite.sh`), which `make skills` runs against the example suites. None of the maintainer checks are part of `make ci` or the verification gate; they are local tools.
-
-## The boundary guard
-
-`check-boundary.py` takes a snapshot of the working tree before a skill edits anything, and `check` afterwards fails when:
-
-- a file outside the skill's profile changed;
-- a line was removed or edited in a file that may only grow (example files, `suite.config.yaml`, a registration block, a sample-service controller);
-- a commit was made during the run (the skills leave changes uncommitted).
-
-| Profile | Free to change | May only grow | Needs `--allow-service` |
-|---|---|---|---|
-| `docs` | `doc/**`, `README.md`, `website/sidebars.js`, the homepage cards, `tools/capabilities.yaml` | | |
-| `examples` | `tools/capabilities.yaml` | the three example projects' `TestCase/**`, `Hooks/*.yaml`, `suite.config.yaml`; the component and AppLauncher `.csproj` registration lines | additive routes in `example/User.Api/Controller/**` |
-
-`tmp/**` is always allowed. The guard reads git, so it does not see git-ignored files, and it checks files and lines, not intent. If `check` prints `OUTSIDE`, revert the file (`git checkout -- <file>`, or delete a file the run created) and check again; never leave a violation to fix later.
 
 ## What every maintainer skill follows
 
 - **Audit, report, stop.** No change before you have read the report and approved items.
-- **The boundary is enforced, not promised.** Snapshot before, check after, verdict in the report.
+- **The boundary is shown, not promised.** `git status` and `git diff --stat` go in the report; anything outside the boundary is reverted before reporting.
 - **Never from memory.** Quote messages verbatim from `src/` or `test/`; take examples only from `example/`; prove a claim like "no endpoint returns this" before making it. (One such claim was wrong in the first examples audit: `GET /api/auth/verify` returns an empty string when no `Authorization` header is sent, so `isEmpty` was not blocked.)
 - **Never weaken a test to make it pass.** A failing example is a possible bug: stop and report it with the output.
 - **Local first.** Nothing is wired into CI or the verification gate unless you ask.
@@ -200,8 +158,8 @@ These are separate from the checks the consumer skills use (`tools/check-testcas
 
 ## Adding or changing a skill
 
-1. **Decide the boundary first.** What may it write, and what never? Add a profile to `PROFILES` in `tools/check-boundary.py` and tests in `tools/test_check_boundary.py`.
-2. **Keep facts out of the skill text.** A fact the skill needs (what exists, where it must be shown, which page explains it) belongs in a tool or in `tools/capabilities.yaml`, where a check keeps it true; the skill holds judgment and workflow. A deterministic check goes in `tools/` with tests and a local make target. Text that lists names or counts will rot; a tool that reads them will not.
+1. **Decide the boundary first.** What may it write, and what never? Write it as a table in `SKILL.md`.
+2. **Keep facts out of the skill text.** A fact the skill needs (what exists, where it must be shown, which page explains it) belongs in a tool, where a check keeps it true; the skill holds judgment and workflow. A deterministic check goes in `.claude/skills/tools/` with tests and a local make target. Text that lists names or counts will rot; a tool that reads them will not.
 3. **Write `SKILL.md`** with a front-matter `name` and a description that says when to trigger, including short phrasings. Keep the body short and move detail into `references/`.
 4. **Write evals** under `evals/<case>/` (`case.yaml`, `prompt.md`, `graders/`), one behaviour per case, including one that proves it stays in bounds.
 5. **Add a section here** with a heading that names the skill (`make docs.check` errors until you do), and a pointer in `CLAUDE.md`.
@@ -210,11 +168,10 @@ These are separate from the checks the consumer skills use (`tools/check-testcas
 ## Status and limits
 
 - **Evals.** Eleven cases are written (four each for `confit-docs` and `confit-examples`, three for `confit-feature`), each checked against the format `claude plugin eval` reads, and each describes behaviour that stays true as the repository changes (none names a gap that has since been closed). None has been run: the one inline run, of the docs full audit, was of an older version of that case. Nothing has been run through a runner or viewer, and the skill descriptions have not been tuned for triggering.
-- **A marker or name proves presence, not that the test bites.** The tool shows the capability is exercised in executable text; the red proof and the skill's judgment show the test fails when it breaks.
-- **The manifest is only as complete as its reading.** The tool checks both directions for names, but a promise with no name and no entry is invisible to it, which is why the examples audit asks the skill to read the DSL notes and the CHANGELOG for them.
-- **Markers are regexes.** A loose one credits an example that does not really show the capability; keep them specific, and review them like code.
+- **A name proves presence, not that the test bites.** The tool shows the capability is exercised in executable text; the red proof and the skill's judgment show the test fails when it breaks.
+- **A promise with no name is invisible to the tools.** A syntax or a behaviour is checked only by the skills reading the DSL notes, the CHANGELOG and the suites.
 - **`check-docs.py` cannot judge an explanation.** It finds the missing mention, not the unclear sentence.
-- **Paths are this repository's.** The profiles and the suite names are written for the current layout.
+- **Paths are this repository's.** The suite names are written for the current layout.
 - **Three pages are over 500 lines** (`matchers-and-patterns.md`, `suite-setup.md`, `test-file-format.md`); the docs checker warns, and splitting them was deliberately skipped.
 
 ## Ideas, not built

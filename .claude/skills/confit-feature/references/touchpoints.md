@@ -24,7 +24,6 @@ Measured on 2026-11-24 over the 14 must-have feature commits (`8a45fd8` to `8883
 | Suite configuration (`Config/`, bootstrapper) | 3 |
 | Example YAML, AppLauncher suite | 2 (the two mock features) |
 | `CHANGELOG.md`, `CLAUDE.md`, a feature doc page, the `.lattice` spec and context doc | 14 |
-| `tools/capabilities.yaml` (the capability manifest) | did not exist; it is what keeps the bold rows below from recurring |
 | `doc/test-execution-flow.md` | 9 |
 | `doc/test-file-format.md` | 9 |
 | `doc/failure-output.md` | 7 |
@@ -46,7 +45,7 @@ Mark every line DO or N/A in the footprint. N/A needs a reason from the last sec
 
 **A. New key, value, matcher, operator, generator, fault or config setting**
 1. Model property, or an entry in the `["name"] =` vocabulary dictionary (`SemanticMatcher`, `AssertionOperators`, `MatchSettings`, `ValueGenerators`, `MockFault`, `ExecutionPlan`, `CallChecker`, `MockResponseRules`): the checkers read these files, so a name added anywhere else is invisible to them.
-2. The capability manifest (`tools/capabilities.yaml`): an entry when the capability has no name in `src/` or its name is too common to search for, with `where`, a `marker` (or `pending` with a reason), and the `doc` page and `docmark`. A plain new name needs none: the scan finds it and `make examples.check` fails until an example shows it.
+2. A capability with no name in `src/` (a syntax, a behaviour): the scan cannot see it, so plan its example and its doc page by hand, and list it in `.claude/skills/confit-examples/references/known-gaps.md` if the example comes later. A plain new name needs nothing: the scan finds it and `make examples.check` lists it until an example shows it.
 3. Hydration and injection if the value can contain `{{variables}}`; the pipeline step that uses it; the failure message when it fails.
 4. Unit tests: the rule, and its negative path in the pipeline harness.
 5. Examples that bite: component and integration for a response, matcher, variable or lifecycle feature; component and AppLauncher for a mock feature (integration has no mocks); the AppLauncher suite for a command-mode key; a suite for any other config key. A new value of an existing key gets one too.
@@ -66,7 +65,7 @@ Mark every line DO or N/A in the footprint. N/A needs a reason from the last sec
 3. The shipped skills' fixture and wiring references.
 
 **D. Packaging, build or tooling**
-1. `make pack.check` (what the package lists and ships, a clean consumer build), `tools/check-package.sh`.
+1. `make pack.check` (`tools/pack-check.sh`: what the package lists and ships, a clean consumer build).
 2. `doc/suite-setup.md` and the three shipped skills if the consumer's setup changes.
 
 ## Allowed N/A reasons

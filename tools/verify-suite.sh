@@ -53,8 +53,8 @@ if grep -qE '<Import[[:space:]]+Project="[^"]*ConfIT\.targets"' "$CSPROJ" \
     TARGETS=1
 fi
 grep -qiE '<ConfITCopyTestFiles>[[:space:]]*false[[:space:]]*</ConfITCopyTestFiles>' "$CSPROJ" && TARGETS=0
-TARGET_FOLDERS="$(sed -n 's|.*<ConfITTestFolders>\([^<]*\)</ConfITTestFolders>.*|\1|p' "$CSPROJ" | head -1 | tr '\\' '/')"
-TARGET_FOLDERS="${TARGET_FOLDERS:-TestCase}"
+LISTED_FOLDERS="$(sed -n 's|.*<ConfITTestFolders>\([^<]*\)</ConfITTestFolders>.*|\1|p' "$CSPROJ" | head -1 | tr '\\' '/')"
+TARGET_FOLDERS="${LISTED_FOLDERS:-TestCase}"
 
 copied_by_targets() {
     local rel="$1" folder
@@ -258,26 +258,59 @@ fi
 
 # ------------------------------------------------------------------------- test definitions
 section "test definitions"
-FOLDER=""
-for candidate in TestCase TestCases Tests; do
-    [ -d "$DIR/$candidate" ] && { FOLDER="$candidate"; break; }
-done
-if [ -z "$FOLDER" ]; then
-    err "no TestCase folder found — create one and point [MemberData] at it"
-else
-    COUNT=$(find "$DIR/$FOLDER" -maxdepth 1 \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' \) | wc -l | tr -d ' ')
-    if [ "$COUNT" -gt 0 ]; then
-        ok "$COUNT test definition file(s) in $FOLDER/"
-    else
-        err "$FOLDER/ contains no .yaml / .yml / .json files"
-    fi
-
-    MISSING=0
+# Reports every test or fixture file under a folder that does not reach the output directory.
+check_registered_in() {
+    local file rel
     while IFS= read -r file; do
         [ -z "$file" ] && continue
         rel="${file#"$DIR"/}"
         registered "$rel" || { err "$rel is not registered with CopyToOutputDirectory (or covered by ConfIT's build targets)"; MISSING=$((MISSING + 1)); }
-    done <<< "$(find "$DIR/$FOLDER" -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.graphql' \))"
+    done <<< "$(find "$DIR/$1" -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.graphql' \))"
+}
+
+# The folders ConfITTestFolders names, when the project sets it; otherwise the usual names.
+CANDIDATES="${LISTED_FOLDERS:-TestCase;TestCases;Tests}"
+FOLDERS=""
+for candidate in ${CANDIDATES//;/ }; do
+    candidate="${candidate%/}"
+    [ -d "$DIR/$candidate" ] && FOLDERS="$FOLDERS $candidate"
+done
+if [ -z "$FOLDERS" ]; then
+    err "no test folder found (looked for: ${CANDIDATES//;/, }) — create one and point [MemberData] at it"
+else
+    MISSING=0
+    for FOLDER in $FOLDERS; do
+        COUNT=$(find "$DIR/$FOLDER" -maxdepth 1 \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' \) | wc -l | tr -d ' ')
+        if [ "$COUNT" -gt 0 ]; then
+            ok "$COUNT test definition file(s) in $FOLDER/"
+        else
+            err "$FOLDER/ contains no .yaml / .yml / .json files"
+        fi
+
+        check_registered_in "$FOLDER"
+    done
+
+    # Body fixture folders (folders.requestBody / responseBody) that sit outside the test folders.
+    if [ -f "$CONFIG" ]; then
+        for fixtures in $(sed -nE 's/^[[:space:]]*(requestBody|responseBody):[[:space:]]*([^[:space:]#]*).*/\2/p' "$CONFIG" | tr -d '"'"'" | sort -u); do
+            fixtures="${fixtures%/}"
+            inside=0
+            for FOLDER in $FOLDERS; do
+                case "$fixtures/" in "$FOLDER"/*) inside=1 ;; esac
+            done
+            [ "$inside" -eq 0 ] && [ -d "$DIR/$fixtures" ] && check_registered_in "$fixtures"
+        done
+
+        # Suite hook files (hooks.setup / hooks.teardown) live outside the test folders by design.
+        for hook in $(yaml_block "$CONFIG" "hooks" | sed -nE 's/^[[:space:]]*(setup|teardown):[[:space:]]*([^[:space:]#]*).*/\2/p' | tr -d '"'"'" | sort -u); do
+            if [ ! -f "$DIR/$hook" ]; then
+                err "hooks name '$hook', which is not in the project"
+            elif ! registered "$hook"; then
+                err "$hook is not registered with CopyToOutputDirectory (or covered by ConfIT's build targets)"
+                MISSING=$((MISSING + 1))
+            fi
+        done
+    fi
     [ "$MISSING" -eq 0 ] && ok "all test definitions and body fixtures are registered"
 fi
 

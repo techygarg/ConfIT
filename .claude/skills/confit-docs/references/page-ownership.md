@@ -4,7 +4,7 @@ One concept lives on one page. Every other page links to it and, where behaviour
 
 ## Surface items: the owner by kind
 
-The script (`tools/check-docs.py`) uses the same map. A mention on another page is fine; a clean run needs the owner page to describe it.
+The script (`.claude/skills/tools/check-docs.py`) uses the same map. A mention on another page is fine; a clean run needs the owner page to describe it.
 
 | What | Owner page |
 |---|---|
@@ -29,7 +29,7 @@ The script (`tools/check-docs.py`) uses the same map. A mention on another page 
 
 ## Capabilities (example topics) to pages
 
-`python3 tools/check-docs.py --map` lists the topics. Where each belongs:
+`python3 .claude/skills/tools/check-docs.py --map` lists the topics. Where each belongs:
 
 | Example topic | Page(s) that must link it |
 |---|---|

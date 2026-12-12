@@ -7,7 +7,6 @@
 | 1 | Footprint approved (`tmp/feature/<id>/footprint.md`) | the file, every line DO or N/A with a reason |
 | 2 | Spec and context doc under `.lattice/` | the two files, design approved |
 | 3 | Code and unit tests, net9.0 and net10.0 | `make unit` green on both; the negative path in a pipeline-harness test |
-| 3b | Capability manifest entry or exception | `make examples.check` reports no manifest error |
 | 4 | Examples (`confit-examples`) | `make component`, `make component.applauncher` and `make integration` counts only grew; a red proof for each new example; `make examples.check` lists no gap for this capability |
 | 5 | The code-reading checks | `make skills` ok on all three suites |
 | 6 | Shipped skills' references | the lines that stated a limitation, changed |
@@ -49,7 +48,6 @@ check "README.md"                           '^README\.md'
 check "website sidebar / homepage"          '^website/'
 check "CHANGELOG.md"                        '^CHANGELOG\.md'
 check "CLAUDE.md"                           '^CLAUDE\.md'
-check "capability manifest"                  '^tools/capabilities\.yaml$'
 check ".lattice spec and context"           '^\.lattice/(requirements|context)/'
 ```
 

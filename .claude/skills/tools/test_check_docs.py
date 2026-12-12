@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for check-docs.py: each rule is proven on a tiny repository built in a temp directory.
 
-    python3 tools/test_check_docs.py
+    python3 .claude/skills/tools/test_check_docs.py
 """
 
 import importlib.util
@@ -216,32 +216,6 @@ class ExampleTests(unittest.TestCase):
         repo = (self.base().write("src/ConfIT/Matching/AssertionOperators.cs", '["eq"] = 1;\n["endsWith"] = 2;\n')
                 .write("doc/page.md", "[ex](../example/P/TestCase/05-array-responses.yaml)\n[hooks](../example/P/Hooks)\n"))
         self.assertEqual(repo.messages("examples"), [])      # example-coverage.py reports a name no example uses
-
-
-class ManifestTests(unittest.TestCase):
-    ENTRY = "teardown:\n  kind: behaviour\n  means: 'cleanup always runs'\n  where: [component]\n  marker: 'teardown'\n  doc: [filter.md, depends.md]\n  docmark: teardown\n"
-
-    def repo(self):
-        return Repo().write("tools/capabilities.yaml", self.ENTRY)
-
-    def test_every_page_an_entry_names_must_exist_and_say_the_docmark(self):
-        repo = self.repo().write("doc/filter.md", "Teardown steps ignore the filter.\n")
-        messages = repo.messages("manifest", severity="error")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("doc/depends.md does not exist", messages[0])
-        repo.write("doc/depends.md", "A page about prerequisites only.\n")
-        messages = repo.messages("manifest", severity="error")
-        self.assertEqual(len(messages), 1)
-        self.assertIn("never mentions 'teardown'", messages[0])
-        repo.write("doc/depends.md", "A teardown step may depend on a test.\n")
-        self.assertEqual(repo.messages("manifest"), [])
-
-    def test_a_manifest_that_does_not_parse_is_an_error_here_too(self):
-        repo = Repo().write("tools/capabilities.yaml", "broken:\n  kind: syntax\n  where: [component]\n  marker: 'x'\n")
-        self.assertTrue(any("means is required" in m for m in repo.messages("manifest", severity="error")))
-
-    def test_without_a_manifest_the_check_is_silent(self):
-        self.assertEqual(Repo().write("doc/a.md", "x\n").messages("manifest"), [])
 
 
 class StructureTests(unittest.TestCase):

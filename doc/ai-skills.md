@@ -116,7 +116,7 @@ python3 tools/check-testcases.py path/to/TestProject
 Reports what ConfIT would otherwise raise at load time or on the first failing assertion:
 `depends:` naming an unknown or later test, `{{variables}}` that
 are never extracted or are ambiguous, `bodyFromFile` pointing at a missing file, `mock:` blocks in
-an integration suite, unregistered test files, and matcher problems — an unknown or misspelled
+an integration suite, and matcher problems — an unknown or misspelled
 matcher name, a missing closing parenthesis, a wildcard or array index in a `semantic` path, or a
 trailing `*`. It also warns about a `2xx` response other than `204` with no expected body, since an
 omitted `body` expects an empty response (a `204` is not flagged). The built-in matcher list is read from
@@ -130,7 +130,8 @@ correct as the library and the project evolve.
 bash tools/verify-suite.sh path/to/TestProject
 ```
 
-Reports missing package references, unregistered config or test files, a fixture that does not
+Reports missing package references, config, test or body fixture files that will not reach the output
+directory (it reads `ConfITTestFolders`, and the `folders` and `hooks` of `suite.config.yaml`), a fixture that does not
 match the config section, a hardcoded filter env var, and framework mismatches — reading the
 supported frameworks from `src/ConfIT/ConfIT.csproj` rather than a hardcoded list.
 

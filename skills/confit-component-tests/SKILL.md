@@ -111,9 +111,10 @@ python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
 Catches what ConfIT would otherwise raise at load time or on first failure: `depends:` naming an
-unknown or later test, unresolvable `{{variables}}`, unknown or malformed matcher names,
-unregistered test files. It warns about a `2xx` other than `204` with no expected body — an omitted
-`body` expects an empty response.
+unknown or later test, unresolvable `{{variables}}`, unknown or malformed matcher names. It warns
+about a `2xx` other than `204` with no expected body — an omitted `body` expects an empty response.
+After adding a file, `bash <root>/tools/verify-suite.sh <path to test project>` reports any test or
+fixture file that will not reach the output directory.
 
 Then run the suite. A new test file under `TestCase/` is copied by the ConfIT package's build targets;
 if this project lists its files with `<None Update>` entries instead (a `ProjectReference` setup, as

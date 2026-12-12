@@ -5,18 +5,25 @@ check-testcases.py — static validation of ConfIT test definition files.
 Catches, without a build or a test run, the errors ConfIT raises at load time or on the
 first failing assertion:
 
-  * depends: naming an unknown test, a later test, or a test in another file
-  * {{variables}} that are never extracted, extracted later, or ambiguous
+  * depends: naming an unknown test, a later test, or a test in another file; duplicate test names
+  * {{variables}} that are never extracted, extracted later, or ambiguous; unknown {{$generators}}
   * graphql blocks with neither query nor queryFromFile
   * bodyFromFile / queryFromFile pointing at a file that does not exist
-  * mock: blocks in an integration suite, or with no mock server configured
-  * test files and fixtures missing their <None Update> csproj registration (unless ConfIT's build targets copy them)
+  * mock: blocks in an integration suite, or with no mock server configured; mock responses with an
+    unknown fault or an impossible combination (body with bodyText, fault with a body, ...), and
+    verify blocks with no count
+  * unknown semantic matchers, assertion operators and matcher mode / arrayOrder values, and
+    assertion operands of the wrong kind
+  * api.retry, delayBeforeMs / delayAfterMs and request.timeoutMs values that are not whole numbers
 
 and warns about:
 
   * a 2xx response other than 204 with no expected body — an omitted body expects an EMPTY
     response, so the test fails when the service sends one (a 204 normally has none)
   * untagged tests in a suite that filters by tag
+
+Whether the files reach the output directory (csproj registration, ConfIT's build targets) is
+verify-suite.sh's job, not this script's.
 
 Usage:
     python3 check-testcases.py [TEST_PROJECT_DIR]      # defaults to the current directory
@@ -25,7 +32,6 @@ Exit code 1 when any ERROR is reported; warnings never fail the run. PyYAML is u
 installed; otherwise a bundled subset parser handles the YAML dialect the ConfIT DSL uses.
 """
 
-import fnmatch
 import json
 import os
 import re
@@ -983,77 +989,6 @@ def flatten(files):
 # -------------------------------------------------------------------------- csproj wiring
 
 
-# What ConfIT.targets copies (src/ConfIT/build/ConfIT.targets): these extensions under ConfITTestFolders.
-TARGET_EXTENSIONS = ("yaml", "yml", "json", "graphql")
-
-
-def targets_coverage(project_text):
-    """(covered, folders): whether the project gets ConfIT's copy targets — a PackageReference to ConfIT or an
-    explicit Import of ConfIT.targets, unless ConfITCopyTestFiles is false — and the folders they copy."""
-    covered = bool(re.search(r'<PackageReference\s+Include="ConfIT"', project_text)
-                   or re.search(r'<Import\s+Project="[^"]*ConfIT\.targets"', project_text))
-    if re.search(r"<ConfITCopyTestFiles>\s*false\s*</ConfITCopyTestFiles>", project_text, re.I):
-        covered = False
-    listed = re.search(r"<ConfITTestFolders>([^<]*)</ConfITTestFolders>", project_text)
-    folders = [f.strip().replace("\\", "/").strip("/") for f in listed.group(1).split(";")] if listed else ["TestCase"]
-    return covered, [f for f in folders if f]
-
-
-def check_registration(root, files, folders, config_path, report):
-    projects = []
-    for base, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in ("bin", "obj", ".git")]
-        projects += [os.path.join(base, n) for n in sorted(names) if n.endswith(".csproj")]
-    if not projects:
-        return
-    project = projects[0]
-    text = open(project, encoding="utf-8-sig").read()
-    registered = []
-    for match in re.finditer(r'<None\s+Update="([^"]+)"\s*(?:/>|>(.*?)</None>)', text, re.S):
-        registered.append((match.group(1).replace("\\", "/"), match.group(2) or ""))
-
-    covered, target_folders = targets_coverage(text)
-
-    def copied_by_targets(relative):
-        """ConfIT.targets copies suite.config.yaml and, under its folders, the four test file extensions."""
-        if not covered:
-            return False
-        if relative == "suite.config.yaml":
-            return True
-        return (relative.rsplit(".", 1)[-1] in TARGET_EXTENSIONS
-                and any(relative.startswith(folder + "/") for folder in target_folders))
-
-    def is_registered(relative):
-        if copied_by_targets(relative):
-            return True
-        for pattern, body in registered:
-            normalized = pattern.replace("**/", "*/").replace("**", "*")
-            if pattern == relative or fnmatch.fnmatch(relative, normalized):
-                if "CopyToOutputDirectory" not in body:
-                    report.error(project, "", "%s is listed but has no <CopyToOutputDirectory>" % relative)
-                return True
-        return False
-
-    targets = [path for path, _ in files]
-    if config_path:
-        targets.append(config_path)
-    for folder in {folders.get("requestBody"), folders.get("responseBody")} - {None}:
-        directory = os.path.join(root, folder)
-        if os.path.isdir(directory):
-            targets += [os.path.join(directory, f) for f in sorted(os.listdir(directory))
-                        if os.path.isfile(os.path.join(directory, f))]
-
-    for target in targets:
-        relative = os.path.relpath(target, os.path.dirname(project)).replace(os.sep, "/")
-        if relative.startswith(".."):
-            continue
-        if not is_registered(relative):
-            report.error(project, "", "%s is not registered — add a <None Update> entry with "
-                                      "<CopyToOutputDirectory>Always</CopyToOutputDirectory>, or let ConfIT's "
-                                      "build targets copy it (PackageReference to ConfIT, or an explicit Import "
-                                      "of ConfIT.targets)" % relative)
-
-
 # ----------------------------------------------------------------------------------- main
 
 
@@ -1087,7 +1022,6 @@ def main():
 
     check_duplicate_names(files, report)
     check_variables(files, report)
-    check_registration(root, files, folders, config_path, report)
 
     print("checked %d test file(s), %d test(s)"
           % (len(files), sum(len(cases) for _, cases in files)))

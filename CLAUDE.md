@@ -63,8 +63,8 @@ make component.applauncher  # component tests with User.Api started as a real pr
 make integration  # wipe DB, start services, run integration tests, run the `rerunnable` tests again, stop services
 make skills       # validate the agent skills' scripts against every example suite
 make pack.check   # pack the library, assert its package (no FluentAssertions; ships ConfIT.targets) and build a clean consumer against it
-make docs.check   # check doc/, the README and the site entry points against the code and tools/capabilities.yaml (local, not in ci)
-make examples.check # list capabilities with no example in the component, integration or AppLauncher suite; pending and waived are shown (local, not in ci)
+make docs.check   # check doc/, the README and the site entry points against the code (local, not in ci)
+make examples.check # list capabilities with no example in the component, integration or AppLauncher suite (names found in src/; local, not in ci)
 make capabilities # print every capability with the suites that show it (local)
 make ci           # full pipeline: build + unit + component + component.applauncher + skills + pack + integration
 make clean        # stop services, remove build artefacts and SQLite DB
@@ -357,13 +357,13 @@ When adding matchers: `Matching/ResultMatcher.cs` (and `Matching/SemanticMatcher
 Documentation is kept in step with the code by the **`confit-docs` skill** (`.claude/skills/confit-docs/`, maintainer-only; it is not part of the shipped plugin). It is the single source of truth for what "documented" means, which page owns a concept, the page templates and the writing standards. Use it after finishing a feature ("document what we just built"), before a release ("audit the docs"), or whenever the docs may have drifted.
 
 - It audits first and ends in a written gap report (`tmp/docs-audit/gap-report.md`); it changes pages only for gaps you approve.
-- Its deterministic half is `python3 tools/check-docs.py` (`make docs.check`; `--map` prints the feature map built from the example suites, `--format json` for tools). The example suites are the feature map, `src/ConfIT/` is the completeness check, `CHANGELOG.md` `[Unreleased]` drives `doc/upgrading.md`.
+- Its deterministic half is `python3 .claude/skills/tools/check-docs.py` (`make docs.check`; `--map` prints the feature map built from the example suites, `--format json` for tools). The example suites are the feature map, `src/ConfIT/` is the completeness check, `CHANGELOG.md` `[Unreleased]` drives `doc/upgrading.md`.
 - The check is local only and is not part of `make ci` or the verification gate.
-- The docs skill writes documentation only. A capability that has no example becomes a request for the `confit-examples` skill (`tmp/handoff/example-requests.md`); `tools/check-boundary.py --profile docs` proves it touched nothing else.
+- The docs skill writes documentation only. A capability that has no example becomes a request for the `confit-examples` skill (`tmp/handoff/example-requests.md`); before it reports, it shows `git status` so you can see it touched nothing else.
 
 ## Keeping Examples in Sync
 
-Completeness of the examples is kept by the **`confit-examples` skill** (`.claude/skills/confit-examples/`, maintainer-only). `make examples.check` lists the capabilities no example demonstrates where the rules below say one belongs, and `make capabilities` shows every capability against the three suites. The truth it checks against is two things: the names found in `src/`, and `tools/capabilities.yaml` for what has no name in the code (a syntax, a behaviour, a key too common to search for); a feature that adds either gets its manifest entry in the same commit. The skill audits first and writes `tmp/examples-audit/coverage-report.md`, builds only what you approve, proves each example by making it fail, and may add a route to `example/User.Api` only with your approval for that route (`tools/check-boundary.py --profile examples` proves nothing else changed). It is local only and not part of `make ci`.
+Completeness of the examples is kept by the **`confit-examples` skill** (`.claude/skills/confit-examples/`, maintainer-only). `make examples.check` lists the capabilities no example demonstrates where the rules below say one belongs, and `make capabilities` shows every capability against the three suites. The truth it checks against is the names found in `src/`; a capability with no name in the code (a syntax such as `a__b`, a behaviour such as "teardown always runs") is judged by the skill reading the suites, not by the tool. The skill audits first and writes `tmp/examples-audit/coverage-report.md`, builds only what you approve, proves each example by making it fail, and may add a route to `example/User.Api` only with your approval for that route (it shows `git status` before it reports, so you can see nothing else changed). It is local only and not part of `make ci`.
 
 The `example/` projects are not just demos — they run in CI as regression gates for the library at the component and integration level. When making any library change, the examples must stay current:
 
@@ -388,7 +388,7 @@ The `example/` projects are not just demos — they run in CI as regression gate
 
 ## Maintainer Skills
 
-Three maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check`, `tools/check-boundary.py`) and how to add a skill. `make docs.check` fails if a skill has no section there.
+Three maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check`, both in `.claude/skills/tools/`) and how to add a skill. `make docs.check` fails if a skill has no section there.
 
 ## Agent Skills
 
@@ -418,13 +418,15 @@ directory holding `example/`, `doc/` and `skills/` as siblings. Work on the skil
 stale — `example/` took 21 commits in twelve months. New setup patterns go into `example/`, where
 CI runs them, and `example/README.md` records what is structural versus demo-specific.
 
-Shared executables live in `tools/`, not inside a skill: `tools/check-testcases.py` (test
-definitions), `tools/verify-suite.sh` (project wiring) and `tools/check-package.sh` (asserts what a packed
-library lists and contains) and `tools/pack-check.sh` (packs a unique prerelease, builds the clean consumer in three
-variants and purges the version; run by `make pack.check`, `PACK_CHECK_SDK` pins a second SDK). Both must report zero errors against
-every suite in `example/` — `make skills` enforces this and runs as part of `make ci`. Each reads
-ground truth from `src/ConfIT/` (supported frameworks, built-in matcher names) rather than
-hardcoding it, so they do not drift.
+`tools/` holds only what users and CI run: `tools/check-testcases.py` (test definitions) and
+`tools/verify-suite.sh` (project wiring: references, config, fixture, and whether every test and
+fixture file reaches the output directory), which the shipped skills call, and `tools/pack-check.sh`
+(packs a unique prerelease, asserts the package lists no FluentAssertions and ships ConfIT.targets,
+builds the clean consumer in three variants and purges the version; run by `make pack.check`,
+`PACK_CHECK_SDK` pins a second SDK). The two skill scripts must report zero errors against every
+suite in `example/` — `make skills` enforces this and runs as part of `make ci`. Each reads ground
+truth from `src/ConfIT/` (supported frameworks, built-in matcher names) rather than hardcoding it,
+so they do not drift. The maintainer skills' checkers live with those skills, in `.claude/skills/tools/`.
 
 ---
 

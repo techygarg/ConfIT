@@ -4,7 +4,7 @@ Treat an example as production test code: it runs in CI, a red one blocks the bu
 
 ## Where it goes
 
-The repository's rule (`CLAUDE.md`, "Keeping Examples in Sync"). `tools/example-coverage.py` applies it to names found in `src/`, and `where` in `tools/capabilities.yaml` states it per entry:
+The repository's rule (`CLAUDE.md`, "Keeping Examples in Sync"). `.claude/skills/tools/example-coverage.py` applies it to names found in `src/`; for a syntax or behaviour with no name, apply it yourself:
 
 | The capability | Build it in |
 |---|---|
@@ -19,7 +19,7 @@ Add to an existing file only when the capability belongs with what is already th
 ## The file
 
 1. **Name and number it.** `NN-topic.yaml`, numbered after the last file in that suite. The topic names the capability (`semantic-matchers`, not `misc`); the same topic in two suites keeps one name even when the numbers differ.
-2. **Open with a header comment.** The first comment sentence names the capability and ends with a full stop: `# Semantic matchers — the type, size and choice checks beyond the ones used elsewhere.` The feature map (`python3 tools/check-docs.py --map`) and the docs read it, so it must be true and short. Say what the tests demonstrate and any rule that isn't obvious.
+2. **Open with a header comment.** The first comment sentence names the capability and ends with a full stop: `# Semantic matchers — the type, size and choice checks beyond the ones used elsewhere.` The feature map (`python3 .claude/skills/tools/check-docs.py --map`) and the docs read it, so it must be true and short. Say what the tests demonstrate and any rule that isn't obvious.
 3. **Block-style YAML**, two spaces. Flow style only for a trivially short mapping. New example files are YAML, never JSON.
 4. **Tag every test**: a feature tag, and `rerunnable` when the test creates data, so `make integration`'s second pass runs it again against the same environment.
 5. **Make it rerunnable**: generate anything unique (`{{$randomEmail}}`, `vars`) and don't rely on a record from a previous run.

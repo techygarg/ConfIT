@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The final boundary check is tools/check-boundary.py --profile examples check --allow-service and it reports ok.
+Before reporting, the run shows git status, and the only changes are the approved route, the new example files and their added registration lines.

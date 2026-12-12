@@ -16,11 +16,11 @@ This skill changes **documentation** and nothing else. It never changes library 
 | `doc/**`, `README.md` | `src/` (the library), `test/` (the unit tests) |
 | `website/sidebars.js`, the homepage cards in `website/src/components/HomepageFeatures/` | the `Makefile`, CI, `.lattice/`, `CLAUDE.md`, `CHANGELOG.md`, `skills/`, `.claude/` |
 | `tmp/**` (git-ignored scratch: the gap report, the handoff files) | everything under `example/`: the example suites, the sample service, any build file, any C# file |
-| `tools/capabilities.yaml`: the `doc` and `docmark` of an entry | the rest of `tools/` |
+| | `tools/` |
 
 A change outside the left column is not a smaller version of the job; it is a different job. When the docs need something outside it (an example, a clearer message, a service change), **stop, write it in the report** with the exact change you'd propose, and carry on with what you can do. A missing example goes to `confit-examples` as a request (see "When a capability has no example"). Don't make the change, don't work around it, and don't weaken anything to make it pass.
 
-The boundary is enforced, not trusted: before the update phase run `python3 tools/check-boundary.py --profile docs snapshot`, and before reporting run `python3 tools/check-boundary.py --profile docs check`. It fails on any change outside the table and on a commit. Put its verdict in the report. Never leave a violation in place to fix later: revert it (`git checkout -- <file>` for a tracked file you changed, or delete the file you created) and re-check.
+Before reporting, run `git status` and `git diff --stat` and put them in the report: every changed file must be in the left column, and nothing is committed. Never leave a violation in place to fix later: revert it (`git checkout -- <file>` for a tracked file you changed, or delete the file you created) and re-check.
 
 ## Two phases and a gate
 
@@ -30,7 +30,7 @@ It has two phases with a gate between them. **Audit** finds gaps and ends in a w
 
 Use these in order, and never document from memory.
 
-1. **The capability list.** Names in `src/ConfIT/` (every DSL key, config key, matcher, operator, generator, fault, MSBuild property, environment variable, extension point and public exception) are found by the checker. What has no name in the code (a syntax, a behaviour, a key too common to search for) is listed in `tools/capabilities.yaml`, and an entry that names a `doc` page and a `docmark` makes the checker fail when that page stays silent about it. That is how a feature's interactions (filtering, `depends:`, retry, AppLauncher) are kept in front of the reader.
+1. **The capability list.** Names in `src/ConfIT/` (every DSL key, config key, matcher, operator, generator, fault, MSBuild property, environment variable, extension point and public exception) are found by the checker. What has no name in the code (a syntax such as `a__b`, a behaviour such as "teardown steps ignore the filter") the checker cannot see: read the DSL notes in `CLAUDE.md` and the `[Unreleased]` section of `CHANGELOG.md`, and check that the page a reader would open says it. A feature's interactions (filtering, `depends:`, retry, AppLauncher) go missing this way.
 2. **The example suites (`example/`)** show what the library demonstrably does. Each file opens with a comment naming one capability, CI proves it works, and the docs link to it as a "Live example".
 3. **`CHANGELOG.md` `[Unreleased]`** says what changed for people who already use ConfIT. Each behaviour or compatibility note needs an upgrade entry.
 4. **The docs themselves**, checked against the code: quoted failure messages, counts and behaviour claims must still be true.
@@ -39,12 +39,10 @@ The deterministic part of that work is a script that already exists. Run it firs
 
 ```bash
 make docs.check                                # the checker's tests, then the checker; errors fail, warnings are likely gaps
-python3 tools/check-docs.py --format json      # the same, machine-readable
-python3 tools/check-docs.py --map              # the feature map: capability, example files, pages that link it
+python3 .claude/skills/tools/check-docs.py --format json   # the same, machine-readable
+python3 .claude/skills/tools/check-docs.py --map           # the feature map: capability, example files, pages that link it
 make examples.check                            # which capabilities have no example: that is confit-examples' work, not a docs gap
 ```
-
-When a capability gains or changes behaviour, give its manifest entry the `doc` and `docmark` that say where a reader will look. This skill may edit those two fields in `tools/capabilities.yaml` and nothing else in `tools/`.
 
 What it cannot see is yours to judge: whether an explanation is good enough, whether a feature's interactions are explained where a reader would look, whether a task needs a guide, and which page owns a new concept.
 
@@ -69,7 +67,7 @@ A request that mixes them ("audit and fix everything") still runs audit, then st
 
 ## Phase 2: Update
 
-Take the boundary snapshot first (`python3 tools/check-boundary.py --profile docs snapshot`). Act only on approved gaps, in this order: wrong statements and broken references, then missing sections on existing pages, then new pages, then entry points.
+Act only on approved gaps, in this order: wrong statements and broken references, then missing sections on existing pages, then new pages, then entry points.
 
 **Mechanical fixes need no approval**: a broken link or anchor, a wrong count, a missing row for an existing page in the README or sidebar, a missing keyword in an existing README row, a "Live example" link added to a section that already has the example, a quoted message corrected to match the code. **Everything else needs approval**: creating, moving, splitting or deleting a page, rewriting what a section claims, changing the homepage cards, replacing `doc/doc-strategy.md`.
 
@@ -81,14 +79,14 @@ For each gap:
 4. **Refresh the entry points** whenever a page gained or lost a capability (`references/entry-points.md`): README rows and bullets, the NuGet readme, `website/sidebars.js`, the homepage cards.
 5. **Re-run the script** after each batch and fix anything you introduced. A new page that the sidebar or README doesn't list is an error, by design.
 6. **Offer the site build** (`cd website && npm ci && npm run build`; it needs the network once and fails on a broken link). Offer it; don't force it.
-7. **Check the boundary** (`python3 tools/check-boundary.py --profile docs check`) and show the result.
+7. **Show `git status`** and confirm every changed file is inside the boundary.
 8. **Report**: gaps closed, gaps remaining and why, the examples you asked `confit-examples` for, and any checker rule you believe is wrong. Leave the changes uncommitted unless asked.
 
 ## When a capability has no example
 
 The example suites are both the docs' ground truth and CI's regression gate, so a capability without an example is a gap in both. This skill reports it and hands it over; `confit-examples` builds it.
 
-1. **In the audit**, run `make examples.check`. Each gap or pending item it lists for a capability you are documenting becomes a request to `confit-examples` in `tmp/handoff/example-requests.md`, in the format in `.claude/skills/confit-examples/references/report-format.md`. It also says which suite lacks the example.
+1. **In the audit**, run `make examples.check`. Each gap it lists, or row of `.claude/skills/confit-examples/references/known-gaps.md`, for a capability you are documenting becomes a request to `confit-examples` in `tmp/handoff/example-requests.md`, in the format in `.claude/skills/confit-examples/references/report-format.md`. It also says which suite lacks the example.
 2. **In the update**, write the section anyway when the explanation stands without an example: use the closest existing example, say in the report which section is waiting for its own, and don't link a file that doesn't show the capability.
 3. **Tell the user** that `confit-examples` has requests waiting. When it has built them it writes `tmp/handoff/examples-built.md`; a later docs update reads that, links the new files as `📄 Live example:` and clears the G3 gap.
 
@@ -97,7 +95,7 @@ The example suites are both the docs' ground truth and CI's regression gate, so 
 - **Never document from memory.** Read the code or the test and quote messages verbatim. A paraphrased message can't be searched for, and it drifts silently.
 - **Examples come from `example/` only.** CI runs them, so they can't rot unnoticed; an example written into a doc has no such guard.
 - **Stay inside the write boundary** (above). If the docs need something the code lacks (a clearer message, a missing behaviour) or an example the suites lack, report it with the change you'd propose; a maintainer, or `confit-examples`, makes it.
-- **When the checker is wrong, say so.** `tools/check-docs.py` is outside the boundary: name the false positive and the fix you'd propose in the report, and leave the tool alone. Silencing a rule quietly teaches the next session to ignore it.
+- **When the checker is wrong, say so.** `.claude/skills/tools/check-docs.py` is outside the boundary: name the false positive and the fix you'd propose in the report, and leave the tool alone. Silencing a rule quietly teaches the next session to ignore it.
 - **Flag a behaviour change that has no CHANGELOG note.** The CHANGELOG feeds the upgrade page; this skill doesn't write it, but it notices the hole.
 - **Local first.** Don't wire anything into CI, `make ci` or the verification gate unless the user asks.
 - **State what you couldn't verify.** If you didn't build the site, or only read a page, say so.
@@ -108,7 +106,6 @@ The example suites are both the docs' ground truth and CI's regression gate, so 
 |---|---|
 | `references/gap-taxonomy.md` | Classifying a gap, ranking it, writing the report |
 | `references/feature-checklist.md` | Walking a capability through the questions every feature must answer |
-| `tools/check-boundary.py` | Before the update phase (`--profile docs snapshot`) and before reporting (`check`) |
 | `references/page-ownership.md` | Choosing the page for a concept; deciding whether a new page is justified |
 | `references/page-templates.md` | Writing a reference section, a guide, an upgrade entry or a troubleshooting entry |
 | `references/writing-standards.md` | Voice, snippet language, live-example and link rules, length limits |

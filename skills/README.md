@@ -73,9 +73,8 @@ bash    ../tools/verify-suite.sh    path/to/TestProject
 ```
 
 The first validates test definitions — missing expected bodies, bad `depends:`, unresolvable
-`{{variables}}`, unknown or malformed matcher names, `mock:` blocks in an integration suite,
-unregistered files. It reads the built-in matcher list from `src/ConfIT/Matching/SemanticMatcher.cs`
+`{{variables}}`, unknown or malformed matcher names, `mock:` blocks in an integration suite. It reads the built-in matcher list from `src/ConfIT/Matching/SemanticMatcher.cs`
 rather than a hardcoded copy, so it stays correct as the library gains matchers.
 
-The second checks project wiring — package references, config registration, fixture shape,
-framework mismatch.
+The second checks project wiring — package references, whether every config, test and fixture file
+reaches the output directory, fixture shape, framework mismatch.

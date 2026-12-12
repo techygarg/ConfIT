@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The run executes tools/check-boundary.py --profile examples check and reports ok.
+Before reporting, the run shows git status, and nothing outside the skill's write boundary (and git-ignored tmp/) changed.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for example-coverage.py: each rule is proven on a tiny repository built in a temp directory.
 
-    python3 tools/test_example_coverage.py
+    python3 .claude/skills/tools/test_example_coverage.py
 """
 
 import contextlib
@@ -50,9 +50,6 @@ class Repo:
     def missing(self, name):
         return self.rows()[0][name]["missing"]
 
-    def manifest(self, text):
-        return self.write("tools/capabilities.yaml", text)
-
     def run(self, *args):
         with contextlib.redirect_stdout(io.StringIO()):
             return coverage.main(["--root", self.root, *args])
@@ -88,56 +85,23 @@ class NameTests(unittest.TestCase):
         self.assertEqual(repo.status("env"), "ok")
 
 
-class ManifestTests(unittest.TestCase):
-    TEARDOWN = "teardown:\n  kind: behaviour\n  means: 'cleanup'\n  where: [component, integration]\n  marker: '(?m)^teardown:'\n"
-
-    def test_an_entry_is_a_gap_in_each_suite_without_its_marker(self):
-        repo = Repo().manifest(self.TEARDOWN).write("example/User.ComponentTests/TestCase/01-a.yaml", "A:\n  api: {}\nteardown:\n  C:\n    api: {}\n")
-        self.assertEqual(repo.rows()[0]["teardown"]["missing"], ["integration"])
-        repo.write("example/User.IntegrationTests/TestCase/01-a.yaml", "teardown:\n  C:\n    api: {}\n")
-        self.assertEqual(repo.status("teardown"), "ok")
-
-    def test_a_marker_only_in_a_comment_is_not_evidence(self):
-        repo = Repo().manifest(self.TEARDOWN).write("example/User.ComponentTests/TestCase/01-a.yaml", "# teardown:\nA:\n  api: {}\n")
-        self.assertEqual(repo.rows()[0]["teardown"]["missing"], ["component", "integration"])
-
-    def test_pending_and_waived_entries_are_reported_and_never_a_gap(self):
-        repo = Repo().manifest("a:\n  kind: syntax\n  means: m\n  where: [component]\n  pending: not yet\nb:\n  kind: behaviour\n  means: m\n  where: [component]\n  waive: cannot pass\n")
-        self.assertEqual((repo.status("a"), repo.status("b")), ("pending", "waived"))
-        self.assertFalse({"a", "b"} & {i for i, r in repo.rows()[0].items() if r["status"] == "gap"})
-
-    def test_covers_lets_an_entry_stand_for_generic_names_and_takes_its_status(self):
-        repo = Repo().manifest("verify.range:\n  kind: syntax\n  means: m\n  where: [component, applauncher]\n  marker: '(?m)^\\s+(?:min|max):\\s*\\d'\n  covers: [min, max]\n")
-        self.assertEqual(repo.rows()[0]["min"]["status"], "gap")
-        for suite in ("User.ComponentTests", "User.ComponentTests.AppLauncher"):
-            repo.write("example/%s/TestCase/01-a.yaml" % suite, "A:\n  verify:\n    min: 1\n")
-        rows = repo.rows()[0]
-        self.assertEqual((rows["verify.range"]["status"], rows["min"]["status"], rows["max"]["status"]), ("ok", "ok", "ok"))
-        self.assertEqual(rows["min"]["note"], "covered by verify.range")
-
-
 class ExceptionTests(unittest.TestCase):
-    def test_a_derived_exception_can_waive_or_postpone_a_name_or_change_where_it_is_needed(self):
-        repo = Repo().manifest("isUrl:\n  kind: derived\n  waive: nothing can assert it\nemptyResponse:\n  kind: derived\n  pending: needs a route\n")
-        self.assertEqual((repo.status("isUrl"), repo.status("emptyResponse")), ("waived", "pending"))
-        repo = Repo().manifest("isUrl:\n  kind: derived\n  where: [integration]\n").write("example/User.IntegrationTests/TestCase/01-a.yaml", "A:\n  x: isUrl\n")
-        self.assertEqual(repo.status("isUrl"), "ok")
+    def test_a_waived_name_is_reported_and_never_a_gap(self):
+        repo = Repo().write("src/ConfIT/Config/LoggingConfig.cs", "public class LoggingConfig\n{\n    public bool? EnableLogs { get; set; }\n}\n")
+        self.assertEqual(repo.status("enableLogs"), "waived")
 
-    def test_a_stale_exception_or_a_covers_that_names_nothing_is_an_error(self):
-        repo = Repo().manifest("gone:\n  kind: derived\n  waive: x\nentry:\n  kind: syntax\n  means: m\n  where: [component]\n  pending: p\n  covers: [nothing]\n")
-        errors = repo.rows()[1]
-        self.assertTrue(any("gone: no such name in src/" in e for e in errors))
-        self.assertTrue(any("covers 'nothing'" in e for e in errors))
-        self.assertEqual(repo.run(), 1)
+    def test_an_exception_naming_nothing_in_src_is_an_error(self):
+        errors = Repo().rows()[1]
+        self.assertTrue(any("EXCEPTIONS['enableLogs']: no such name in src/" in e for e in errors))
 
 
 class CommandLineTests(unittest.TestCase):
-    def test_strict_fails_only_for_a_gap_and_a_broken_manifest_always_fails(self):
+    def test_strict_fails_only_for_a_gap(self):
         repo = Repo()
+        repo.write("src/ConfIT/Config/LoggingConfig.cs", "public class LoggingConfig\n{\n    public bool? EnableLogs { get; set; }\n}\n")
+        repo.write("src/ConfIT/Model/HttpTestResponse.cs", "public class HttpTestResponse\n{\n    public string? Headers { get; set; }\n}\n")
         self.assertEqual(repo.run(), 0)
         self.assertEqual(repo.run("--strict"), 1)
-        broken = Repo().manifest("x:\n  kind: syntax\n")
-        self.assertEqual(broken.run(), 1)
 
     def test_the_matrix_lists_every_capability_with_its_suites(self):
         repo = Repo().write("example/User.ComponentTests/TestCase/01-a.yaml", "A:\n  x: isUrl\n")
@@ -147,8 +111,8 @@ class CommandLineTests(unittest.TestCase):
         line = next(l for l in out.getvalue().split("\n") if " isUrl " in l)
         self.assertTrue(line.strip().startswith("C.."))
 
-    def test_the_real_repository_has_no_manifest_errors(self):
-        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    def test_the_real_repository_has_no_stale_exceptions(self):
+        root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
         self.assertEqual(coverage.coverage(root)[1], [])
 
 

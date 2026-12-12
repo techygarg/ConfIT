@@ -30,7 +30,7 @@ capability, CI proves it works, and the docs link to it as a "Live example". `--
 demonstrably does and then checks the source for what the examples do not show.
 
 Usage:
-    python3 tools/check-docs.py [--root DIR] [--format text|json] [--only CHECK[,CHECK...]]
+    python3 .claude/skills/tools/check-docs.py [--root DIR] [--format text|json] [--only CHECK[,CHECK...]]
 
 CHECK is one of: links, surface, entry-points, changelog, structure, examples.
 `--map` prints the feature map built from the example suites and exits.
@@ -41,7 +41,6 @@ script first and reasons about what it cannot see.
 
 import argparse
 import glob
-import importlib.util
 import json
 import os
 import re
@@ -470,30 +469,6 @@ def check_examples(root):
     return gaps
 
 
-def load_capabilities():
-    spec = importlib.util.spec_from_file_location("capabilities", os.path.join(os.path.dirname(os.path.abspath(__file__)), "capabilities.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def check_manifest(root):
-    """Each capability in tools/capabilities.yaml that names a page must be explained there (the page exists and says the docmark)."""
-    cap = load_capabilities()
-    entries, problems = cap.load_manifest(root)
-    gaps = [Gap("manifest", "error", cap.MANIFEST, problem, "fix the entry (the header of the file lists the fields)") for problem in problems]
-    for ident, entry in entries.items():
-        pages = entry.get("doc", [])
-        for page in [pages] if isinstance(pages, str) else pages:
-            path = os.path.join(root, "doc", page)
-            if not os.path.isfile(path):
-                gaps.append(Gap("manifest", "error", cap.MANIFEST, "%s: doc/%s does not exist" % (ident, page), "name the page that owns it"))
-            elif entry.get("docmark") and entry["docmark"].lower() not in read(path).lower():
-                gaps.append(Gap("manifest", "error", "doc/" + page, "'%s' is not explained: the page never mentions '%s'" % (ident, entry["docmark"]),
-                                "add a sentence or a section for it: %s" % entry.get("means", "")))
-    return gaps
-
-
 def check_skill_index(root):
     """Every maintainer skill under .claude/skills/ needs its own section in .claude/skills/README.md."""
     names = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(os.path.join(root, ".claude", "skills", "*", "SKILL.md")))
@@ -542,7 +517,6 @@ CHECKS = {
     "changelog": check_changelog,
     "structure": check_structure,
     "examples": check_examples,
-    "manifest": check_manifest,
     "skill-index": check_skill_index,
     "skill-frontmatter": check_skill_frontmatter,
 }
@@ -558,7 +532,7 @@ def run(root, only=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Find documentation gaps that can be proven mechanically.")
-    parser.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+    parser.add_argument("--root", default=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")))
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--only", help="comma-separated checks: " + ", ".join(CHECKS))
     parser.add_argument("--map", action="store_true", help="print the feature map built from the example suites and exit")

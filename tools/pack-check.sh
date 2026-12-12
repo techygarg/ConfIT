@@ -2,8 +2,8 @@
 # Proves the packed ConfIT package behaves for a clean consumer. Run it as `make pack.check`, from anywhere.
 #
 #   1. Packs the library as a unique prerelease version.
-#   2. Asserts the package: no FluentAssertions dependency, and build/ + buildTransitive/ ConfIT.targets present
-#      (tools/check-package.sh).
+#   2. Asserts the package: no FluentAssertions dependency (ConfIT references no assertion library, and
+#      FluentAssertions 8 and later is commercially licensed), and build/ + buildTransitive/ ConfIT.targets present.
 #   3. Builds a committed consumer project (test/PackCheck/Consumer, outside both solutions) against that package
 #      only, for every target framework, in three variants, and compares the test files found in each output
 #      folder with the files that variant must produce:
@@ -58,13 +58,17 @@ if ! "$dotnet" pack "$root/src/ConfIT/ConfIT.csproj" --configuration Release -no
   abort "dotnet pack failed"
 fi
 
-bash "$root/tools/check-package.sh" "$packages" --forbid FluentAssertions \
-     --require build/ConfIT.targets --require buildTransitive/ConfIT.targets
-case $? in
-  0) ;;
-  1) failed=1 ;;
-  *) abort "the package could not be read" ;;
-esac
+package="$(ls "$packages"/*.nupkg 2>/dev/null | head -1)"
+[ -n "$package" ] || abort "dotnet pack produced no .nupkg"
+entries="$(unzip -Z1 "$package" 2>/dev/null)" && [ -n "$entries" ] || abort "cannot list the entries of $package"
+nuspec="$(unzip -p "$package" '*.nuspec' 2>/dev/null)" && [ -n "$nuspec" ] || abort "cannot read the .nuspec in $package"
+
+if grep -qiE '<dependency[^>]*[[:space:]]id="FluentAssertions"' <<<"$nuspec"; then
+  fail "the package lists a dependency on FluentAssertions"
+fi
+for entry in build/ConfIT.targets buildTransitive/ConfIT.targets; do
+  grep -qxF "$entry" <<<"$entries" || fail "the package does not contain $entry"
+done
 
 #endregion
 

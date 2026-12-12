@@ -7,5 +7,5 @@ suites and the source, and closes them. Ask it to audit, or to document what you
 - **What "documented" means, the page-ownership map, templates and writing standards:**
   `.claude/skills/confit-docs/references/`
 - **The mechanical checks (links, coverage of the surface, entry points, examples, upgrade notes):**
-  `python3 tools/check-docs.py` or `make docs.check` (`--map` prints the feature map)
+  `python3 .claude/skills/tools/check-docs.py` or `make docs.check` (`--map` prints the feature map)
 - **Not published:** this file and `Package.Readme.md` are excluded from the website build.
