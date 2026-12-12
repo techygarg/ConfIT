@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using ConfIT.Reader;
 using ConfIT.Model;
 using JsonDiffPatchDotNet;
 using Newtonsoft.Json;
@@ -98,7 +99,7 @@ public static class ResultMatcher
             var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
             foreach (var property in FindProperties(actual, key, BuildParentTemplate(parents)).ToList())
             {
-                var text = property.Value.ToString();
+                var text = JsonText.ToInvariantString(property.Value);
                 if (!string.IsNullOrWhiteSpace(regex) && !Regex.IsMatch(text, regex))
                     failures.Add($"field '{property.Path}' [pattern {regex}]: value '{Display(property.Value, text)}' does not match");
 

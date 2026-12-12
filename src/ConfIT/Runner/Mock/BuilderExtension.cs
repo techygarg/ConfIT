@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using WireMock.Matchers;
 using WireMock.RequestBuilders;
 using WireMock.ResponseBuilders;
@@ -15,7 +16,13 @@ internal static class BuilderExtension
     }
 
     /// <summary>How a stub's request body is matched; a <c>verify</c> body narrows the counted calls the same way.</summary>
-    internal static JsonMatcher JsonBodyMatcher(JToken body) => new(MatchBehaviour.AcceptOnMatch, body, true, true);
+    /// <remarks>
+    ///     WireMock parses the outbound request with Newtonsoft's defaults, which turn an ISO-date-looking string into a
+    ///     Date, while ConfIT reads test files with dates left as text. The expected body is read the WireMock way here,
+    ///     so the two sides agree on what a date is and a stub expecting <c>"2026-01-15T10:30:00Z"</c> still matches it.
+    /// </remarks>
+    internal static JsonMatcher JsonBodyMatcher(JToken body) =>
+        new(MatchBehaviour.AcceptOnMatch, JToken.Parse(body.ToString(Formatting.None)), true, true);
 
     public static IRequestBuilder WithQueryParams(this IRequestBuilder builder, Dictionary<string, string> queryParams)
     {

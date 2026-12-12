@@ -188,9 +188,9 @@ The body kind follows the response `Content-Type` (parameters such as `charset` 
 
 | Content-Type | Kind | `$.body` |
 |---|---|---|
-| `application/json`, anything `+json` | JSON | the parsed value |
+| `application/json`, `text/json`, anything `+json` | JSON | the parsed value |
 | `application/xml`, `text/xml`, anything `+xml` | XML | the XML converted to JSON (rule below) |
-| any other `text/*` | text | the text, as a string |
+| any other `text/*` | text, unless the body is a JSON object or array, which is JSON | the text, as a string / the parsed value |
 | missing, or any other type | JSON if the body parses, otherwise text | the parsed value / the text |
 
 `$.bodyText` holds the **raw response text** for every kind, and `api.response.bodyText` is an exact match against it (whitespace and line endings count; use `matcher.assert` on `$.bodyText` for `contains` or `matches`):
@@ -208,13 +208,13 @@ response:
     healthText: $.bodyText      # $.body and $.bodyText can be extracted
 ```
 
-- An **omitted `body`** on a text or XML response is not compared exactly *when the test states what the text is* (`bodyText`, `matcher.assert` or `matcher.semantic`); a test that states nothing keeps the default for an omitted body, "expect an empty body". On a JSON response an omitted `body` always means empty.
+- An **omitted `body`** on a text or XML response (or a JSON object served as `text/*`) is not compared exactly *when the test states what the text is* (`bodyText`, `matcher.assert` or `matcher.semantic`); a test that states nothing keeps the default for an omitted body, "expect an empty body". On a JSON response an omitted `body` always means empty.
 - `body` and `bodyText` may both be given; each is checked and both failures are reported.
 - `body: { … }` against a **text** response fails with `a JSON body was expected, but the response was text`.
 - `ITestProcessor.After`, the console log and `Verify` receive a JSON token: a string for text, the converted object for XML. `ApiResponseFolder` saves `.txt` for text and `.xml` (the raw XML) for XML, `.json` as before.
-- **Compatibility:** because the kind follows the label, JSON served as `text/*` is text. State it with `bodyText` or `matcher.assert` on `$.bodyText`, or fix the service's `Content-Type`.
+- **JSON served as `text/*`** keeps working: an object or array is read as JSON, as many services label JSON `text/plain` or `text/html`. A scalar such as `42` or `true` under `text/*` is text, so `body: "42"` compares text with text.
 
-**XML conversion rule.** The root element is the only key of the object; an element with children is an object; a leaf is its text and **always a string** (`<id>7</id>` is `"7"`); attributes are `@name`; an element that repeats under one parent is an **array**, a single occurrence is an **object** (so assert a collection that may have one element with care, or use `count`/`each` on a path you know repeats); a DOCTYPE is rejected.
+**XML conversion rule.** The root element is the only key of the object; an element with children is an object; a leaf is its text and **always a string** (`<id>7</id>` is `"7"`); attributes are `@name`; an element that repeats under one parent is an **array**, a single occurrence is an **object** (so assert a collection that may have one element with care, or use `count`/`each` on a path you know repeats); a DOCTYPE is rejected, and the failure says so.
 
 ```xml
 <user><id>7</id><name>Alice</name></user>        →  { "user": { "id": "7", "name": "Alice" } }

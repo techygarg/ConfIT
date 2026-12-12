@@ -81,13 +81,24 @@ public class ResponseBodyReaderTests
     }
 
     [Fact]
-    public async Task Read_JsonWithIsoDateString_ParsesTheDateExactlyAsJTokenParseDoes()
+    public async Task Read_JsonWithIsoDateString_KeepsTheDateAsItsText()
     {
         // When
         var (body, _) = await Read("""{"createdAt":"2023-01-02T03:04:05Z"}""");
 
+        // Then — a string stays a string, so text checks and {{variables}} see exactly what was sent
+        body["createdAt"]!.Type.Should().Be(JTokenType.String);
+        body["createdAt"]!.Value<string>().Should().Be("2023-01-02T03:04:05Z");
+    }
+
+    [Fact]
+    public async Task Read_JsonValueFollowedByMoreText_IsNotJson()
+    {
+        // When
+        var (_, info) = await Read("""{"id":1}garbage""");
+
         // Then
-        body["createdAt"]!.Type.Should().Be(JTokenType.Date);
+        info.Kind.Should().Be(ResponseBodyKind.NotJson);
     }
 
     #endregion
@@ -101,7 +112,7 @@ public class ResponseBodyReaderTests
     [InlineData("""{"id":7} trailing""")]
     public async Task Read_TextContentType_ReturnsItsRawTextMarkedText(string content)
     {
-        // When — a text/* label makes the body text, whatever it looks like
+        // When — a text/* body that is not a JSON object or array is text
         var (body, info) = await Read(content, "text/html");
 
         // Then
@@ -132,17 +143,43 @@ public class ResponseBodyReaderTests
     }
 
     [Theory]
-    [InlineData("text/plain")]
-    [InlineData("text/html; charset=utf-8")]
-    [InlineData("text/csv")]
-    public async Task Read_JsonContentServedAsText_IsText(string contentType)
+    [InlineData("text/plain", """{"id":1}""")]
+    [InlineData("text/html; charset=utf-8", """{"id":1}""")]
+    [InlineData("text/csv", """[1,2]""")]
+    [InlineData("text/json", """{"id":1}""")]
+    public async Task Read_JsonObjectOrArrayServedAsText_IsJson(string contentType, string content)
     {
         // When
-        var (body, info) = await Read("""{"id":1}""", contentType);
+        var (body, info) = await Read(content, contentType);
 
-        // Then — the kind follows the label, so the JSON stays text
+        // Then — services label JSON text/* often enough that an object or array is read as what it is
+        info.Kind.Should().Be(ResponseBodyKind.Json);
+        body.Should().BeAssignableTo<JContainer>();
+        info.Text.Should().Be(content);
+    }
+
+    [Theory]
+    [InlineData("42")]
+    [InlineData("true")]
+    [InlineData("\"quoted\"")]
+    public async Task Read_JsonScalarServedAsTextPlain_IsText(string content)
+    {
+        // When
+        var (body, info) = await Read(content, "text/plain");
+
+        // Then — a scalar is far more likely meant as text, so `body: "42"` keeps comparing text with text
         info.Kind.Should().Be(ResponseBodyKind.Text);
-        body.Should().BeOfType<JValue>().Which.Value<string>().Should().Be("""{"id":1}""");
+        body.Value<string>().Should().Be(content);
+    }
+
+    [Fact]
+    public async Task Read_TextJsonThatDoesNotParse_IsNotJson()
+    {
+        // When
+        var (_, info) = await Read("""{"id":""", "text/json");
+
+        // Then — text/json is a JSON label, so a body that is not JSON contradicts it
+        info.Kind.Should().Be(ResponseBodyKind.NotJson);
     }
 
     [Theory]

@@ -87,7 +87,7 @@ public class AssertionEvaluatorTests
     }
 
     [Fact]
-    public void Evaluate_FailureNamesPathOperatorOperandAndActual() =>
+    public void Evaluate_StartsWithAnotherPrefix_FailureNamesPathOperatorOperandAndActual() =>
         Evaluate(Document("{'name': 'Alice'}"), Rule("$.body.name", false, ("startsWith", "'Bo'")))
             .Should().Equal("Assert $.body.name startsWith \"Bo\": expected it to start with \"Bo\", actual \"Alice\"");
 

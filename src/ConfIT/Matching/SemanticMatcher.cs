@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ConfIT.Reader;
 
 namespace ConfIT.Matching;
 
@@ -93,11 +94,27 @@ public static class SemanticMatcher
             else if (matcher(actualField, param) is { } reason)
                 failures.Add(new SemanticFailure($"field '{fieldPath}' [{matcherSpec}]: {reason}", false));
 
-            actualField?.Parent?.Remove();
-            expected?.SelectToken(jPath)?.Parent?.Remove();
+            Claim(actualField);
+            Claim(expected?.SelectToken(jPath));
         }
 
         return failures;
+    }
+
+    // A field leaves the diff with its property. An array element cannot be removed that way (its parent is the
+    // array, which a property cannot lose), and removing it would shift the indices a later path such as items[1]
+    // addresses, so it is replaced with null on both sides instead: the diff sees the same value twice.
+    private static void Claim(JToken? field)
+    {
+        switch (field?.Parent)
+        {
+            case JArray:
+                field.Replace(JValue.CreateNull());
+                break;
+            case JProperty property:
+                property.Remove();
+                break;
+        }
     }
 
     /// <returns>The failure reason, or null when the value satisfies the matcher.</returns>
@@ -145,7 +162,7 @@ public static class SemanticMatcher
 
     private static string? CheckIsIsoDate(JToken value)
     {
-        // Newtonsoft auto-parses datetime-looking strings to JTokenType.Date
+        // ConfIT reads dates as text; a Date token only reaches here from a token built outside the library.
         if (value.Type == JTokenType.Date)
         {
             var dt = value.Value<DateTime>();
@@ -157,21 +174,29 @@ public static class SemanticMatcher
         if (value.Type != JTokenType.String)
             return $"expected a string but got {value.Type}";
         var s = value.Value<string>()!;
-        return DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-            ? null
-            : $"expected ISO date (yyyy-MM-dd) but got '{s}'";
+        if (DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return null;
+
+        // A .NET service writes a date-only DateTime as midnight ("2026-05-31T00:00:00"); that is a date. The clock
+        // time is judged as written, in its own offset, never converted to the machine's time zone.
+        if (s.Contains('T') && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant))
+            return instant.TimeOfDay == TimeSpan.Zero
+                ? null
+                : "expected date-only (yyyy-MM-dd) but the value has a time component";
+
+        return $"expected ISO date (yyyy-MM-dd) but got '{s}'";
     }
 
     private static string? CheckIsIsoDateTime(JToken value)
     {
-        // Newtonsoft auto-parses datetime strings to JTokenType.Date — already valid
+        // ConfIT reads dates as text; a Date token only reaches here from a token built outside the library.
         if (value.Type == JTokenType.Date) return null;
         if (value.Type != JTokenType.String)
             return $"expected a string but got {value.Type}";
         var s = value.Value<string>()!;
         if (!s.Contains('T'))
             return $"expected ISO datetime (yyyy-MM-ddTHH:mm:ss...) but got '{s}'";
-        return DateTimeOffset.TryParse(s, null, DateTimeStyles.RoundtripKind, out _)
+        return DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _)
             ? null
             : $"expected ISO datetime but got '{s}'";
     }
@@ -188,7 +213,7 @@ public static class SemanticMatcher
         if (param is null) return "oneOf requires a list, for example oneOf(done,failed)";
 
         var options = param.Split(',').Select(option => option.Trim()).ToList();
-        var text    = value.Type == JTokenType.Boolean ? value.Value<bool>().ToString().ToLowerInvariant() : value.ToString();
+        var text    = value.Type == JTokenType.Boolean ? value.Value<bool>().ToString().ToLowerInvariant() : JsonText.ToInvariantString(value);
         return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(text, StringComparer.Ordinal)
             ? $"expected one of [{string.Join(", ", options)}] but got {AssertionOperators.Show(value)}"
             : null;

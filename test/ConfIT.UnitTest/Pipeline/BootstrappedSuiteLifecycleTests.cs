@@ -96,7 +96,7 @@ public class BootstrappedSuiteLifecycleTests : IDisposable
     }
 
     [Fact]
-    public void AbortStartup_DisposesTheInfrastructureWithoutRunningTheTeardownHook()
+    public void AbortStartup_TeardownHookConfigured_DisposesTheInfrastructureWithoutRunningIt()
     {
         // Given
         var (suite, events) = Build(CleanupStep);

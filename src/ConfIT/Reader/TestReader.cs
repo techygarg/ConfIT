@@ -67,6 +67,12 @@ public static class TestReader
                 throw new InvalidDataException(
                     $"Teardown step '{step.Name}' in '{filePath}' needs an 'api' block, like a test.");
 
+            // A step and a test share one namespace: results, `depends` and the dependency store are keyed by name.
+            if (testNames.Contains(step.Name))
+                throw new InvalidDataException(
+                    $"Teardown step '{step.Name}' in '{filePath}' has the same name as a test in that file; " +
+                    "rename the step.");
+
             token["$teardown"]    = true;
             token["$teardownFor"] = new JArray(testNames);
             marked.Add((step.Name, token));
@@ -78,7 +84,7 @@ public static class TestReader
     internal static JObject ParseFile(string filePath)
     {
         var content = File.ReadAllText(filePath);
-        return IsYaml(filePath) ? LoadYaml(content, filePath) : JObject.Parse(content);
+        return IsYaml(filePath) ? LoadYaml(content, filePath) : JsonText.ParseObject(content);
     }
 
     private static JObject LoadYaml(string content, string filePath)

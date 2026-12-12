@@ -11,6 +11,19 @@ internal sealed record ResponseBodyInfo(ResponseBodyKind Kind, string? ContentTy
     /// <summary>The annotation of a token the reader produced; null for any other token.</summary>
     internal static ResponseBodyInfo? Of(JToken token) => token.Annotation<ResponseBodyInfo>();
 
+    /// <summary>
+    ///     True when the Content-Type is a <c>text/*</c> type other than <c>text/json</c> and <c>text/xml</c>: the body
+    ///     was labelled text, even when it was read as JSON because it is an object or an array.
+    /// </summary>
+    internal bool IsTextLabelled
+    {
+        get
+        {
+            var mediaType = ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+            return mediaType is not null && mediaType.StartsWith("text/") && mediaType is not ("text/json" or "text/xml");
+        }
+    }
+
     /// <summary>The raw response text of a token the reader produced; for any other token, its compact JSON.</summary>
     internal static string TextOf(JToken token) =>
         Of(token)?.Text ?? (token.Type == JTokenType.Null ? string.Empty : token.ToString(Newtonsoft.Json.Formatting.None));

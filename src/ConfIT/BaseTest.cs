@@ -240,10 +240,11 @@ public abstract class BaseTest : IDisposable
         for (var attempt = 1; ; attempt++)
         {
             var isLast = attempt == plan.Attempts;
+            HttpResponseMessage? response = null;
             exchange.Reset();
             try
             {
-                var response   = await HttpClient.Execute(api, exchange, plan.Timeout);
+                response       = await HttpClient.Execute(api, exchange, plan.Timeout);
                 var actualBody = await ResponseBodyReader.Read(response);
 
                 if (isLast)
@@ -263,6 +264,7 @@ public abstract class BaseTest : IDisposable
             }
             catch (Exception exception) when (!isLast && !DefinitionError.IsMarked(exception))
             {
+                response?.Dispose();    // the next attempt replaces it; its connection goes back to the pool now
                 await Task.Delay(plan.Interval);
             }
             catch (ConfITAssertionException exception) when (plan.Attempts > 1)

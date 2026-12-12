@@ -141,7 +141,7 @@ public class HeaderVerifierTests
     }
 
     [Fact]
-    public void Verify_MediaTypeRuleAppliesToContentTypeOnly() =>
+    public void Verify_MediaTypeValueOnAHeaderOtherThanContentType_ComparesTheWholeValue() =>
         Verify(Expect(("X-Format", "application/json")), Actual(("X-Format", "application/json; v=2"))).Should().ContainSingle();
 
     #endregion

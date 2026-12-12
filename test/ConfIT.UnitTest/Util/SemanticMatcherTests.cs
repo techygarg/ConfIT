@@ -31,6 +31,17 @@ public class SemanticMatcherTests
         result.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("2026-05-31T00:00:00")]
+    [InlineData("2026-05-31T00:00:00Z")]
+    [InlineData("2026-05-31T00:00:00.000+05:30")]
+    public void Apply_IsIsoDateWithMidnightDateTime_Passes(string midnight)
+    {
+        // A .NET service writes a date-only DateTime this way; isIsoDate accepted it when dates were Date tokens
+        var result = Apply(JsonText.Parse($"{{'date': '{midnight}'}}"), JsonText.Parse("{}"), "date", "isIsoDate");
+        result.Should().BeNull();
+    }
+
     [Fact]
     public void Apply_IsIsoDateWithDateTime_ReturnsFailure()
     {
@@ -368,7 +379,7 @@ public class SemanticMatcherTests
     [InlineData("'failed'", true)]
     [InlineData("'pending'", false)]
     [InlineData("5", false)]
-    public void OneOf_ComparesTheValuesText(string value, bool passes) =>
+    public void OneOf_ListedAndUnlistedValues_ComparesTheValuesText(string value, bool passes) =>
         (Check("oneOf(done,failed)", value) is null).Should().Be(passes);
 
     [Fact]
@@ -384,7 +395,7 @@ public class SemanticMatcherTests
     [InlineData("'ftp://example.com/'", false)]
     [InlineData("'/relative/path'", false)]
     [InlineData("5", false)]
-    public void IsUrl_AcceptsAbsoluteHttpAndHttpsUrlsOnly(string value, bool passes) =>
+    public void IsUrl_AbsoluteRelativeAndNonHttpUrls_AcceptsAbsoluteHttpAndHttpsOnly(string value, bool passes) =>
         (Check("isUrl", value) is null).Should().Be(passes);
 
     [Fact]

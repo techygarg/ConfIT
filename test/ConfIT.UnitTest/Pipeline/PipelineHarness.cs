@@ -104,7 +104,7 @@ internal sealed class PipelineHarness : BaseTest
     private static (string Name, JToken Test) ParseSingleTest(string testDefinition)
     {
         var file = testDefinition.TrimStart().StartsWith('{')
-            ? JObject.Parse(testDefinition)
+            ? JsonText.ParseObject(testDefinition)
             : YamlConverter.ToJObject(testDefinition);
 
         var tests = file.Properties().ToList();

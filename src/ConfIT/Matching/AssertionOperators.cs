@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using ConfIT.Reader;
 using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
@@ -106,7 +107,7 @@ internal static class AssertionOperators
             : $"expected one of {Show(operand)}, actual {Show(actual)}";
 
     private static string? Matches(JToken actual, JToken operand) =>
-        Regex.IsMatch(actual.ToString(), operand.Value<string>()!)
+        Regex.IsMatch(JsonText.ToInvariantString(actual), operand.Value<string>()!)
             ? null
             : $"expected a match for {Show(operand)}, actual {Show(actual)}";
 

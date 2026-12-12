@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using ConfIT.Model;
+using ConfIT.Reader;
 using ConfIT.Variable.Exception;
 using Newtonsoft.Json;
 
@@ -23,7 +24,7 @@ public static class VariableInjector
     public static TestCase Inject(TestCase testCase, VariableStore store, string? testName)
     {
         var json  = JsonConvert.SerializeObject(testCase);
-        var clone = JsonConvert.DeserializeObject<TestCase>(json)!;
+        var clone = JsonText.Deserialize<TestCase>(json);
         var scope = new Scope(store, testName);
 
         DeclareVars(clone, scope, testName);
@@ -65,7 +66,24 @@ public static class VariableInjector
         api.Response.Body = InjectIntoJToken(api.Response.Body, scope);
         api.Response.Headers = InjectIntoDictionary(api.Response.Headers, scope);
         api.Response.BodyText = InjectIntoString(api.Response.BodyText, scope);
-        InjectIntoAssertions(api.Response.Matcher?.Assert, scope);
+        InjectIntoMatcher(api.Response.Matcher, scope);
+    }
+
+    // Matcher values are text a {{variable}} can sit in: a semantic parameter (`contains({{name}})`), a regex, an
+    // assertion operand. Keys are field paths and header names, which stay as written.
+    private static void InjectIntoMatcher(Matcher? matcher, Scope scope)
+    {
+        if (matcher is null) return;
+
+        matcher.Semantic = InjectIntoDictionary(matcher.Semantic, scope);
+        matcher.Pattern  = InjectIntoDictionary(matcher.Pattern, scope);
+        if (matcher.Headers is { } headers)
+        {
+            headers.Semantic = InjectIntoDictionary(headers.Semantic, scope);
+            headers.Pattern  = InjectIntoDictionary(headers.Pattern, scope);
+        }
+
+        InjectIntoAssertions(matcher.Assert, scope);
     }
 
     // An assertion's operands may be {{variables}}: a whole-value reference keeps its JSON type, so `eq: "{{userId}}"`
@@ -178,7 +196,7 @@ public static class VariableInjector
     private static string ResolveToString(Match match, Scope scope)
     {
         if (match.Groups[1].Success)
-            return scope.Resolve(match.Groups[1].Value).ToString();
+            return JsonText.ToInvariantString(scope.Resolve(match.Groups[1].Value));
 
         var envVar = match.Groups[2].Value;
         return Environment.GetEnvironmentVariable(envVar)

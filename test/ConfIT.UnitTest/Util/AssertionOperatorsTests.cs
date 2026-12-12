@@ -41,7 +41,7 @@ public class AssertionOperatorsTests
         (Check(op, actual, operand) is null).Should().Be(holds);
 
     [Fact]
-    public void Gt_FailureShowsTheSymbolOperandAndActual() =>
+    public void Gt_ValueBelowTheOperand_FailureShowsTheSymbolOperandAndActual() =>
         Check("gt", "17", "18").Should().Be("expected > 18, actual 17");
 
     [Fact]
@@ -60,7 +60,7 @@ public class AssertionOperatorsTests
     public void StartsWith_MatchingPrefix_Holds() => Check("startsWith", "'Alice'", "'Al'").Should().BeNull();
 
     [Fact]
-    public void StartsWith_IsCaseSensitive() => Check("startsWith", "'Alice'", "'al'").Should().NotBeNull();
+    public void StartsWith_PrefixInAnotherCase_Fails() => Check("startsWith", "'Alice'", "'al'").Should().NotBeNull();
 
     [Fact]
     public void StartsWith_OnANumber_FailsNamingTheType() =>
@@ -124,15 +124,15 @@ public class AssertionOperatorsTests
     [InlineData("startsWith", "5", "takes text")]
     [InlineData("matches", "'^a'", null)]
     [InlineData("contains", "{'a':1}", "takes a text or a number or a boolean")]
-    public void ValidateOperand_ReportsWhatIsWrongWithTheOperand(string op, string operand, string? problem) =>
+    public void ValidateOperand_SuitableAndUnsuitableOperandPerOperator_ReportsWhatIsWrongOrNull(string op, string operand, string? problem) =>
         AssertionOperators.ValidateOperand(op, JToken.Parse(operand)).Should().Be(problem);
 
     [Fact]
-    public void ValidateOperand_InvalidRegex_SaysSo() =>
+    public void ValidateOperand_UnclosedBracketRegex_SaysItIsNotAValidRegularExpression() =>
         AssertionOperators.ValidateOperand("matches", new JValue("[")).Should().StartWith("is not a valid regular expression");
 
     [Fact]
-    public void Names_AreTheDocumentedVocabulary() =>
+    public void Names_AllRegisteredOperators_AreTheDocumentedVocabulary() =>
         AssertionOperators.Names.Should().BeEquivalentTo(
             "exists", "eq", "ne", "gt", "gte", "lt", "lte", "contains", "in", "matches", "startsWith", "endsWith", "count");
 

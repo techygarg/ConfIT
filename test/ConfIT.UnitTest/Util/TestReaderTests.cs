@@ -403,6 +403,30 @@ public class TestReaderTests : IDisposable
     }
 
     [Fact]
+    public void GetTestsForFile_StepNamedLikeATest_FailsNamingTheStepAndFile()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_testFolderPath, "same-name.yaml"), """
+            DeleteUser:
+              api:
+                request: { method: DELETE, path: /x }
+                response: { statusCode: 204 }
+            teardown:
+              DeleteUser:
+                api:
+                  request: { method: DELETE, path: /x }
+                  response: { statusCode: 204 }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "same-name.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>()
+            .WithMessage("*Teardown step 'DeleteUser' in '*same-name.yaml' has the same name as a test*");
+    }
+
+    [Fact]
     public void GetTestsForFile_StepDependingOnALaterStep_IsRejectedLikeATest()
     {
         // Given

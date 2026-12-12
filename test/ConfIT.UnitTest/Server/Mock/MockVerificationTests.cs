@@ -49,6 +49,8 @@ public class MockVerificationTests : IDisposable
 
     private async Task<IReadOnlyList<string>> Verify() => await _server.VerifyAsync(TimeSpan.Zero);
 
+    private static StringContent JsonContent(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
+
     private async Task<string> Get(string path) => ((int)(await _client.GetAsync(path)).StatusCode).ToString();
 
     #endregion
@@ -245,6 +247,39 @@ public class MockVerificationTests : IDisposable
     }
 
     [Fact]
+    public async Task VerifyAsync_CountRestrictedToABodyWithAnIsoDate_CountsTheCallCarryingIt()
+    {
+        // Given — the expected date is read as text, the way every test file is
+        Initialize(interactions: Stub("POST", verify: new CallVerification
+        {
+            Count = 1, Body = JsonText.Parse("""{ "at": "2026-01-15T10:30:00Z" }""")
+        }));
+
+        // When
+        await _client.PostAsync("/api/demo", JsonContent("""{"at":"2026-01-15T10:30:00Z"}"""));
+
+        // Then
+        (await Verify()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Initialize_StubRequestBodyWithAnIsoDate_MatchesTheCallCarryingIt()
+    {
+        // Given
+        Initialize(interactions: new MockInteraction
+        {
+            Request  = new HttpTestRequest { Method = "POST", Path = "/api/demo", Body = JsonText.Parse("""{ "at": "2026-01-15T10:30:00Z" }""") },
+            Response = new HttpTestResponse { StatusCode = 201 }
+        });
+
+        // When
+        var response = await _client.PostAsync("/api/demo", JsonContent("""{"at":"2026-01-15T10:30:00Z"}"""));
+
+        // Then
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
     public async Task VerifyAsync_CountRestrictedToAHeader_CountsOnlyTheCallsCarryingIt()
     {
         // Given
@@ -325,6 +360,38 @@ public class MockVerificationTests : IDisposable
 
         // Then
         failures.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task VerifyAsync_StrictAndAnUnmatchedCallArrivesAfterAPassingCheck_ReportsIt()
+    {
+        // Given — the first read of the log is clean; the call lands 30 ms later, as a call logged late does
+        Initialize(strict: true, Stub());
+        var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));
+        await Task.Delay(30);
+        await Get("/api/other");
+
+        // When
+        var failures = await verifying;
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().StartWith("Unmatched outbound request: GET /api/other");
+    }
+
+    [Fact]
+    public async Task VerifyAsync_CountZeroAndTheCallArrivesAfterAPassingCheck_FailsWithActualOne()
+    {
+        // Given
+        Initialize(interactions: Stub(verify: new CallVerification { Count = 0 }));
+        var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));
+        await Task.Delay(30);
+        await Get("/api/demo");
+
+        // When
+        var failures = await verifying;
+
+        // Then
+        failures.Should().ContainSingle().Which.Should().Contain("got 1");
     }
 
     #endregion
@@ -456,7 +523,7 @@ public class MockVerificationTests : IDisposable
     [InlineData(-1, null, null, "verify.count must be 0 or more, got -1")]
     [InlineData(null, -2, null, "verify.min must be 0 or more, got -2")]
     [InlineData(null, 4, 2, "verify.min (4) is larger than verify.max (2)")]
-    public void Initialize_InvalidVerify_NamesTheInteractionAndTheProblem(int? count, int? min, int? max, string problem)
+    public void Initialize_VerifyCountsMissingConflictingOrNegative_NamesTheInteractionAndTheProblem(int? count, int? min, int? max, string problem)
     {
         // When
         var act = () => Initialize(interactions: Stub(verify: new CallVerification { Count = count, Min = min, Max = max }));

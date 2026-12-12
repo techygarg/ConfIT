@@ -171,7 +171,7 @@ public class ValueGeneratorsTests
     [InlineData("$uuid(5)", "'$uuid(5)'", "takes no arguments, got '5'")]
     [InlineData("$now(1d)", "'$now(1d)'", "sign, an integer and a unit of s, m, h or d")]
     [InlineData("$now(+1w)", "'$now(+1w)'", "sign, an integer and a unit of s, m, h or d")]
-    public void Generate_BadArguments_NamesTheGeneratorAndTheProblem(string reference, string quotedName, string reason)
+    public void Generate_ArgumentsMissingMalformedOrOutOfRange_NamesTheGeneratorAndTheProblem(string reference, string quotedName, string reason)
     {
         // When
         Action act = () => ValueGenerators.Generate(reference);

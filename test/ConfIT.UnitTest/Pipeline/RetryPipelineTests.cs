@@ -381,7 +381,7 @@ public class RetryPipelineTests
     [InlineData(""" "retry": { "attempts": 2, "intervalMs": -1 }, """, "api.retry.intervalMs must be 0 or more, got -1")]
     [InlineData(""" "delayBeforeMs": -1, """, "api.delayBeforeMs must be 0 or more, got -1")]
     [InlineData(""" "delayAfterMs": -1, """, "api.delayAfterMs must be 0 or more, got -1")]
-    public async Task Run_InvalidSetting_FailsNamingTheKeyBeforeAnyRequest(string apiExtras, string expectedMessage)
+    public async Task Run_PacingValueMissingOrBelowItsMinimum_FailsNamingTheKeyBeforeAnyRequest(string apiExtras, string expectedMessage)
     {
         // Given
         using var harness = new PipelineHarness(DoneOnRead(1));

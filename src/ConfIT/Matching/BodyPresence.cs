@@ -29,14 +29,14 @@ internal static class BodyPresence
             : CheckExpectedBody(actual, expected);
 
     /// <summary>
-    ///     True when the test expects no body, the response is text or XML, and the test states what that text should
+    ///     True when the test expects no body, the response is text or XML (or JSON served under a text/* label), and the test states what that text should
     ///     be: the body is then not compared exactly, because the raw text is what such a test asserts. A test that
     ///     states nothing keeps the default for an omitted body, "expect an empty body".
     /// </summary>
     internal static bool IsNotCompared(JToken actual, JToken? expected, bool textIsStated) =>
         textIsStated
         && expected is null or { Type: JTokenType.Null }
-        && ResponseBodyInfo.Of(actual) is { Kind: ResponseBodyKind.Text or ResponseBodyKind.Xml };
+        && ResponseBodyInfo.Of(actual) is { Kind: ResponseBodyKind.Text or ResponseBodyKind.Xml } or { IsTextLabelled: true };
 
     // A null actual is an empty body or the JSON literal null; either one is "no body".
     private static MatchResult? CheckExpectedEmpty(JToken actual, bool textIsStated) =>
@@ -70,9 +70,17 @@ internal static class BodyPresence
                 : $"response body is not JSON (content type: {received.ContentType ?? "none"})",
             expected: Excerpt(expected.ToString(Formatting.None)),
             actual:   Excerpt(received.Text),
-            hint:     IsXml(received.ContentType)
-                ? "the Content-Type says XML, but the body is not well-formed XML"
-                : "the Content-Type says JSON, but the body is not valid JSON");
+            hint:     NotJsonHint(received));
+
+    // A DOCTYPE is refused before the XML is read (it is the route to external entities), so a body that has one is
+    // reported as that, not as malformed XML.
+    private static string NotJsonHint(ResponseBodyInfo received) =>
+        !IsXml(received.ContentType) ? "the Content-Type says JSON, but the body is not valid JSON"
+        : HasDoctype(received.Text) ? "the body declares a DOCTYPE, which is not allowed: ConfIT does not read XML " +
+                                      "with a DOCTYPE, because it opens the external-entity routes"
+        : "the Content-Type says XML, but the body is not well-formed XML";
+
+    private static bool HasDoctype(string text) => text.Contains("<!DOCTYPE", StringComparison.OrdinalIgnoreCase);
 
     // Text equals an expected JSON string (the diff compares them); against any other expected JSON it is a kind mismatch.
     private static MatchResult? TextBody(ResponseBodyInfo received, JToken expected) =>

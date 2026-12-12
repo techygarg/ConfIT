@@ -349,7 +349,7 @@ public class GeneratedDataPipelineTests
     [InlineData("{{$randomInt(5,1)}}", "exceeds the maximum")]
     [InlineData("{{$randomString(0)}}", "positive integer")]
     [InlineData("{{$randomInt(a,b)}}", "must be integers")]
-    public async Task Run_BadGenerator_FailsNamingTheProblemAndSendsNothing(string value, string expectedFragment)
+    public async Task Run_UnknownGeneratorOrMalformedArgument_FailsNamingTheProblemAndSendsNothing(string value, string expectedFragment)
     {
         // Given
         var definition = $$"""

@@ -1,10 +1,10 @@
 # Upgrading
 
-Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Nine changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
+Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Ten changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
 
 Entries are grouped under the release that ships them. The changes below are the next release; the version number is decided at release time, and this heading takes it. The full list of additions is in the [CHANGELOG](https://github.com/techygarg/ConfIT/blob/main/CHANGELOG.md).
 
-**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the nine entries below, not a regression.
+**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the ten entries below, not a regression.
 
 | If your suite… | Read |
 |---|---|
@@ -12,7 +12,8 @@ Entries are grouped under the release that ships them. The changes below are the
 | lists `api.response.headers` | [Response headers are now asserted](#response-headers-are-now-asserted) |
 | lists `api.request.params` | [`params` are now sent](#params-are-now-sent) |
 | omits `response.body`, or has an `ITestProcessor` | [An omitted `body` now means an empty response](#an-omitted-body-now-means-an-empty-response) |
-| asserts a response served as `text/*` | [A `text/*` response is text](#a-text-response-is-text-even-when-its-body-is-json) |
+| asserts a response served as `text/*` | [A `text/*` response is text](#a-text-response-is-text-unless-its-body-is-a-json-object-or-array) |
+| compares, matches or injects ISO dates | [Dates stay text](#dates-stay-the-text-the-service-sent) |
 | has a test named `teardown` | [`teardown` is a reserved name](#teardown-is-a-reserved-name) |
 | registers custom matchers | [Five names are now built in](#five-matcher-names-are-now-built-in) |
 | has mock stubs that set a `Content-Type` | [A stub's own `Content-Type` is honoured](#a-stubs-own-content-type-is-honoured) |
@@ -65,15 +66,25 @@ See [`params` and the query string](./test-file-format.md#params-and-the-query-s
 
 See [Empty responses](./test-file-format.md#empty-responses) and [Empty and Non-JSON Bodies](./failure-output.md#empty-and-non-json-bodies).
 
-### A `text/*` response is text, even when its body is JSON
+### A `text/*` response is text, unless its body is a JSON object or array
 
-**Affects** suites that assert a response the service serves with a `text/*` content type (for example `text/plain` carrying JSON).
+**Affects** suites that assert a response the service serves with a `text/*` content type whose body is a bare number or boolean (`text/plain` carrying `42`).
 
-**What changed.** The body kind follows the response's `Content-Type`. A `text/*` body is text, not JSON, even if it parses as JSON. A text or XML response with an omitted `body` is no longer a failure when the test states the text with `bodyText`, `matcher.assert` or `matcher.semantic`; with nothing stated, an omitted `body` still means "expect an empty body". `body: OK` now passes against a text response `OK`.
+**What changed.** The body kind follows the response's `Content-Type`. A `text/*` body is text, so `42` is the string `"42"`, not a number. A JSON object or array served as `text/*`, and anything served as `text/json`, is still read as JSON, as before. A text or XML response with an omitted `body` is no longer a failure when the test states the text with `bodyText`, `matcher.assert` or `matcher.semantic`; with nothing stated, an omitted `body` still means "expect an empty body". `body: OK` now passes against a text response `OK`.
 
-**What to do.** Assert such a response with `bodyText`, or with `matcher.assert` on `$.bodyText`, or correct the content type the service sends.
+**What to do.** Assert such a response with `bodyText` or `body: "42"`, or correct the content type the service sends.
 
 See [Non-JSON responses](./test-file-format.md#non-json-responses).
+
+### Dates stay the text the service sent
+
+**Affects** suites that compare an ISO date written one way with a response that writes it another way, a `pattern` written against a date as your machine prints it, or a `{{variable}}` holding a date.
+
+**What changed.** A string that looks like an ISO date used to be read as a date value: `2026-01-15T10:30:00Z` and `2026-01-15T10:30:00.000Z` compared equal, a `pattern` saw the date in the machine's culture (`15/01/2026 10:30:00`), `startsWith` and `contains` rejected it as "a date, not text", and a date put into a path or header was written in the machine's culture. A date is now the text the service sent, in the response, in test files, in fixture files and in `vars`, and a number put into text is written the same way on every machine (`1.5`, never `1,5`).
+
+**What to do.** Write an expected date exactly as the service sends it, or check it by shape with `isIsoDateTime` or a `pattern`. A `pattern` written for a culture-formatted date must match the ISO text instead. A custom matcher (`SuiteConfig.CustomMatchers`) or an `ITestProcessor.After` that checks `token.Type == JTokenType.Date` must accept a string; `token.Value<DateTime>()` still works on it.
+
+See [Matchers and patterns](./matchers-and-patterns.md#text-and-choice-matchers).
 
 ### `teardown` is a reserved name
 

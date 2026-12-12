@@ -197,7 +197,7 @@ public class RelaxedMatchingTests
     #region Inputs are left alone
 
     [Fact]
-    public void RelaxedMatching_LeavesBothBodiesAsTheyWere()
+    public void MatchResponseBody_SubsetModeAnyOrder_LeavesBothBodiesAsTheyWere()
     {
         // Given
         var actual   = JToken.Parse("[{'id': 2, 'extra': 1}, {'id': 1, 'extra': 2}]");

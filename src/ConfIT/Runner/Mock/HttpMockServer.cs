@@ -138,21 +138,49 @@ public class HttpMockServer : IDisposable
     /// <summary>
     ///     Judges the calls the service made during the test against its <c>verify</c> blocks and, for a strict mock,
     ///     against the stubs it declared. Run once, after the last attempt, so every attempt's calls are counted. A call
-    ///     is logged by the server just after its response is written, so a failure is re-read for a moment before it
-    ///     is believed.
+    ///     is logged by the server just after its response is written, so the log can be a moment behind the test's
+    ///     response: a failure is re-read for a moment before it is believed, and a pass on a check a late call could
+    ///     break (<c>count</c>, <c>max</c>, <c>mock.strict</c>) waits until the log has been quiet for a while. A test
+    ///     whose checks only a missing call can fail pays no wait when they pass.
     /// </summary>
     /// <returns>The failures, in the order the stubs are declared, then the unmatched requests; empty when all is well.</returns>
     internal async Task<IReadOnlyList<string>> VerifyAsync(TimeSpan settle)
     {
-        var failures = Check();
         var deadline = DateTime.UtcNow + settle;
+        var failures = Check();
         while (failures.Count > 0 && DateTime.UtcNow < deadline)
         {
-            await Task.Delay(25);
+            await Task.Delay(LogPollInterval);
             failures = Check();
         }
 
-        return failures;
+        if (failures.Count > 0 || !HasUpperBound()) return failures;
+
+        await WaitForQuietLog(deadline);
+        return Check();
+    }
+
+    private static readonly TimeSpan LogPollInterval = TimeSpan.FromMilliseconds(25);
+    private static readonly TimeSpan LogQuietWindow  = TimeSpan.FromMilliseconds(100);
+
+    // A check that more calls could still fail: an exact or maximum count, or a strict mock (any unmatched call).
+    private bool HasUpperBound() =>
+        _strict || _stubs.Any(stub => stub.Verify is { Count: not null } or { Max: not null });
+
+    // Waits until no call has been logged for the quiet window, or the deadline passes.
+    private async Task WaitForQuietLog(DateTime deadline)
+    {
+        var count      = _server.LogEntries.Count();
+        var quietSince = DateTime.UtcNow;
+        while (DateTime.UtcNow - quietSince < LogQuietWindow && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(LogPollInterval);
+            var now = _server.LogEntries.Count();
+            if (now == count) continue;
+
+            count      = now;
+            quietSince = DateTime.UtcNow;
+        }
     }
 
     private IReadOnlyList<string> Check()

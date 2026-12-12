@@ -10,7 +10,7 @@ public static class TestCaseResolver
     public static TestCase Resolve(TestCase raw, string? requestFolder, string? responseFolder)
     {
         var json  = JsonConvert.SerializeObject(raw);
-        var clone = JsonConvert.DeserializeObject<TestCase>(json)!;
+        var clone = JsonText.Deserialize<TestCase>(json);
 
         HydratePayload(clone.Api.Request,  requestFolder);
         HydratePayload(clone.Api.Response, responseFolder);
@@ -36,7 +36,7 @@ public static class TestCaseResolver
                 $"Test case references 'bodyFromFile: {payload.BodyFromFile}' but no folder was provided.");
 
         var filePath = GetFullPath($"{folder}/{payload.BodyFromFile}");
-        var content  = JToken.Parse(File.ReadAllText(filePath));
+        var content  = JsonText.Parse(File.ReadAllText(filePath));
         ApplyOverride(content, payload.Override);
         payload.Body = content;
     }

@@ -21,7 +21,7 @@ Two consequences:
   response that has a body it fails with `expected an empty body` — use `body: {}` when every
   field is claimed by a matcher.
 - **The body kind follows the response `Content-Type`.** JSON (and `+json`, or no type) is compared as JSON;
-  `text/*` is a string at `$.body`; XML (`application/xml`, `text/xml`, `+xml`) is converted to JSON at `$.body`.
+  `text/*` is a string at `$.body` (a JSON object or array under `text/*`, and anything `text/json`, is JSON); XML (`application/xml`, `text/xml`, `+xml`) is converted to JSON at `$.body`.
   `bodyText` is an exact match on the raw text of any kind, and `$.bodyText` is addressable by `matcher.assert`
   and `extract`. A body that contradicts its label (HTML behind `application/json`, malformed XML) fails with
   `response body is not JSON` / `is not valid XML` and the content type; `body: {…}` against a text response

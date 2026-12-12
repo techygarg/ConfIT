@@ -139,7 +139,7 @@ If a field listed under `semantic` is absent from the actual response, the test 
 | Matcher | Validates |
 |---|---|
 | `isUuid` | RFC 4122 UUID — `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` (case-insensitive) |
-| `isIsoDate` | Date only — `yyyy-MM-dd` |
+| `isIsoDate` | Date only — `yyyy-MM-dd`, or a date-time at midnight as a .NET date-only value is written (`2026-05-31T00:00:00`) |
 | `isIsoDateTime` | ISO 8601 datetime — with or without timezone (`Z` or `+HH:mm`) |
 | `isEmail` | Email address format — `local@domain.tld` |
 
@@ -217,7 +217,7 @@ The field must be a JSON number. Applying a numeric matcher to a string fails wi
 | `isUrl` | An absolute `http` or `https` URL |
 | `isBoolean` | A JSON boolean (the text `"true"` fails) |
 
-These behave like the matching [`assert`](#assertions-assert) operators. A custom matcher registered under one of these names is rejected with the "conflicts with a built-in matcher name" error.
+These behave like the matching [`assert`](#assertions-assert) operators. A parameter may hold a `{{variable}}`: `contains({{userName}})` checks for the value the variable holds. A number's text is the same on every machine (`oneOf(1.5)` matches `1.5` under any culture), and a date is the text the service sent, so `startsWith(2026-01)` works on an ISO timestamp. A custom matcher registered under one of these names is rejected with the "conflicts with a built-in matcher name" error.
 
 ### Size matchers
 

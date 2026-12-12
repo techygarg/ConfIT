@@ -124,6 +124,7 @@ curl:
 
 - A body that **contradicts its content type** reads `response body is not JSON (content type: application/json)` (or `is not valid XML (content type: application/xml)`) with `expected:` and `actual:` lines showing the start of the body.
 - A JSON object expected against a **text** response reads `response body is not JSON (content type: text/plain) — a JSON body was expected, but the response was text`.
+- XML that declares a DOCTYPE reads `response body is not valid XML` with the hint `the body declares a DOCTYPE, which is not allowed` (a DOCTYPE is refused before the XML is read).
 - `bodyText` reads `Response bodyText mismatch:` with the expected and actual text JSON-escaped, so whitespace and line endings are visible.
 
 ---
@@ -188,7 +189,7 @@ response body was empty, but the test expects a body
   to expect an empty response, omit response.body
 ```
 
-**The response is text, not JSON.** A proxy's HTML error page or a plain-text message cannot be compared with a JSON `body`. A `text/*` response is text whatever it contains:
+**The response is text, not JSON.** A proxy's HTML error page or a plain-text message cannot be compared with a JSON `body`. A `text/*` response is text unless its body is a JSON object or array:
 
 ```
 Response body mismatch:
