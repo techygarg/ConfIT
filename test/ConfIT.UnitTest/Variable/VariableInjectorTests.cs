@@ -78,6 +78,22 @@ public class VariableInjectorTests
     }
 
     [Fact]
+    public void Inject_SpacedCrossTestReferenceAndSpacedGeneratorInsideText_BothResolve()
+    {
+        // Given
+        var store    = StoreWith("ShouldCreateUser", "userId", new JValue("abc-123"));
+        var testCase = BuildTestCase("/api/users/{{ ShouldCreateUser.userId }}",
+            requestBody: JToken.Parse("""{ "ref": "id-{{ $randomInt(5,5) }}" }"""));
+
+        // When
+        var result = VariableInjector.Inject(testCase, store);
+
+        // Then
+        result.Api.Request.Path.Should().Be("/api/users/abc-123");
+        result.Api.Request.Body!["ref"]!.Value<string>().Should().Be("id-5");
+    }
+
+    [Fact]
     public void Inject_PathWithFullPrefix_ResolvesCorrectly()
     {
         // Given

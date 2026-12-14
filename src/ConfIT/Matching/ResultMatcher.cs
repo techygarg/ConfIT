@@ -10,8 +10,6 @@ public static class ResultMatcher
 {
     private const string Wildcard = "*";
 
-    private static readonly Regex ArrayIndexRegex = new(@"\[\d+\]", RegexOptions.Compiled);
-
     // Simple: JsonDiffPatch's default diffs a string of 50 characters or more as a text patch, which the delta
     // formatter cannot show as an expected and an actual value.
     private static readonly Options DiffOptions = new() { TextDiff = TextDiffMode.Simple };
@@ -109,7 +107,7 @@ public static class ResultMatcher
         foreach (var (keyWithParent, regex) in patterns)
         {
             var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-            foreach (var property in FindProperties(actual, key, BuildParentTemplate(parents)).ToList())
+            foreach (var property in FindProperties(actual, key, parents).ToList())
             {
                 var text = JsonText.ToInvariantString(property.Value);
                 if (!string.IsNullOrWhiteSpace(regex) && !Regex.IsMatch(text, regex))
@@ -143,59 +141,47 @@ public static class ResultMatcher
         foreach (var keyWithParent in ignore)
         {
             var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-            foreach (var property in FindProperties(token, key, BuildParentTemplate(parents)).ToList())
+            foreach (var property in FindProperties(token, key, parents).ToList())
                 property.Remove();
         }
     }
 
-    private static IEnumerable<JProperty> FindProperties(JToken token, string key, string parentTemplate)
+    private static IEnumerable<JProperty> FindProperties(JToken token, string key, IReadOnlyList<string> parents)
     {
         if (token is not JContainer container) yield break;
 
         foreach (var child in container.Children())
         {
-            if (child is JProperty property && key.Equals(property.Name) && IsParentMatching(property, parentTemplate))
+            if (child is JProperty property && key.Equals(property.Name) && IsParentMatching(property, parents))
                 yield return property;
 
-            foreach (var nested in FindProperties(child, key, parentTemplate))
+            foreach (var nested in FindProperties(child, key, parents))
                 yield return nested;
         }
     }
 
-    private static bool IsParentMatching(JProperty prop, string parentTemplate)
+    // The names above the field, from the root down, compared name by name with the spec's: a `*` stands for an array
+    // element. Comparing names (not JToken.Path strings, which bracket a name with a space or a dot) finds
+    // `user profile__id` too. No parents means any depth.
+    private static bool IsParentMatching(JProperty prop, IReadOnlyList<string> parents) =>
+        parents.Count == 0 || AncestorNames(prop.Parent!).SequenceEqual(parents);
+
+    private static List<string> AncestorNames(JToken token)
     {
-        // Empty template must keep matching any parent unconditionally — this short-circuit
-        // must stay first and must not be folded into the normalized comparison below.
-        if (string.IsNullOrWhiteSpace(parentTemplate))
-            return true;
+        var names = new List<string>();
+        for (JToken? current = token; current?.Parent is { } parent; current = parent)
+            if (parent is JProperty property) names.Add(property.Name);
+            else if (parent is JArray) names.Add(Wildcard);
 
-        var parentPath = prop.Parent!.Path;
-
-        // No array indices on either side means the raw paths are already comparable —
-        // skip the regex normalization pass entirely in that (common) case.
-        if (!parentTemplate.Contains("[*]") && !parentPath.Contains('['))
-            return parentPath.Equals(parentTemplate);
-
-        return NormalizeArrayIndices(parentPath).Equals(parentTemplate);
+        names.Reverse();
+        return names;
     }
 
-    private static string NormalizeArrayIndices(string path) =>
-        ArrayIndexRegex.Replace(path, "[*]");
-
-    private static string BuildParentTemplate(string parentsKey)
-    {
-        var template = "";
-        foreach (var segment in parentsKey.Split('.'))
-            template += segment == Wildcard ? "[*]" : (template.Length > 0 ? "." : "") + segment;
-
-        return template;
-    }
-
-    private static (string key, string parents) ExtractKeyAndParentPath(string keyWithParents)
+    private static (string key, IReadOnlyList<string> parents) ExtractKeyAndParentPath(string keyWithParents)
     {
         var parts = keyWithParents.Split("__").ToList();
         var key   = parts.Last();
         parts.RemoveAt(parts.Count - 1);
-        return (key, string.Join('.', parts));
+        return (key, parts);
     }
 }

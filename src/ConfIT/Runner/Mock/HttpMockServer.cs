@@ -16,18 +16,82 @@ public class HttpMockServer : IDisposable
     private readonly WireMockServer _server;
     private IReadOnlyList<MockStub> _stubs = new List<MockStub>();
     private bool _strict;
+    private bool _disposed;
 
+    /// <exception cref="InvalidOperationException">
+    ///     the URL is in use: xUnit builds a test class instance, and with it a mock server, for every test, and runs test
+    ///     classes in parallel, so two classes on one mock.url collide unless they share a collection
+    /// </exception>
     public HttpMockServer(string url, bool enableLogs)
     {
         var settings = new WireMockServerSettings { Urls = [url] };
         if (enableLogs)
             settings.Logger = new WireMockConsoleLogger();
 
-        _server = WireMockServer.Start(settings);
+        // WireMock reports a port in use only after its 10 s start timeout; a quick check on the loopback port says so at once.
+        if (PortOf(url) is { } port && !LoopbackPortIsFree(port))
+            throw PortInUse(url, null);
+
+        try
+        {
+            _server = WireMockServer.Start(settings);
+        }
+        catch (Exception exception) when (IsAddressInUse(exception))
+        {
+            throw PortInUse(url, exception);
+        }
+    }
+
+    private static InvalidOperationException PortInUse(string url, Exception? cause) => new(
+        $"mock.url {url} is in use, most likely by a test of another class running in parallel. Put the test classes " +
+        "that share a mock.url in one xUnit [Collection] with a collection fixture, and call base.Dispose() in any " +
+        "Dispose override.", cause);
+
+    // The port of http://host:port, including a wildcard host (http://*:8888) that Uri cannot parse.
+    private static int? PortOf(string url) =>
+        System.Text.RegularExpressions.Regex.Match(url, @"^[a-zA-Z]+://[^/]*:(\d+)") is { Success: true } match
+            ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
+            : null;
+
+    private static bool LoopbackPortIsFree(int port)
+    {
+        // ReuseAddress: a port the previous test's server just closed (TIME_WAIT) is free; one with a listener is not.
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+        listener.Server.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.ReuseAddress, true);
+        try
+        {
+            listener.Start();
+            return true;
+        }
+        catch (System.Net.Sockets.SocketException)
+        {
+            return false;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    // Kestrel's AddressInUseException derives from IOException and wraps a SocketException; WireMock wraps both.
+    private static bool IsAddressInUse(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse }
+                || current.GetType().Name == "AddressInUseException")
+                return true;
+            if (current is AggregateException aggregate && aggregate.InnerExceptions.Any(IsAddressInUse))
+                return true;
+        }
+
+        return false;
     }
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _server.Dispose();
     }
 
@@ -49,14 +113,25 @@ public class HttpMockServer : IDisposable
         {
             var interaction = mock.Interactions[index];
             if (interaction?.Request is null) continue;
+            if (string.IsNullOrWhiteSpace(interaction.Request.Method))
+                throw new InvalidDataException($"mock.interactions[{index}]: request.method is missing; use GET, PUT, PATCH, POST or DELETE");
+            if (string.IsNullOrWhiteSpace(interaction.Request.Path))
+                throw new InvalidDataException($"mock.interactions[{index}]: request.path is missing; a stub matches a path");
 
             var label = $"mock.interactions[{index}] ({MockStub.Describe(interaction.Request)})";
             ValidateResponses(interaction, label);
-            if (interaction.ResponseEntries.Count == 0) continue;
+            if (interaction.ResponseEntries.Count == 0) continue;     // skipped, as before MOCK-001 (a recorded decision)
 
-            TestHttpClient.HttpMethodOf(interaction.Request.Method);     // the same methods, and error, as the test's own request
+            try
+            {
+                TestHttpClient.HttpMethodOf(interaction.Request.Method);     // the same methods as the test's own request
+            }
+            catch (NotSupportedException exception)
+            {
+                throw new NotSupportedException($"{label}: {exception.Message} Use GET, PUT, PATCH, POST or DELETE.", exception);
+            }
 
-            stubs.Add(SetUpMock(interaction));
+            stubs.Add(SetUpMock(interaction, MockStub.PathAndParams(interaction.Request, label)));
         }
 
         _stubs = stubs;
@@ -86,19 +161,20 @@ public class HttpMockServer : IDisposable
                 interaction.Responses is null ? label : $"{label} responses[{index}]");
     }
 
-    private MockStub SetUpMock(MockInteraction interaction)
+    private MockStub SetUpMock(MockInteraction interaction, (string Path, Dictionary<string, string> Params) target)
     {
         var id       = Guid.NewGuid();
         var provider = interaction.Responses is null
             ? BuildResponse(interaction.Response)
             : new SequencedResponseProvider(interaction.Responses.Select(BuildResponse).ToList());
 
+        var (path, queryParams) = target;
         _server
             .Given(
                 Request.Create()
                     .UsingMethod(interaction.Request.Method)
-                    .WithPath(interaction.Request.Path)
-                    .WithQueryParams(interaction.Request.Params)
+                    .WithPath(path)
+                    .WithQueryParams(queryParams)
                     .WithHeaders(interaction.Request.Headers)
                     .WithBodyIfProvided(interaction.Request.Body)
             )

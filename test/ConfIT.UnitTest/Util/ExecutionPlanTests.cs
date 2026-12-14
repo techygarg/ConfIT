@@ -109,6 +109,15 @@ public class ExecutionPlanTests
     public void From_ClientWithoutATimeout_AcceptsAnyLimit() =>
         ExecutionPlan.From(Api(timeout: 3_600_000), Timeout.InfiniteTimeSpan).Timeout.Should().Be(TimeSpan.FromHours(1));
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void From_NoMethod_ThrowsNamingTheKey(string? method)
+    {
+        var act = () => ExecutionPlan.From(Api(method: method!), DefaultClientTimeout);
+        act.Should().Throw<InvalidDataException>().WithMessage("api.request.method is missing*");
+    }
+
     [Fact]
     public void From_UnsupportedMethod_ThrowsBeforeAnyRequestCouldBeSent()
     {

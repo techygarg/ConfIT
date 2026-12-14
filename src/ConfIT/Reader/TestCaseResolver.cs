@@ -33,17 +33,18 @@ public static class TestCaseResolver
 
         if (string.IsNullOrWhiteSpace(folder))
             throw new InvalidOperationException(
-                $"Test case references 'bodyFromFile: {payload.BodyFromFile}' but no folder was provided.");
+                $"bodyFromFile '{payload.BodyFromFile}' needs a folder to read it from: set folders.requestBody (for a " +
+                "request body) or folders.responseBody (for an expected or stub response) in suite.config.yaml.");
 
         var filePath = GetFullPath($"{folder}/{payload.BodyFromFile}");
-        var content  = JsonText.Parse(File.ReadAllText(filePath));
+        var content  = ReadJsonFile(filePath, $"bodyFromFile '{payload.BodyFromFile}'", folder);
         ApplyOverride(content, payload.Override);
         payload.Body = content;
     }
 
-    private static void HydrateGraphql(HttpTestRequest request, string? requestFolder)
+    private static void HydrateGraphql(HttpTestRequest? request, string? requestFolder)
     {
-        var graphql = request.Graphql;
+        var graphql = request?.Graphql;
         if (graphql is null) return;
 
         if (string.IsNullOrWhiteSpace(graphql.Query) && string.IsNullOrWhiteSpace(graphql.QueryFromFile))
@@ -56,13 +57,11 @@ public static class TestCaseResolver
         // Variables round-trips through Resolve's JSON clone as a JValue(Null), not a C# null, when absent
         if (graphql.Variables is { Type: not JTokenType.Null }) body["variables"] = graphql.Variables;
         if (!string.IsNullOrWhiteSpace(graphql.OperationName)) body["operationName"] = graphql.OperationName;
-        request.Body = body;
+        request!.Body = body;
 
+        // No Content-Type is added: the body is sent as JSON (application/json; charset=utf-8) like any other, and on
+        // a mock stub a Content-Type header would be required exactly, so a client that adds a charset never matched.
         if (string.IsNullOrWhiteSpace(request.Method)) request.Method = "POST";
-
-        request.Headers ??= new Dictionary<string, string>();
-        var hasContentType = request.Headers.Keys.Any(key => string.Equals(key, "Content-Type", StringComparison.OrdinalIgnoreCase));
-        if (!hasContentType) request.Headers["Content-Type"] = "application/json";
     }
 
     private static string ResolveQueryText(GraphqlRequest graphql, string? requestFolder)
@@ -72,10 +71,33 @@ public static class TestCaseResolver
 
         if (string.IsNullOrWhiteSpace(requestFolder))
             throw new InvalidOperationException(
-                $"Test case references 'graphql.queryFromFile: {graphql.QueryFromFile}' but no folder was provided.");
+                $"graphql.queryFromFile '{graphql.QueryFromFile}' needs a folder to read it from: set " +
+                "folders.requestBody in suite.config.yaml.");
 
         var filePath = GetFullPath($"{requestFolder}/{graphql.QueryFromFile}");
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException(
+                $"graphql.queryFromFile '{graphql.QueryFromFile}' was not found in folders.requestBody '{requestFolder}' " +
+                $"(looked for {filePath})", filePath);
         return File.ReadAllText(filePath);
+    }
+
+    // A body file: missing, or not JSON, each named with the key that refers to it and the folder it was looked for in.
+    private static JToken ReadJsonFile(string filePath, string reference, string folder)
+    {
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException(
+                $"{reference} was not found in '{folder}' (looked for {filePath}); folders.requestBody and " +
+                "folders.responseBody in suite.config.yaml say where body files are", filePath);
+
+        try
+        {
+            return JsonText.Parse(File.ReadAllText(filePath));
+        }
+        catch (Newtonsoft.Json.JsonReaderException ex)
+        {
+            throw new Newtonsoft.Json.JsonReaderException($"{reference} ({filePath}) is not valid JSON: {ex.Message}", ex);
+        }
     }
 
     private static void ApplyOverride(JToken payload, JToken? overrideToken)

@@ -56,10 +56,10 @@ public class TestHttpClient : IDisposable
         var method = HttpMethodOf(testApi.Request.Method);
 
         var request = new HttpRequestMessage(method, BuildRequestUri(testApi.Request.Path, testApi.Request.Params));
-        AddHeaders(request, testApi.Request.Headers);
-
         if (method != HttpMethod.Get && method != HttpMethod.Delete)
             request.Content = RequestBody(testApi.Request.Body);
+
+        AddHeaders(request, testApi.Request.Headers);         // after the content: a Content-Type header replaces its JSON default
 
         // The body is read from the test definition, not from the content: the content may be disposed once sent.
         exchange.BeginRequest(method.Method, AbsoluteUrl(request), BodyText(request, testApi.Request.Body));
@@ -100,12 +100,32 @@ public class TestHttpClient : IDisposable
     {
         if (headers is { Count: > 0 })
             foreach (var (name, value) in headers)
-                if (!string.IsNullOrEmpty(value))
-                    request.Headers.TryAddWithoutValidation(name, value);
+                if (!string.IsNullOrEmpty(value) && !request.Headers.TryAddWithoutValidation(name, value))
+                    ReplaceContentHeader(request.Content, name, value);
 
-        var token = _tokenProvider?.Token();
+        // A test that sets the auth header itself (say a bad token, to see the 401) is sent with its own value alone.
+        // One the test left empty (a {{variable}} that resolved to nothing) is not sent, so the suite's applies.
+        if (_tokenProvider is null) return;
+        var authHeader = _tokenProvider.HeaderKey();
+        if (request.Headers.TryGetValues(authHeader, out _)) return;
+
+        var token = _tokenProvider.Token();
         if (!string.IsNullOrWhiteSpace(token))
-            request.Headers.TryAddWithoutValidation(_tokenProvider!.HeaderKey(), token);
+            request.Headers.TryAddWithoutValidation(authHeader, token);
+    }
+
+    // Content-Type, Content-Language and Content-Disposition describe the body, so a test may set them; request.Headers
+    // refuses them. Content-Length, Content-Encoding and the rest describe the bytes on the wire, which the client
+    // computes: a copied value would cut the body short, so they are ignored. A request without a body carries none.
+    private static readonly HashSet<string> SettableContentHeaders =
+        new(StringComparer.OrdinalIgnoreCase) { "Content-Type", "Content-Language", "Content-Disposition" };
+
+    private static void ReplaceContentHeader(HttpContent? content, string name, string value)
+    {
+        if (content is null || !SettableContentHeaders.Contains(name)) return;
+
+        content.Headers.Remove(name);
+        content.Headers.TryAddWithoutValidation(name, value);
     }
 
     private static StringContent RequestBody(JToken? body) =>

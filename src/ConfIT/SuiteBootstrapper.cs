@@ -43,14 +43,20 @@ public static class SuiteBootstrapper
         where TStartup : class
     {
         var cfg          = SuiteConfiguration.LoadComponent(configFile);
+        if (cfg.Startup.IsCommand)
+            throw new InvalidOperationException(
+                $"'{configFile}' sets component.startup.mode 'command': start it with SuiteBootstrapper.ForCommand(...), " +
+                "not ForComponent<T> (which runs the service in-process from startup.settings).");
         var hooks        = SuiteHooks.Load(cfg.Hooks);          // before anything starts: a bad hook file leaves nothing running
         var authProvider = cfg.ToAuthTokenProvider();
         var initializer  = new TestSuiteInitializer<TStartup>(cfg.Startup.Settings!, configureServices, authProvider);
 
-        onStarted?.Invoke(initializer.Services);
-
-        return Assemble(initializer.TestHttpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
-            (context, collector) => new BootstrappedSuite(context, initializer, collector, initializer.Services, hooks: hooks));
+        return StopOnFailure(initializer, () =>
+        {
+            onStarted?.Invoke(initializer.Services);
+            return Assemble(initializer.TestHttpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
+                (context, collector) => new BootstrappedSuite(context, initializer, collector, initializer.Services, hooks: hooks));
+        });
     }
 
     /// <summary>
@@ -69,11 +75,14 @@ public static class SuiteBootstrapper
         var cfg          = SuiteConfiguration.LoadComponent(configFile);
         var hooks        = SuiteHooks.Load(cfg.Hooks);          // before the application is launched
         var launcher     = AppLauncher.Start(cfg.ToAppLauncherConfig());
-        var authProvider = cfg.ToAuthTokenProvider();
-        var httpClient   = TestHttpClient.Create(cfg.Api.Url!, authProvider);
 
-        return Assemble(httpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
-            (context, collector) => new BootstrappedSuite(context, launcher, collector, ownedHttpClient: httpClient, hooks: hooks));
+        return StopOnFailure(launcher, () =>
+        {
+            var authProvider = cfg.ToAuthTokenProvider();          // an OAuth2 token is requested here, eagerly
+            var httpClient   = TestHttpClient.Create(cfg.Api.Url!, authProvider);
+            return Assemble(httpClient, cfg.ToSuiteConfig(), cfg.ToTestFilter(), customMatchers, hooks,
+                (context, collector) => new BootstrappedSuite(context, launcher, collector, ownedHttpClient: httpClient, hooks: hooks));
+        });
     }
 
     /// <summary>
@@ -130,6 +139,23 @@ public static class SuiteBootstrapper
         }
     }
 
+    // What the bootstrap started (a launched application, an in-process host) is stopped when a later step fails (an
+    // OAuth2 token request, onStarted, the setup hook), so a failed startup never leaves a process holding the port.
+    // Disposing twice is safe: a failed setup hook has already disposed the suite, and the host with it.
+    private static BootstrappedSuite StopOnFailure(IDisposable started, Func<BootstrappedSuite> rest)
+    {
+        try
+        {
+            return rest();
+        }
+        catch
+        {
+            try { started.Dispose(); }
+            catch { /* the startup error below is the one to report */ }
+            throw;
+        }
+    }
+
     // Resolves the response folder to an absolute path and ensures it exists.
     // Applies custom matchers when provided.
     private static SuiteConfig Hydrate(
@@ -146,7 +172,10 @@ public static class SuiteBootstrapper
         }
 
         if (customMatchers is not null)
+        {
+            SemanticMatcher.ValidateCustomNames(customMatchers);     // before anything runs, not in each test
             config.CustomMatchers = customMatchers;
+        }
 
         return config;
     }

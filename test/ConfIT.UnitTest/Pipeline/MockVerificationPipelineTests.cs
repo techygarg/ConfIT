@@ -39,8 +39,8 @@ public class MockVerificationPipelineTests : IDisposable
 
     #region Without a mock server
 
-    // A suite without a mock server ignores a test's stubs, as it always has, so one file can serve a component and an
-    // integration suite. A call check is different: nothing could count the calls, so the test would pass unchecked.
+    // A suite without a mock server ignores a test's stubs, as it always has. A call check is different: nothing could
+    // count the calls, so the test would pass unchecked.
 
     private static (PipelineHarness Harness, Func<int> Requests) WithoutAMockServer()
     {

@@ -21,7 +21,7 @@ public static class VariableInjector
     ///     The test's <c>vars</c> are evaluated first, once and in order; with a <paramref name="testName" /> they
     ///     are also recorded in <paramref name="store" />, so other tests reach them as <c>{{Test.var}}</c>.
     /// </summary>
-    public static TestCase Inject(TestCase testCase, VariableStore store, string? testName)
+    internal static TestCase Inject(TestCase testCase, VariableStore store, string? testName)
     {
         var json  = JsonConvert.SerializeObject(testCase);
         var clone = JsonText.Deserialize<TestCase>(json);

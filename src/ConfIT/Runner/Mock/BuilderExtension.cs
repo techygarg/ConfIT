@@ -44,8 +44,10 @@ internal static class BuilderExtension
 
     public static IResponseBuilder WithBodyIfProvided(this IResponseBuilder builder, JToken body)
     {
+        // A number or boolean is written as JSON (`true`, `1.5` in any culture); a string stays the raw text it always
+        // was (`bodyText` is the way to send text); an object or array is its JSON.
         if (body != null && body.Type != JTokenType.Null)
-            builder.WithBody(body.ToString());
+            builder.WithBody(body is JValue { Type: not JTokenType.String } ? body.ToString(Formatting.None) : body.ToString());
 
         return builder;
     }

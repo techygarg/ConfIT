@@ -470,4 +470,34 @@ public class SemanticMatcherTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData("isIsoDateTime", "'Sun, 31 May 2026 10:00:00 GMT'")]
+    [InlineData("isIsoDateTime", "'2026-05-31 10:00:00 UTC'")]
+    [InlineData("isIsoDate", "'Sun, 31 May 2026 00:00:00 GMT'")]
+    public void Check_DateTextThatIsNotIso_Fails(string spec, string value) =>
+        Check(spec, value).Should().NotBeNullOrEmpty();
+
+    [Theory]
+    [InlineData("isIsoDateTime", "'2026-05-31T10:00:00Z'")]
+    [InlineData("isIsoDateTime", "'2026-05-31T10:00:00.1234567+05:30'")]
+    [InlineData("isIsoDateTime", "'2026-05-31T10:00'")]
+    [InlineData("isIsoDate", "'2026-05-31'")]
+    [InlineData("isIsoDate", "'2026-05-31T00:00:00'")]
+    public void Check_IsoDateText_Passes(string spec, string value) =>
+        Check(spec, value).Should().BeNull();
+
+    [Fact]
+    public void Check_GreaterThanOnAHugeFloat_IsAResultNotAnException() =>
+        Check("greaterThan(1)", "1e300").Should().BeNull();
+
+    [Fact]
+    public void Check_GreaterThanOnAnIntegerBeyondLong_IsAResultNotAnException() =>
+        Check("greaterThan(0)", "18446744073709551615").Should().BeNull();
+
+    [Theory]
+    [InlineData("'2026-05-31t10:00:00z'")]
+    [InlineData("'2026-05-31T10:00:00+0530'")]
+    public void Check_IsoDateTimeInRfc3339Variants_Passes(string value) =>
+        Check("isIsoDateTime", value).Should().BeNull();
 }

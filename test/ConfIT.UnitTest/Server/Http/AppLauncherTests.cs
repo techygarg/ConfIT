@@ -92,6 +92,47 @@ public class AppLauncherTests
         Assert.Contains("before becoming ready", ex.Message);
     }
 
+    [Fact]
+    public void Start_NeverReady_RunsTheStopCommandAndShowsTheAppsOutput()
+    {
+        // Given — an app that prints a line and never listens; its stop command leaves a marker
+        var marker = Path.Combine(Path.GetTempPath(), $"confit-stop-{Guid.NewGuid():N}");
+        var config = new AppLauncherConfig
+        {
+            Command     = "echo starting-the-app; sleep 30",
+            StopCommand = $"touch '{marker}'",
+            GracePeriodSeconds = 0,
+            Readiness   = new ReadinessConfig { Port = TestPort.GetFree(), TimeoutSeconds = 1, IntervalMs = 50 }
+        };
+        try
+        {
+            // When
+            var ex = Assert.Throws<AppLauncherException>(() => AppLauncher.Start(config));
+
+            // Then — stopped the way Dispose stops it, and the message says what the app printed
+            Assert.True(File.Exists(marker), "the stop command did not run");
+            Assert.Contains("starting-the-app", ex.Message);
+        }
+        finally
+        {
+            File.Delete(marker);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 50)]
+    [InlineData(5, -1)]
+    public void Start_ReadinessTimingOutOfRange_ThrowsNamingIt(int timeoutSeconds, int intervalMs)
+    {
+        var config = new AppLauncherConfig
+        {
+            Command   = "echo hello",
+            Readiness = new ReadinessConfig { Port = TestPort.GetFree(), TimeoutSeconds = timeoutSeconds, IntervalMs = intervalMs }
+        };
+        var ex = Assert.Throws<ArgumentException>(() => AppLauncher.Start(config));
+        Assert.Contains("readiness", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     #endregion
 
     #region Convenience overload

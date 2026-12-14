@@ -392,6 +392,89 @@ public class ResultMatcherTests
         result.Passed.Should().BeTrue(result.Description);
     }
 
+    [Fact]
+    public void MatchResponseBody_FailingAssertionAndADifferentField_ListsTheAssertionFirst()
+    {
+        // Given
+        var actual   = JToken.Parse("{'id': 0, 'name': 'test'}");
+        var expected = JToken.Parse("{'name': 'other'}");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, Asserting("$.body.id", "gt", "0"));
+
+        // Then
+        result.Failures.Should().HaveCount(2);
+        result.Failures[0].Should().StartWith("Assert $.body.id");
+    }
+
+    [Fact]
+    public void MatchResponseBody_AssertionOnTheWholeBody_IsJudged() =>
+        ResultMatcher.MatchResponseBody(JToken.Parse("[1, 2]"), JToken.Parse("[1, 2]"), Asserting("$.body", "count", "3"))
+            .Passed.Should().BeFalse();
+
+    [Fact]
+    public void MatchResponseBody_AssertionOnTheRawText_IsLeftToThePipeline()
+    {
+        // Given
+        var body = JToken.Parse("{'name': 'test'}");
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(body, body.DeepClone(), Asserting("$.bodyText", "eq", "'other'"));
+
+        // Then
+        result.Passed.Should().BeTrue(result.Description);
+    }
+
+    [Fact]
+    public void MatchResponseBody_AssertionWithAnUnknownOperator_ThrowsNamingIt()
+    {
+        // Given
+        var body = JToken.Parse("{'id': 1}");
+
+        // When
+        var act = () => ResultMatcher.MatchResponseBody(body, body.DeepClone(), Asserting("$.body.id", "bigger", "0"));
+
+        // Then
+        act.Should().Throw<ArgumentException>().WithMessage("*'bigger'*");
+    }
+
+    #endregion
+
+    #region Field names that are not plain identifiers
+
+    [Theory]
+    [InlineData("user profile")]
+    [InlineData("user.profile")]
+    public void MatchResponseBody_PatternUnderAParentWithASpaceOrDot_ChecksTheField(string parent)
+    {
+        // Given
+        var actual   = new JObject { [parent] = new JObject { ["id"] = "abc" } };
+        var expected = new JObject { [parent] = new JObject() };
+        var matcher  = new Matcher { Pattern = new Dictionary<string, string> { [$"{parent}__id"] = "^\\d+$" } };
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, matcher);
+
+        // Then
+        result.Passed.Should().BeFalse();
+        result.Description.Should().Contain("pattern");
+    }
+
+    [Fact]
+    public void MatchResponseBody_IgnoreUnderAParentWithASpace_RemovesTheField()
+    {
+        // Given
+        var actual   = JToken.Parse("{'user profile': {'id': 'x', 'name': 'a'}}");
+        var expected = JToken.Parse("{'user profile': {'name': 'a'}}");
+        var matcher  = new Matcher { Ignore = ["user profile__id"] };
+
+        // When
+        var result = ResultMatcher.MatchResponseBody(actual, expected, matcher);
+
+        // Then
+        result.Passed.Should().BeTrue(result.Description);
+    }
+
     #endregion
 
     #region Array-wildcard matching

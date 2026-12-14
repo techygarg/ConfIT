@@ -6,10 +6,14 @@ public class UndefinedVariableException : InvalidOperationException
     {
     }
 
-    public static UndefinedVariableException ForShortName(string varName)
+    public static UndefinedVariableException ForShortName(string varName) => ForShortName(varName, []);
+
+    internal static UndefinedVariableException ForShortName(string varName, IReadOnlyCollection<string> known)
     {
-        return new UndefinedVariableException($"Variable '{varName}' has not been extracted by any test yet. " +
-                                              $"Ensure the test that extracts '{varName}' runs before this one.");
+        var names = known.Count > 0 ? $" Known variables: {string.Join(", ", known.OrderBy(name => name, StringComparer.Ordinal))}." : string.Empty;
+        return new UndefinedVariableException(
+            $"Variable '{varName}' has not been extracted by any test yet. Ensure the test that extracts '{varName}' " +
+            $"runs before this one; a test that was skipped or failed extracts nothing, and names are case-sensitive.{names}");
     }
 
     public static UndefinedVariableException ForFullPrefix(string testName, string varName)

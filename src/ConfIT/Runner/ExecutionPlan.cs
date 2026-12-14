@@ -19,6 +19,8 @@ internal sealed record ExecutionPlan(
     /// <exception cref="NotSupportedException">the HTTP method is not supported</exception>
     internal static ExecutionPlan From(TestApi api, TimeSpan clientTimeout)
     {
+        if (string.IsNullOrWhiteSpace(api.Request.Method))
+            throw new InvalidDataException("api.request.method is missing; use GET, PUT, PATCH, POST or DELETE");
         TestHttpClient.HttpMethodOf(api.Request.Method);
 
         return new ExecutionPlan(

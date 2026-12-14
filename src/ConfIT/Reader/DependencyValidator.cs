@@ -15,7 +15,10 @@ internal static class DependencyValidator
             var (name, token) = tests[i];
             if (token is not JObject) continue;
             var depends = token["depends"];
-            if (depends is null) continue;
+            if (depends is null || depends.Type == JTokenType.Null) continue;   // `depends:` left empty
+            if (depends is not JArray)
+                throw new InvalidDataException(
+                    $"Test '{name}' in '{filePath}' writes 'depends' as a single value; it is a list: depends: [{depends}]");
 
             foreach (var dep in depends.Values<string>())
             {

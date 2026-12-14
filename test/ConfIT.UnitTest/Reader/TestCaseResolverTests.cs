@@ -358,16 +358,16 @@ public class TestCaseResolverTests : IDisposable
     }
 
     [Fact]
-    public void Resolve_GraphqlSetWithNoHeaders_AddsJsonContentType()
+    public void Resolve_GraphqlSetWithNoHeaders_AddsNoContentTypeHeader()
     {
-        // Given
+        // Given — the body is sent as JSON anyway; a header here would also be required exactly on a mock stub
         var raw = RawCase(graphql: new GraphqlRequest { Query = "query { me }" });
 
         // When
         var result = TestCaseResolver.Resolve(raw, _folder, _folder);
 
         // Then
-        result.Api.Request.Headers!["Content-Type"].Should().Be("application/json");
+        (result.Api.Request.Headers ?? new Dictionary<string, string>()).Should().NotContainKey("Content-Type");
     }
 
     [Fact]
@@ -426,7 +426,7 @@ public class TestCaseResolverTests : IDisposable
         var interactionRequest = result.Mock!.Interactions[0].Request;
         interactionRequest.Body!["query"]!.Value<string>().Should().Be("query { dep }");
         interactionRequest.Method.Should().Be("POST");
-        interactionRequest.Headers!["Content-Type"].Should().Be("application/json");
+        (interactionRequest.Headers ?? new Dictionary<string, string>()).Should().NotContainKey("Content-Type");
     }
 
     [Fact]
@@ -446,4 +446,33 @@ public class TestCaseResolverTests : IDisposable
     }
 
     #endregion
+
+    [Fact]
+    public void Resolve_BodyFromFileThatDoesNotExist_NamesTheKeyTheFileAndTheFolder()
+    {
+        // Given
+        var raw = RawCase();
+        raw.Api.Request.BodyFromFile = "no-such-user.json";
+
+        // When
+        var act = () => TestCaseResolver.Resolve(raw, _folder, _folder);
+
+        // Then
+        act.Should().Throw<FileNotFoundException>().WithMessage("*bodyFromFile 'no-such-user.json'*not found*");
+    }
+
+    [Fact]
+    public void Resolve_BodyFromFileThatIsNotJson_NamesTheFile()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_folder, "broken.json"), "{ not json");
+        var raw = RawCase();
+        raw.Api.Request.BodyFromFile = "broken.json";
+
+        // When
+        var act = () => TestCaseResolver.Resolve(raw, _folder, _folder);
+
+        // Then
+        act.Should().Throw<Newtonsoft.Json.JsonReaderException>().WithMessage("*broken.json*");
+    }
 }

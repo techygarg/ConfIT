@@ -504,13 +504,12 @@ public class RetryPipelineTests
         using var harness       = new PipelineHarness(respond);
 
         // When
-        var outcome = await harness.Run(Definition(""" "delayBeforeMs": 600, "retry": { "attempts": 3, "intervalMs": 0 }, """));
+        var outcome = await harness.Run(Definition(""" "delayBeforeMs": 1000, "retry": { "attempts": 3, "intervalMs": 0 }, """));
 
-        // Then
+        // Then — a pause before each retry would put at least two delays between the first and the last attempt
         outcome.Passed.Should().BeTrue(outcome.Message);
         instants.Should().HaveCount(3);
-        Stopwatch.GetElapsedTime(instants[0], instants[1]).Should().BeLessThan(TimeSpan.FromMilliseconds(400));
-        Stopwatch.GetElapsedTime(instants[1], instants[2]).Should().BeLessThan(TimeSpan.FromMilliseconds(400));
+        Stopwatch.GetElapsedTime(instants[0], instants[2]).Should().BeLessThan(TimeSpan.FromMilliseconds(1000));
     }
 
     [Fact]

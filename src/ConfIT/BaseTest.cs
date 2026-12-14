@@ -77,9 +77,26 @@ public abstract class BaseTest : IDisposable
 
     #region Execute pipeline
 
+    /// <exception cref="InvalidDataException">the test has no <c>api</c> block, or no <c>api.request</c> or <c>api.response</c></exception>
     protected virtual async Task Execute(string testName, JToken test, string? sourceFile = null)
     {
-        var testCase = test.ToTestCase(_config.RequestBodyFolder, _config.ResponseBodyFolder);
+        if (test is not JObject { } definition || definition["api"] is not JObject api)
+            throw new InvalidDataException($"Test '{testName}' needs an 'api' block with its request and expected response");
+        foreach (var part in new[] { "request", "response" })
+            if (api[part] is not JObject)
+                throw new InvalidDataException($"Test '{testName}' has no api.{part}; a test needs both a request and an expected response");
+
+        TestCase testCase;
+        try
+        {
+            testCase = test.ToTestCase(_config.RequestBodyFolder, _config.ResponseBodyFolder);
+        }
+        catch (Newtonsoft.Json.JsonException exception) when (Reader.JsonText.KeyOf(exception) is { } key)
+        {
+            // Newtonsoft's line and position refer to a JSON copy of the file, not to the file, so only the key is kept.
+            var reason = exception.Message.Split(" Path '")[0];
+            throw new InvalidDataException($"Test '{testName}': {key} has the wrong type — {reason}", exception);
+        }
         await Execute(testName, testCase, sourceFile);
     }
 
@@ -184,9 +201,9 @@ public abstract class BaseTest : IDisposable
         finally
         {
             sw.Stop();
-            var console = ConsoleWriter ?? Console.Out;
-            foreach (var line in _consoleBuffer)
-                console.WriteLine(line);
+            // One write per test: Console.Out is synchronised, so a parallel test's block never interleaves with this one.
+            if (_consoleBuffer.Count > 0)
+                (ConsoleWriter ?? Console.Out).Write(string.Join(Environment.NewLine, _consoleBuffer) + Environment.NewLine);
             _consoleBuffer.Clear();
 
             await Task.Delay(delayAfter);
@@ -284,6 +301,7 @@ public abstract class BaseTest : IDisposable
         PatternRules.Validate(matcher?.Pattern, "matcher.pattern");
         PatternRules.Validate(matcher?.Headers?.Pattern, "matcher.headers.pattern");
         MockResponseRules.RejectMockOnlyFields(response, testName);
+        VariableExtractor.ValidatePaths(response.Extract);
     }
 
     // The suite's matcher defaults fill what the test did not set. This is the resolved copy of the test, so the

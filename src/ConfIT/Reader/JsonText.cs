@@ -12,7 +12,14 @@ namespace ConfIT.Reader;
 /// </summary>
 internal static class JsonText
 {
-    internal static readonly JsonSerializerSettings Settings = new() { DateParseHandling = DateParseHandling.None };
+    internal static readonly JsonSerializerSettings Settings = new()
+    {
+        DateParseHandling = DateParseHandling.None,
+        Converters        = { new TextValueConverter() }
+    };
+
+    /// <summary>Reads a test definition (or a JSON round trip of one) into its model with <see cref="Settings" />.</summary>
+    internal static T ToObject<T>(JToken token) => token.ToObject<T>(JsonSerializer.Create(Settings))!;
 
     /// <exception cref="JsonReaderException">the text is not JSON, or has content after the JSON value</exception>
     internal static JToken Parse(string text)
@@ -36,9 +43,46 @@ internal static class JsonText
     internal static T Deserialize<T>(string json) => JsonConvert.DeserializeObject<T>(json, Settings)!;
 
     /// <summary>
-    ///     A value as text that does not depend on the machine's culture: <c>1.5</c> is "1.5" everywhere, not "1,5".
-    ///     Objects and arrays are their JSON.
+    ///     A value as text, as a test file writes it, whatever the machine's culture: <c>1.5</c> is "1.5" everywhere, not
+    ///     "1,5", and a boolean is "true" or "false", not .NET's "True". Objects and arrays are their JSON.
     /// </summary>
-    internal static string ToInvariantString(JToken token) =>
-        token is JValue value ? value.ToString(null, CultureInfo.InvariantCulture) : token.ToString();
+    internal static string ToInvariantString(JToken token) => token switch
+    {
+        JValue { Type: JTokenType.Boolean } flag => flag.Value<bool>() ? "true" : "false",
+        JValue value                             => value.ToString(null, CultureInfo.InvariantCulture),
+        _                                        => token.ToString()
+    };
+
+    /// <summary>The key a conversion failed at, from either exception Json.NET throws for a value of the wrong type.</summary>
+    internal static string? KeyOf(JsonException exception) => exception switch
+    {
+        JsonSerializationException serialization => serialization.Path,
+        JsonReaderException reader               => reader.Path,
+        _                                        => null
+    };
+
+    /// <summary>A number as a double; an integer beyond long (Json.NET holds it as a BigInteger) included.</summary>
+    internal static double ToDouble(JToken number) =>
+        number is JValue { Value: System.Numerics.BigInteger big } ? (double)big : number.Value<double>();
+
+    /// <summary>A number as a decimal; an integer beyond long included. The caller keeps it within decimal's range.</summary>
+    internal static decimal ToDecimal(JToken number) =>
+        number is JValue { Value: System.Numerics.BigInteger big } ? (decimal)big : number.Value<decimal>();
+
+    // A field the model holds as text (a header, a query parameter, a pattern) that the file wrote as a boolean is read
+    // as the file wrote it: YAML `true` is "true", where Newtonsoft's own conversion gives "True". Every other token
+    // is converted as before.
+    private sealed class TextValueConverter : JsonConverter<string?>
+    {
+        public override string? ReadJson(JsonReader reader, Type objectType, string? existingValue, bool hasExistingValue,
+            JsonSerializer serializer) =>
+            reader.TokenType == JsonToken.Boolean
+                ? ToInvariantString(new JValue(reader.Value))
+                : JToken.Load(reader).ToObject<string?>();
+
+        public override bool CanWrite => false;
+
+        public override void WriteJson(JsonWriter writer, string? value, JsonSerializer serializer) =>
+            throw new NotSupportedException();
+    }
 }

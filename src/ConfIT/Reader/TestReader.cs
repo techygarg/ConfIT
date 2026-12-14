@@ -1,5 +1,6 @@
 using System.IO;
 using ConfIT.Model;
+using Newtonsoft.Json;
 using YamlDotNet.Core;
 
 namespace ConfIT.Reader;
@@ -36,6 +37,13 @@ public static class TestReader
             .Where(p => p.Name != TeardownKey)
             .Select(p => (Name: p.Name, Token: p.Value))
             .ToList();
+        // The markers TestReader puts on teardown steps are not for a test to set: one would skip its filter.
+        foreach (var (name, token) in tests)
+            if (token is JObject test && (test.ContainsKey("$teardown") || test.ContainsKey("$teardownFor")))
+                throw new InvalidDataException(
+                    $"Test '{name}' in '{filePath}' sets $teardown or $teardownFor, which mark teardown steps; " +
+                    "put cleanup steps under the file's 'teardown:' key instead.");
+
         var steps = TeardownSteps(fileContent, filePath, tests.Select(test => test.Name).ToList());
 
         // Steps follow the tests, so a step may depend on a test or on an earlier step but never on a later one.
@@ -90,7 +98,16 @@ public static class TestReader
     internal static JObject ParseFile(string filePath)
     {
         var content = File.ReadAllText(filePath);
-        return IsYaml(filePath) ? LoadYaml(content, filePath) : JsonText.ParseObject(content);
+        if (IsYaml(filePath)) return LoadYaml(content, filePath);
+
+        try
+        {
+            return JsonText.ParseObject(content);
+        }
+        catch (JsonReaderException ex)
+        {
+            throw new JsonReaderException($"JSON parse error in '{filePath}': {ex.Message}", ex);
+        }
     }
 
     private static JObject LoadYaml(string content, string filePath)
@@ -102,6 +119,12 @@ public static class TestReader
         catch (YamlException ex)
         {
             throw new InvalidDataException($"YAML parse error in '{filePath}': {ex.Message}", ex);
+        }
+        catch (JsonReaderException ex)
+        {
+            // An empty file, one holding only comments, or one whose top level is a list or a value, not tests.
+            throw new InvalidDataException(
+                $"'{filePath}' is not a mapping of names to tests or steps (it is empty, only comments, a list or a value): {ex.Message}", ex);
         }
     }
 

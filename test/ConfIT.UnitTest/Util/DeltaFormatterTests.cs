@@ -5,6 +5,19 @@ public class DeltaFormatterTests
     #region Change types
 
     [Fact]
+    public void Format_ObjectFieldNamedLikeTheArrayMarker_IsReported()
+    {
+        // Given — a body field called `_t`, which only marks an array inside an array delta
+        var delta = JObject.Parse(@"{""_t"": [""a"", ""b""]}");
+
+        // When
+        var result = DeltaFormatter.Format(delta);
+
+        // Then
+        result.Should().Contain("_t").And.Contain("\"a\"").And.Contain("\"b\"");
+    }
+
+    [Fact]
     public void Format_SingleModification_ShowsExpectedAndActualValues()
     {
         // Given

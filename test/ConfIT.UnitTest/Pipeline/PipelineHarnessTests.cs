@@ -114,4 +114,98 @@ public class PipelineHarnessTests
         // Then
         await act.Should().ThrowAsync<ArgumentException>().WithMessage("*exactly one test*");
     }
+
+    [Theory]
+    [InlineData("Empty:", "needs an 'api' block")]
+    [InlineData("Tagged:\n  tags: [smoke]", "needs an 'api' block")]
+    [InlineData("NoResponse:\n  api:\n    request: { method: GET, path: /a }", "api.response")]
+    [InlineData("NoRequest:\n  api:\n    response: { statusCode: 200 }", "api.request")]
+    public async Task Run_TestWithNoApiBlock_FailsNamingTheTestInsteadOfANullReference(string definition, string named)
+    {
+        // Given
+        using var harness = new PipelineHarness(new StubResponse());
+
+        // When
+        var outcome = await harness.Run(definition);
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidDataException>()
+            .Which.Message.Should().Contain(named);
+    }
+
+    [Theory]
+    [InlineData("extract: { id: \"$.body.items[\" }", "extract 'id'")]
+    [InlineData("matcher: { semantic: { items__*__id: isUuid } }", "items__*__id")]
+    [InlineData("matcher: { semantic: { id: \"hasLength(abc)\" } }", "hasLength")]
+    [InlineData("matcher: { semantic: { id: \"greaterThan(x)\" } }", "greaterThan")]
+    [InlineData("matcher: { semantic: { id: isUUID } }", "isUuid")]
+    public async Task Run_DefinitionMistakeInTheExpectedResponse_FailsBeforeTheRequestNamingIt(string responseExtra, string named)
+    {
+        // Given
+        var requests = 0;
+        using var harness = new PipelineHarness(_ =>
+        {
+            requests++;
+            return Task.FromResult(new StubResponse(HttpStatusCode.OK, "{}"));
+        });
+
+        // When
+        var outcome = await harness.Run($$"""
+            Check:
+              api:
+                request: { method: GET, path: /a }
+                response:
+                  statusCode: 200
+                  body: {}
+                  {{responseExtra}}
+            """);
+
+        // Then
+        outcome.Exception.Should().NotBeNull();
+        outcome.Exception!.Message.Should().Contain(named);
+        requests.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_ValueOfTheWrongTypeInTheTest_NamesTheTestAndTheKey()
+    {
+        // Given
+        using var harness = new PipelineHarness(new StubResponse());
+
+        // When
+        var outcome = await harness.Run("""
+            Check:
+              api:
+                retry: { attempts: three }
+                request: { method: GET, path: /a }
+                response: { statusCode: 200, body: {} }
+            """);
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidDataException>()
+            .Which.Message.Should().Contain("Check").And.Contain("api.retry.attempts").And.Contain("three");
+    }
+
+    [Fact]
+    public async Task Run_MockStubWithNoMethod_FailsNamingTheInteraction()
+    {
+        // Given
+        using var harness = new PipelineHarness(new StubResponse(), config => config.MockServerUrl = $"http://localhost:{ConfIT.UnitTest.Server.Http.TestPort.GetFree()}");
+
+        // When
+        var outcome = await harness.Run("""
+            Check:
+              mock:
+                interactions:
+                  - request: { path: /api/demo }
+                    response: { statusCode: 200 }
+              api:
+                request: { method: GET, path: /api/thing }
+                response: { statusCode: 200, body: {} }
+            """);
+
+        // Then
+        outcome.Exception.Should().BeOfType<InvalidDataException>()
+            .Which.Message.Should().Contain("mock.interactions[0]").And.Contain("request.method is missing");
+    }
 }

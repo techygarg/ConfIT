@@ -20,10 +20,10 @@ internal static class AssertionOperators
         ["exists"]     = (_, _) => null,                    // the evaluator decides: it is about the selection, not a value
         ["eq"]         = Equal,
         ["ne"]         = NotEqual,
-        ["gt"]         = (actual, operand) => Compare(actual, operand, ">",  (a, o) => a > o),
-        ["gte"]        = (actual, operand) => Compare(actual, operand, ">=", (a, o) => a >= o),
-        ["lt"]         = (actual, operand) => Compare(actual, operand, "<",  (a, o) => a < o),
-        ["lte"]        = (actual, operand) => Compare(actual, operand, "<=", (a, o) => a <= o),
+        ["gt"]         = (actual, operand) => Compare(actual, operand, ">",  order => order > 0),
+        ["gte"]        = (actual, operand) => Compare(actual, operand, ">=", order => order >= 0),
+        ["lt"]         = (actual, operand) => Compare(actual, operand, "<",  order => order < 0),
+        ["lte"]        = (actual, operand) => Compare(actual, operand, "<=", order => order <= 0),
         ["contains"]   = Contains,
         ["in"]         = In,
         ["matches"]    = Matches,
@@ -73,13 +73,16 @@ internal static class AssertionOperators
     private static string? NotEqual(JToken actual, JToken operand) =>
         JToken.DeepEquals(actual, operand) ? $"expected a value other than {Show(operand)}, actual {Show(actual)}" : null;
 
-    private static string? Compare(JToken actual, JToken operand, string symbol, Func<double, double, bool> holds)
+    // Two integers compare exactly (an id above 2^53 is not rounded to its neighbour); anything else as a double.
+    private static string? Compare(JToken actual, JToken operand, string symbol, Func<int, bool> holds)
     {
         if (actual.Type is not (JTokenType.Integer or JTokenType.Float))
             return $"the value is {Article(actual)}, not a number (actual {Show(actual)})";
 
-        var (a, o) = (actual.Value<double>(), operand.Value<double>());
-        return holds(a, o) ? null : $"expected {symbol} {Show(operand)}, actual {Show(actual)}";
+        var order = actual.Type == JTokenType.Integer && operand.Type == JTokenType.Integer
+            ? System.Numerics.BigInteger.Compare(actual.ToObject<System.Numerics.BigInteger>(), operand.ToObject<System.Numerics.BigInteger>())
+            : JsonText.ToDouble(actual).CompareTo(JsonText.ToDouble(operand));
+        return holds(order) ? null : $"expected {symbol} {Show(operand)}, actual {Show(actual)}";
     }
 
     private static string? Contains(JToken actual, JToken operand) => actual.Type switch

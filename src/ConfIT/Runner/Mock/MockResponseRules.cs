@@ -38,9 +38,8 @@ internal static class MockResponseRules
             .Value?.Trim();
 
     /// <summary>
-    ///     A suite without a mock server ignores a test's stubs, as it always has, so one file can serve a component and
-    ///     an integration suite. A call check cannot be ignored that way: nothing would count the calls, so the test
-    ///     would pass unchecked.
+    ///     A suite without a mock server ignores a test's stubs, as it always has. A call check cannot be ignored that
+    ///     way: nothing would count the calls, so the test would pass unchecked.
     /// </summary>
     /// <exception cref="InvalidDataException">the mock block uses <c>strict</c> or a <c>verify</c></exception>
     internal static void RejectCallChecksWithoutAServer(TestMock? mock, string testName)

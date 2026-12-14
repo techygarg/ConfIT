@@ -202,4 +202,18 @@ public class VariableStoreTests
     }
 
     #endregion
+
+    [Fact]
+    public void Resolve_ShortNameNoTestExtracted_ListsTheKnownNames()
+    {
+        // Given
+        var store = new VariableStore();
+        store.Set("CreateUser", "userId", new JValue(7));
+
+        // When
+        var act = () => store.Resolve("userID");
+
+        // Then
+        act.Should().Throw<UndefinedVariableException>().WithMessage("*userID*Known variables*userId*");
+    }
 }

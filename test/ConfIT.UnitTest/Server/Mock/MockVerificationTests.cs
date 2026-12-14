@@ -365,10 +365,10 @@ public class MockVerificationTests : IDisposable
     [Fact]
     public async Task VerifyAsync_StrictAndAnUnmatchedCallArrivesAfterAPassingCheck_ReportsIt()
     {
-        // Given — the first read of the log is clean; the call lands 30 ms later, as a call logged late does
+        // Given — VerifyAsync reads the log once before it first waits, so that read is clean and the call lands after
+        // it, as a call logged late does
         Initialize(strict: true, Stub());
         var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));
-        await Task.Delay(30);
         await Get("/api/other");
 
         // When
@@ -383,8 +383,7 @@ public class MockVerificationTests : IDisposable
     {
         // Given
         Initialize(interactions: Stub(verify: new CallVerification { Count = 0 }));
-        var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));
-        await Task.Delay(30);
+        var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));   // its first, clean read happens here
         await Get("/api/demo");
 
         // When

@@ -97,6 +97,24 @@ public class SuiteHooksTests : IDisposable
         act.Should().Throw<InvalidDataException>().WithMessage("*'First'*defined after it*");
     }
 
+    [Fact]
+    public void Load_StepWithAnUnknownMatcherMode_IsRejectedNamingTheValue()
+    {
+        // Given
+        var path = Write("mode.yaml", """
+            Check:
+              api:
+                request: { method: GET, path: /a }
+                response: { statusCode: 200, body: {}, matcher: { mode: loose } }
+            """);
+
+        // When
+        var act = () => SuiteHooks.Load(new HooksConfig { Setup = path });
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*loose*");
+    }
+
     #endregion
 
     #region Setup

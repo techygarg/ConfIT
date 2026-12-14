@@ -27,26 +27,64 @@ public static class SemanticMatcher
             ["isBoolean"]     = (v, _) => CheckIsBoolean(v)
         };
 
+    /// <summary>A custom matcher may not reuse a built-in name; the bootstrapper checks this when the suite starts.</summary>
+    /// <exception cref="ArgumentException">a custom matcher has a built-in matcher's name</exception>
+    internal static void ValidateCustomNames(IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        foreach (var key in customMatchers?.Keys ?? Enumerable.Empty<string>())
+            if (BuiltIns.ContainsKey(key))
+                throw new ArgumentException($"Custom matcher '{key}' conflicts with a built-in matcher name");
+    }
+
     public static void ValidateSpecs(
         Dictionary<string, string>? semantic,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
     {
         if (semantic is not { Count: > 0 }) return;
 
-        if (customMatchers != null)
-            foreach (var key in customMatchers.Keys)
-                if (BuiltIns.ContainsKey(key))
-                    throw new ArgumentException(
-                        $"Custom matcher '{key}' conflicts with a built-in matcher name");
+        ValidateCustomNames(customMatchers);
 
         foreach (var (fieldPath, spec) in semantic)
         {
-            var (name, _) = ParseSpec(spec, fieldPath);
+            var (name, param) = ParseSpec(spec, fieldPath);
             if (!BuiltIns.ContainsKey(name) && (customMatchers == null || !customMatchers.ContainsKey(name)))
                 throw new ArgumentException(
-                    $"Unknown semantic matcher '{name}' for field '{fieldPath}'");
+                    $"Unknown semantic matcher '{name}' for field '{fieldPath}'. Built-in (names are case-sensitive): " +
+                    $"{string.Join(", ", BuiltIns.Keys)}" +
+                    (customMatchers is { Count: > 0 } ? $"; custom: {string.Join(", ", customMatchers.Keys)}" : string.Empty));
+
+            ValidatePath(fieldPath);
+            if (ParameterProblem(name, param) is { } problem)
+                throw new ArgumentException($"Semantic matcher '{spec}' for field '{fieldPath}': {problem}");
         }
     }
+
+    // A semantic path addresses one value: no `*` segment (ignore and pattern take that), and valid JSONPath syntax.
+    private static void ValidatePath(string fieldPath)
+    {
+        if (fieldPath.Split("__").Contains("*"))
+            throw new ArgumentException(
+                $"matcher.semantic path '{fieldPath}' has a '*' segment; a semantic matcher judges one value (address an " +
+                "element as items[0]). '*' works in ignore and pattern.");
+        try
+        {
+            _ = new JObject().SelectTokens(fieldPath.Replace("__", ".")).ToList();
+        }
+        catch (Newtonsoft.Json.JsonException exception)
+        {
+            throw new ArgumentException($"matcher.semantic path '{fieldPath}' is not a valid path ({exception.Message})");
+        }
+    }
+
+    // The parameters a built-in needs, checked from the definition so a typo fails once, before the request.
+    private static string? ParameterProblem(string name, string? param) => name switch
+    {
+        "greaterThan" or "lessThan" when !decimal.TryParse(param, NumberStyles.Number, CultureInfo.InvariantCulture, out _)
+            => $"takes a number, for example {name}(10), got '{param}'",
+        "hasLength" when param is null || !param.Split(',').All(part => int.TryParse(part.Trim(), out var n) && n >= 0) || param.Split(',').Length > 2
+            => $"takes a length or a min,max range, for example hasLength(3) or hasLength(1,50), got '{param}'",
+        _ => null
+    };
 
     /// <summary>One semantic matcher that did not hold; <see cref="FieldAbsent" /> when the response lacked the field.</summary>
     internal readonly record struct SemanticFailure(string Message, bool FieldAbsent);
@@ -180,13 +218,18 @@ public static class SemanticMatcher
 
         // A .NET service writes a date-only DateTime as midnight ("2026-05-31T00:00:00"); that is a date. The clock
         // time is judged as written, in its own offset, never converted to the machine's time zone.
-        if (s.Contains('T') && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant))
+        if (IsoDateTimeShape.IsMatch(s) && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant))
             return instant.TimeOfDay == TimeSpan.Zero
                 ? null
                 : "expected date-only (yyyy-MM-dd) but the value has a time component";
 
         return $"expected ISO date (yyyy-MM-dd) but got '{s}'";
     }
+
+    // yyyy-MM-ddTHH:mm, optional seconds and fraction, optional Z or offset (RFC 3339 also allows a lower-case t and z). DateTimeOffset.TryParse alone also takes
+    // RFC 1123 ("Sun, 31 May 2026 10:00:00 GMT") and free forms, which are not ISO 8601.
+    private static readonly Regex IsoDateTimeShape =
+        new(@"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}(:?\d{2})?)?$", RegexOptions.Compiled);
 
     private static string? CheckIsIsoDateTime(JToken value)
     {
@@ -195,7 +238,7 @@ public static class SemanticMatcher
         if (value.Type != JTokenType.String)
             return $"expected a string but got {value.Type}";
         var s = value.Value<string>()!;
-        if (!s.Contains('T'))
+        if (!IsoDateTimeShape.IsMatch(s))
             return $"expected ISO datetime (yyyy-MM-ddTHH:mm:ss...) but got '{s}'";
         return DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out _)
             ? null
@@ -214,7 +257,7 @@ public static class SemanticMatcher
     {
         if (param is null || value is not JArray array) return CheckWithOperator("contains", value, param);
 
-        return array.Any(item => item is JValue { Type: not JTokenType.Null } && TextOf(item) == param)
+        return array.Any(item => item is JValue { Type: not JTokenType.Null } && JsonText.ToInvariantString(item) == param)
             ? null
             : $"expected the array to contain {param}, actual {AssertionOperators.Show(value)}";
     }
@@ -225,14 +268,10 @@ public static class SemanticMatcher
         if (param is null) return "oneOf requires a list, for example oneOf(done,failed)";
 
         var options = param.Split(',').Select(option => option.Trim()).ToList();
-        return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(TextOf(value), StringComparer.Ordinal)
+        return value.Type is JTokenType.Object or JTokenType.Array or JTokenType.Null || !options.Contains(JsonText.ToInvariantString(value), StringComparer.Ordinal)
             ? $"expected one of [{string.Join(", ", options)}] but got {AssertionOperators.Show(value)}"
             : null;
     }
-
-    // A scalar as a test file writes it: true and false in lower case, numbers in invariant culture.
-    private static string TextOf(JToken value) =>
-        value.Type == JTokenType.Boolean ? value.Value<bool>() ? "true" : "false" : JsonText.ToInvariantString(value);
 
     private static string? CheckIsUrl(JToken value)
     {
@@ -299,7 +338,11 @@ public static class SemanticMatcher
             return $"{matcherName} requires a numeric field but got {value.Type}";
         if (!decimal.TryParse(param, NumberStyles.Number, CultureInfo.InvariantCulture, out var threshold))
             return $"{matcherName} parameter '{param}' is not a valid number";
-        var actual = value.Value<decimal>();
+        var number = JsonText.ToDouble(value);
+        if (Math.Abs(number) >= (double)decimal.MaxValue)       // 1e300 and the like: outside decimal, compared as a double
+            return predicate(Math.Sign(number) * decimal.MaxValue, threshold) ? null : $"expected value {symbol} {threshold} but got {JsonText.ToInvariantString(value)}";
+
+        var actual = JsonText.ToDecimal(value);
         return predicate(actual, threshold) ? null : $"expected value {symbol} {threshold} but got {actual}";
     }
 

@@ -8,6 +8,8 @@ namespace ConfIT;
 /// </summary>
 public sealed class ConfITAssertionException : Exception
 {
+    /// <param name="failures">One entry per failed check, in the order they are reported.</param>
+    /// <exception cref="ArgumentException"><paramref name="failures" /> is null or empty</exception>
     public ConfITAssertionException(IReadOnlyList<string> failures)
         : base(Render(failures)) =>
         Failures = failures.ToArray();

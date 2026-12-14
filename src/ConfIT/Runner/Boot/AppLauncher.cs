@@ -67,11 +67,27 @@ public sealed class AppLauncher : IDisposable
 
         var outputBuffer = new OutputBuffer();
         var process      = StartProcess(config, outputBuffer);
+        var launcher     = new AppLauncher(process, outputBuffer, config.GracePeriodSeconds * 1000,
+                                           config.StopCommand, port);
 
-        WaitForReady(process, config, outputBuffer);
+        // A start that fails is stopped the way Dispose stops a running one: the stop command (which also reaches the
+        // children a tree kill can miss), the grace period and the wait for the port.
+        try
+        {
+            WaitForReady(process, config, outputBuffer);
+            return launcher;
+        }
+        catch
+        {
+            try
+            {
+                if (process.HasExited) process.Dispose();
+                else launcher.Dispose();
+            }
+            catch { /* the readiness error below is the one to report */ }
 
-        return new AppLauncher(process, outputBuffer, config.GracePeriodSeconds * 1000,
-                               config.StopCommand, port);
+            throw;
+        }
     }
 
     public static AppLauncher Start(string command, string readinessUrl, int timeoutSeconds = 30)
@@ -154,11 +170,11 @@ public sealed class AppLauncher : IDisposable
             Thread.Sleep(config.Readiness.IntervalMs);
         }
 
-        try { process.Kill(entireProcessTree: true); } catch { /* already exited */ }
         throw new AppLauncherException(
             $"App did not become ready after {(int)sw.Elapsed.TotalSeconds}s.\n" +
             $"Command: {config.Command}\n" +
-            $"Readiness: {readinessTarget}");
+            $"Readiness: {readinessTarget}\n" +
+            $"Last output:\n{string.Join('\n', outputBuffer.GetLines())}");
     }
 
     private static IReadinessProbe CreateProbe(ReadinessConfig readiness)
@@ -172,6 +188,10 @@ public sealed class AppLauncher : IDisposable
     {
         if (string.IsNullOrWhiteSpace(config.Command))
             throw new ArgumentException("Command must not be empty.", nameof(config));
+        if (config.Readiness.TimeoutSeconds < 1)
+            throw new ArgumentException($"readiness.timeoutSeconds must be 1 or more, got {config.Readiness.TimeoutSeconds}.", nameof(config));
+        if (config.Readiness.IntervalMs < 0)
+            throw new ArgumentException($"readiness.intervalMs must be 0 or more, got {config.Readiness.IntervalMs}.", nameof(config));
         if (config.Readiness.Url is null && config.Readiness.Port is null)
             throw new ArgumentException(
                 "Readiness must specify either Url (HTTP probe) or Port (TCP probe).",

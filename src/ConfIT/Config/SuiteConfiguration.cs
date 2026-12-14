@@ -22,7 +22,7 @@ public static class SuiteConfiguration
         var section = RequireSection(root, "component", filePath);
 
         ResolveEnvVars(section, "component", filePath);
-        var cfg = Deserialize<ComponentConfig>(section);
+        var cfg = Deserialize<ComponentConfig>(section, "component", filePath);
 
         ValidateComponent(cfg, filePath);
         return cfg;
@@ -33,18 +33,21 @@ public static class SuiteConfiguration
         var root = ParseYaml(filePath);
         var integration = RequireSection(root, "integration", filePath);
 
-        var activeEnv = environment
-                        ?? Environment.GetEnvironmentVariable(TestEnvironmentKey)
-                        ?? integration["default"]?.Value<string>()
+        // An empty value (a CI input left blank) counts as not set, so the next source is used.
+        var fallback  = integration["default"] is JValue { Type: JTokenType.String } named ? named.Value<string>() : null;
+        var activeEnv = new[] { environment, Environment.GetEnvironmentVariable(TestEnvironmentKey), fallback }
+                            .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name))?.Trim()
                         ?? throw ConfigError(filePath,
                             $"Cannot determine active environment. Set {TestEnvironmentKey}, " +
                             "pass an environment argument, or add 'default: <name>' to the integration section.");
 
         var section = integration[activeEnv] as JObject
-                      ?? throw ConfigError(filePath, $"No environment '{activeEnv}' found in the integration section");
+                      ?? throw ConfigError(filePath,
+                          $"No environment '{activeEnv}' found in the integration section; it has: " +
+                          string.Join(", ", integration.Properties().Where(p => p.Value is JObject).Select(p => p.Name)));
 
         ResolveEnvVars(section, $"integration.{activeEnv}", filePath);
-        var cfg = Deserialize<IntegrationConfig>(section);
+        var cfg = Deserialize<IntegrationConfig>(section, $"integration.{activeEnv}", filePath);
 
         ValidateIntegrationEnv(cfg, activeEnv, filePath);
         return cfg;
@@ -60,6 +63,9 @@ public static class SuiteConfiguration
         Validate.OneOf(mode, "component.startup.mode", filePath, StartupConfig.InProcessMode,
             StartupConfig.CommandMode);
         Validate.Required(cfg.Api?.Url, "component.api.url", filePath);
+        if (cfg.Startup?.IsCommand == true)
+            Validate.HttpUrl(cfg.Api?.Url, "component.api.url", filePath);   // in-process, the host is in memory
+        Validate.HttpListenUrl(cfg.Mock?.Url, "component.mock.url", filePath);
 
         if (cfg.Startup?.IsInProcess == true)
             Validate.Required(cfg.Startup.Settings, "component.startup.settings", filePath);
@@ -70,6 +76,7 @@ public static class SuiteConfiguration
             Validate.ExactlyOneSet("component.startup.readiness", filePath,
                 ("url", cfg.Startup.Readiness?.Url),
                 ("port", cfg.Startup.Readiness?.Port));
+            Validate.HttpUrl(cfg.Startup.Readiness?.Url, "component.startup.readiness.url", filePath);
         }
 
         ValidateFilter(cfg.Filter, "component", filePath);
@@ -80,6 +87,7 @@ public static class SuiteConfiguration
     private static void ValidateIntegrationEnv(IntegrationConfig cfg, string env, string filePath)
     {
         Validate.Required(cfg.Api?.Url, $"integration.{env}.api.url", filePath);
+        Validate.HttpUrl(cfg.Api?.Url, $"integration.{env}.api.url", filePath);
         ValidateFilter(cfg.Filter, $"integration.{env}", filePath);
         ValidateAuth(cfg.Auth, $"integration.{env}", filePath);
         MatchSettings.Validate(cfg.Matcher?.Mode, cfg.Matcher?.ArrayOrder, $"integration.{env}.matcher", filePath);
@@ -163,11 +171,21 @@ public static class SuiteConfiguration
 
     #region Serialization
 
-    private static T Deserialize<T>(JObject obj) =>
-        JsonConvert.DeserializeObject<T>(obj.ToString(), new JsonSerializerSettings
+    private static T Deserialize<T>(JObject obj, string section, string filePath)
+    {
+        try
         {
-            ContractResolver = new CamelCasePropertyNamesContractResolver()
-        })!;
+            return JsonConvert.DeserializeObject<T>(obj.ToString(), new JsonSerializerSettings
+            {
+                ContractResolver = new CamelCasePropertyNamesContractResolver()
+            })!;
+        }
+        catch (JsonException exception) when (JsonText.KeyOf(exception) is not null)
+        {
+            // The line and position refer to a JSON copy of the section, not to the file, so only the key is kept.
+            throw ConfigError(filePath, $"'{section}.{JsonText.KeyOf(exception)}' has the wrong type: {exception.Message.Split(" Path '")[0]}");
+        }
+    }
 
     private static InvalidDataException ConfigError(string filePath, string message) =>
         new($"{message} [{filePath}]");

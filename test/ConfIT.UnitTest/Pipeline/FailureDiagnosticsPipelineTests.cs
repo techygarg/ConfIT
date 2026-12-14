@@ -244,6 +244,53 @@ public class FailureDiagnosticsPipelineTests
         output.Should().Contain("Proxy-Authorization: ***").And.Contain("Cookie: ***").And.Contain("Set-Cookie: ***");
     }
 
+    [Theory]
+    [InlineData("$.headers")]
+    [InlineData("$")]
+    public async Task Run_AssertionOnWhatHoldsASecretResponseHeaderFails_NeitherMessageNorOutputShowsIt(string path)
+    {
+        // Given — the service answers with a header the suite's redactHeaders names
+        using var harness = Answering(HttpStatusCode.OK, """{ "ok": true }""",
+            headers: new Dictionary<string, string> { ["X-Internal-Secret"] = "s3cr3t-value" },
+            configure: config => config.RedactHeaders.Add("X-Internal-Secret"));
+
+        // When
+        var outcome = await harness.Run(Definition(response: $$""" "statusCode": 200, "body": { "ok": true }, "matcher": { "assert": [ { "path": "{{path}}", "eq": {} } ] } """));
+
+        // Then
+        outcome.Passed.Should().BeFalse();
+        outcome.Message.Should().NotContain("s3cr3t-value").And.Contain("x-internal-secret");
+        harness.Output.ToString().Should().NotContain("s3cr3t-value");
+    }
+
+    [Fact]
+    public async Task Run_TestSetsTheAuthHeaderItself_ItsValueIsSentAloneInsteadOfTheSuites()
+    {
+        // Given — a suite token, and a test that sends a bad one to see the 401
+        using var harness = Answering(HttpStatusCode.Unauthorized, tokenProvider: new StaticToken("Authorization", "Bearer suite-token"));
+
+        // When
+        await harness.Run(Definition(requestExtras: """, "headers": { "authorization": "Bearer bad-token" }""",
+            response: """ "statusCode": 401, "body": { "error": "no" } """));
+
+        // Then
+        harness.Requests.Single().Headers["Authorization"].Should().Be("Bearer bad-token");
+    }
+
+    [Fact]
+    public async Task Run_TestLeavesTheAuthHeaderEmpty_TheSuiteTokenIsStillSent()
+    {
+        // Given — `Authorization:` with no value, as a {{variable}} that resolved to nothing would leave it
+        using var harness = Answering(HttpStatusCode.OK, """{ "ok": true }""", tokenProvider: new StaticToken("Authorization", "Bearer suite-token"));
+
+        // When
+        await harness.Run(Definition(requestExtras: """, "headers": { "Authorization": "" }""",
+            response: """ "statusCode": 200, "body": { "ok": true } """));
+
+        // Then
+        harness.Requests.Single().Headers["Authorization"].Should().Be("Bearer suite-token");
+    }
+
     [Fact]
     public async Task Run_HeaderNamedInRedactHeaders_IsMaskedInTheBlockAndInCurl()
     {

@@ -47,7 +47,7 @@ public static class SuiteConfigurationExtensions
         if (!config.Startup.IsCommand)
             throw new InvalidOperationException(
                 $"ToAppLauncherConfig() requires startup.mode to be '{StartupConfig.CommandMode}', " +
-                $"but it is '{config.Startup.Mode}'.");
+                $"but it is '{config.Startup.Mode}'. An in-process suite starts with SuiteBootstrapper.ForComponent<TStartup>(...).");
 
         return new AppLauncherConfig
         {

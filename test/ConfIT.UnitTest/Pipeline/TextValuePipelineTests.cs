@@ -11,6 +11,97 @@ public class TextValuePipelineTests
     private static PipelineHarness Answering(string body, string contentType = "application/json") =>
         new(new StubResponse(HttpStatusCode.OK, body, contentType));
 
+    #region Request values as written
+
+    [Fact]
+    public async Task Run_BooleanParamAndHeader_AreSentAsWrittenInLowerCase()
+    {
+        // Given
+        using var harness = Answering("{}");
+
+        // When
+        var outcome = await harness.Run("""
+            Check:
+              api:
+                request:
+                  method: GET
+                  path: /api/thing
+                  params: { active: true }
+                  headers: { X-Flag: false }
+                response: { statusCode: 200, body: {} }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+        var request = harness.Requests.Single();
+        request.Uri.Query.Should().Be("?active=true");
+        request.Headers["X-Flag"].Should().Be("false");
+    }
+
+    [Fact]
+    public async Task Run_BooleanVariableInsideAString_IsWrittenInLowerCase()
+    {
+        // Given
+        using var harness = Answering("{}");
+
+        // When
+        var outcome = await harness.Run("""
+            Check:
+              vars: { flag: true }
+              api:
+                request: { method: GET, path: "/api/thing?flag={{flag}}" }
+                response: { statusCode: 200, body: {} }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+        harness.Requests.Single().Uri.Query.Should().Be("?flag=true");
+    }
+
+    [Fact]
+    public async Task Run_ExpectedBooleanHeaderValue_MatchesTheLowerCaseText()
+    {
+        // Given
+        using var harness = new PipelineHarness(new StubResponse(HttpStatusCode.OK, "{}",
+            Headers: new Dictionary<string, string> { ["X-Cached"] = "true" }));
+
+        // When
+        var outcome = await harness.Run("""
+            Check:
+              api:
+                request: { method: GET, path: /api/thing }
+                response: { statusCode: 200, body: {}, headers: { X-Cached: true } }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
+
+    [Fact]
+    public async Task Run_ContentTypeHeaderOnTheRequest_IsTheBodysContentType()
+    {
+        // Given
+        using var harness = Answering("{}");
+
+        // When
+        var outcome = await harness.Run("""
+            Check:
+              api:
+                request:
+                  method: POST
+                  path: /api/thing
+                  headers: { Content-Type: "application/graphql+json; charset=utf-8" }
+                  body: { query: "{ users { id } }" }
+                response: { statusCode: 200, body: {} }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+        harness.Requests.Single().Headers["Content-Type"].Should().Be("application/graphql+json; charset=utf-8");
+    }
+
+    #endregion
+
     #region ISO dates stay text
 
     [Fact]

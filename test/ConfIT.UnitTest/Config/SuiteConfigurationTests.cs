@@ -464,6 +464,144 @@ public class SuiteConfigurationLoadIntegrationTests
         }
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void LoadIntegration_TestEnvironmentSetButEmpty_UsesTheDefault(string value)
+    {
+        // Given — as a CI job passes an input that was left empty
+        Environment.SetEnvironmentVariable("TEST_ENVIRONMENT", value);
+        var path = Write("""
+                         integration:
+                           default: local
+                           local:
+                             api:
+                               url: http://localhost:5170
+                         """);
+        try
+        {
+            // When
+            var cfg = SuiteConfiguration.LoadIntegration(path);
+
+            // Then
+            Assert.Equal("http://localhost:5170", cfg.Api.Url);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TEST_ENVIRONMENT", null);
+            Cleanup(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("http://*:8888")]
+    [InlineData("http://+:8888")]
+    public void LoadComponent_MockUrlWithAWildcardHost_Loads(string mockUrl)
+    {
+        // Given — WireMock and Kestrel bind every interface this way
+        var path = Write($$"""
+                         component:
+                           startup:
+                             mode: in-process
+                             settings: appsettings.json
+                           api:
+                             url: http://localhost:5170
+                           mock:
+                             url: {{mockUrl}}
+                         """);
+        try
+        {
+            // When
+            var act = () => SuiteConfiguration.LoadComponent(path);
+
+            // Then
+            act.Should().NotThrow();
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("api.qa.example.com")]
+    [InlineData("localhost:5170")]
+    public void LoadIntegration_ApiUrlWithoutAScheme_FailsNamingTheKey(string url)
+    {
+        // Given
+        var path = Write($$"""
+                         integration:
+                           default: qa
+                           qa:
+                             api:
+                               url: {{url}}
+                         """);
+        try
+        {
+            // When
+            var act = () => SuiteConfiguration.LoadIntegration(path, "qa");
+
+            // Then
+            act.Should().Throw<InvalidDataException>().WithMessage("*integration.qa.api.url*http*");
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadIntegration_DefaultThatIsNotAName_FailsAsUndetermined()
+    {
+        // Given
+        Environment.SetEnvironmentVariable("TEST_ENVIRONMENT", null);
+        var path = Write("""
+                         integration:
+                           default: [qa]
+                           qa:
+                             api:
+                               url: http://localhost:5170
+                         """);
+        try
+        {
+            // When
+            var act = () => SuiteConfiguration.LoadIntegration(path);
+
+            // Then
+            act.Should().Throw<InvalidDataException>().WithMessage("*Cannot determine active environment*");
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
+    [Fact]
+    public void LoadIntegration_ValueOfTheWrongType_NamesTheFileAndTheKey()
+    {
+        // Given
+        var path = Write("""
+                         integration:
+                           default: qa
+                           qa:
+                             api:
+                               url: http://localhost:5170
+                             redactHeaders: { X-Api-Key: true }
+                         """);
+        try
+        {
+            // When
+            var act = () => SuiteConfiguration.LoadIntegration(path, "qa");
+
+            // Then
+            act.Should().Throw<InvalidDataException>().WithMessage("*redactHeaders*");
+        }
+        finally
+        {
+            Cleanup(path);
+        }
+    }
+
     [Fact]
     public void LoadIntegration_TestEnvironmentEnvVar_OverridesDefault()
     {

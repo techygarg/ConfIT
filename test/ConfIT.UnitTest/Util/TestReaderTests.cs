@@ -112,6 +112,36 @@ public class TestReaderTests : IDisposable
         act.Should().Throw<JsonReaderException>();
     }
 
+    [Theory]
+    [InlineData("# only a comment\n")]
+    [InlineData("- a list\n- not tests\n")]
+    public void GetTestsForFile_YamlFileThatIsNotAMapping_FailsNamingTheFile(string content)
+    {
+        // Given
+        var fileName = "not-tests.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), content);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*not-tests.yaml*not a mapping*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_JsonWithASyntaxError_NamesTheFile()
+    {
+        // Given
+        var fileName = "trailing-comma.json";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), "{ \"A\": { \"api\": {}, } ");
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<JsonReaderException>().WithMessage("*trailing-comma.json*");
+    }
+
     [Fact]
     public void GetTestsForFile_ThrowsOnInvalidJsonFormat()
     {
@@ -137,6 +167,62 @@ public class TestReaderTests : IDisposable
     }
 
     #region Dependency validation
+
+    [Fact]
+    public void GetTestsForFile_DependsLeftEmpty_LoadsAsNoPrerequisite()
+    {
+        // Given — `depends:` with nothing under it (or every entry commented out) is YAML null
+        var fileName = "empty-depends.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            First:
+              depends:
+              api: { request: { method: GET, path: /a }, response: { statusCode: 200, body: {} } }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void GetTestsForFile_TestCarryingTheTeardownMarker_IsRejected()
+    {
+        // Given — the marker TestReader puts on teardown steps would let an ordinary test ignore the filter
+        var fileName = "marker.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            Sneaky:
+              $teardown: true
+              api: { request: { method: GET, path: /a }, response: { statusCode: 200, body: {} } }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'Sneaky'*$teardown*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_DependsWrittenAsOneName_IsRejectedAskingForAList()
+    {
+        // Given
+        var fileName = "scalar-depends.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            First:
+              api: { request: { method: GET, path: /a }, response: { statusCode: 200, body: {} } }
+            Second:
+              depends: First
+              api: { request: { method: GET, path: /b }, response: { statusCode: 200, body: {} } }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'Second'*depends*list*[First]*");
+    }
 
     [Fact]
     public void GetTestsForFile_ValidDependsField_DoesNotThrow()

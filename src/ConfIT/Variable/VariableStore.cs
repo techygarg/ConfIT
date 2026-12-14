@@ -20,7 +20,7 @@ public sealed class VariableStore
             throw new VariableCollisionException(testName, varName);
     }
 
-    public void SetLocal(string testName, string varName, JToken value)
+    internal void SetLocal(string testName, string varName, JToken value)
     {
         var bucket = _vars.GetOrAdd(testName, _ => new ConcurrentDictionary<string, JToken>());
         if (!bucket.TryAdd(varName, value))
@@ -36,7 +36,8 @@ public sealed class VariableStore
 
         return matches.Count switch
         {
-            0 => throw UndefinedVariableException.ForShortName(varName),
+            0 => throw UndefinedVariableException.ForShortName(
+                     varName, _store.Values.SelectMany(bucket => bucket.Keys).Distinct().ToList()),
             1 => matches[0].value,
             _ => throw new AmbiguousVariableException(varName, matches.Select(m => m.testName))
         };

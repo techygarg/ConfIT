@@ -137,4 +137,17 @@ public class AssertionOperatorsTests
             "exists", "eq", "ne", "gt", "gte", "lt", "lte", "contains", "in", "matches", "startsWith", "endsWith", "count");
 
     #endregion
+
+    [Theory]
+    [InlineData("gt", "9007199254740993", "9007199254740992")]
+    [InlineData("lt", "9007199254740992", "9007199254740993")]
+    [InlineData("gte", "123456789012345678901234567890", "123456789012345678901234567889")]
+    public void Evaluate_IntegersBeyondDoublePrecision_CompareExactly(string op, string actual, string operand) =>
+        Check(op, actual, operand).Should().BeNull();
+
+    [Theory]
+    [InlineData("gt", "18446744073709551615", "1.5")]
+    [InlineData("lt", "1.5", "18446744073709551615")]
+    public void Evaluate_IntegerBeyondLongAgainstAFloat_Compares(string op, string actual, string operand) =>
+        Check(op, actual, operand).Should().BeNull();
 }
