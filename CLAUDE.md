@@ -390,6 +390,10 @@ The `example/` projects are not just demos — they run in CI as regression gate
 
 Three maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check`, both in `.claude/skills/tools/`) and how to add a skill. `make docs.check` fails if a skill has no section there.
 
+## Maintainer Agents
+
+Three subagents in `.claude/agents/` take the repeated parts of review-and-fix work out of the main session: `finding-fixer` (one finding: failing test, smallest fix, `make unit`, a short report), `change-auditor` (read-only review of a change set from one angle) and `release-notes-keeper` (keeps `CHANGELOG.md` and `doc/upgrading.md` true to the code). The main session orchestrates and owns every decision; the shared memory of a review is `tmp/review-ledger.md` (git-ignored). [.claude/agents/README.md](.claude/agents/README.md) says what each is for and how they fit together.
+
 ## Agent Skills
 
 Three agent skills live in `skills/` at the repository root and are documented in
