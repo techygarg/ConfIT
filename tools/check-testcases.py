@@ -144,13 +144,25 @@ def _parse_flow(text, pos=0, top=False):
 def _parse_flow_scalar(text, pos, stop):
     if text[pos] in "\"'":
         quote, pos, buf = text[pos], pos + 1, []
-        while pos < len(text) and text[pos] != quote:
+        while pos < len(text):
+            if quote == '"' and text[pos] == "\\" and pos + 1 < len(text):
+                buf.append(text[pos + 1])                      # \" and \\ inside a double-quoted value
+                pos += 2
+                continue
+            if text[pos] == quote:
+                if quote == "'" and pos + 1 < len(text) and text[pos + 1] == "'":
+                    buf.append("'")                            # '' inside a single-quoted value
+                    pos += 2
+                    continue
+                break
             buf.append(text[pos])
             pos += 1
         return "".join(buf), pos + 1
     start = pos
     while pos < len(text) and text[pos] not in stop:
         pos += 1
+    if stop and any(c in text[start:pos] for c in "[{"):
+        raise YamlError("'%s' inside { } or [ ] holds [ or { — quote it" % text[start:pos].strip())
     return _scalar(text[start:pos]), pos
 
 
@@ -256,12 +268,42 @@ class _Block:
         return value, idx
 
 
+# Python's re rejects these .NET forms (named groups, \p{..} classes, inline flags mid-pattern); every other re.error,
+# such as an unterminated group or nothing to repeat, is a mistake .NET rejects too.
+DOTNET_ONLY_REGEX = ("bad escape", "unknown extension", "global flags not at the start")
+DOTNET_CONSTRUCTS = ("(?<", "(?'", "(?-", "(?>", "\\p", "\\k")      # forms .NET reads and Python does not
+
+
+def regex_problem(path, name, report, where, regex):
+    try:
+        re.compile(str(regex))
+    except re.error as error:
+        if any(marker in str(error) for marker in DOTNET_ONLY_REGEX) or any(c in str(regex) for c in DOTNET_CONSTRUCTS):
+            report.warn(path, name, "%s: Python cannot read '%s' (%s); .NET, which runs it, also accepts named groups, "
+                                    "\\p{..} and inline flags — check it" % (where, regex, error))
+        else:
+            report.error(path, name, "%s: '%s' is not a valid regular expression (%s)" % (where, regex, error))
+
+
+def has_pyyaml():
+    try:
+        import yaml  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def load_yaml(text):
     try:
         import yaml  # noqa: F401
         return yaml.safe_load(text)
     except ImportError:
-        return _Block(text).parse()
+        # A leading document marker (---), after any blank or comment lines, is not part of the mapping.
+        lines = text.splitlines()
+        first = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
+        if first is not None and lines[first].strip() == "---":
+            del lines[first]
+        return _Block("\n".join(lines)).parse()
 
 
 def load_file(path):
@@ -342,6 +384,39 @@ def read_suite(root):
     return kind, mock, folders, strategy, path
 
 
+def order_hooks(files, config_path):
+    """The setup hook file first and the teardown hook file last, as the suite runs them, so a teardown step may use
+    what a test extracted and a test may use what setup extracted, whatever the folders sort as."""
+    if not config_path:
+        return files
+    try:
+        cfg = load_yaml(open(config_path, encoding="utf-8-sig").read()) or {}
+    except Exception:                                                 # noqa: BLE001
+        return files
+    if not isinstance(cfg, dict):
+        return files
+    component, integration = cfg.get("component"), cfg.get("integration")
+    sections = [component] if isinstance(component, dict) else []
+    if isinstance(integration, dict):
+        sections += [env for env in integration.values() if isinstance(env, dict)]
+    base = os.path.dirname(config_path)
+    setup, teardown = set(), set()
+    for section in sections:
+        hooks = section.get("hooks")
+        if not isinstance(hooks, dict):
+            continue
+        if isinstance(hooks.get("setup"), str):
+            setup.add(os.path.normpath(os.path.join(base, hooks["setup"])))
+        if isinstance(hooks.get("teardown"), str):
+            teardown.add(os.path.normpath(os.path.join(base, hooks["teardown"])))
+    rank = lambda item: 0 if os.path.normpath(item[0]) in setup else 2 if os.path.normpath(item[0]) in teardown else 1
+    # Hook steps run whatever the tag filter says, like teardown steps, so they need no tags.
+    hooks = setup | teardown
+    files = [(path, [(n, dict(c, **{"$hook": True}) if isinstance(c, dict) and os.path.normpath(path) in hooks else c)
+                     for n, c in cases]) for path, cases in files]
+    return sorted(files, key=rank)
+
+
 # ---------------------------------------------------------------------------- discovery
 
 
@@ -364,7 +439,9 @@ def is_test_file(data):
 def cases_of(data):
     """The file's tests, then its teardown steps: the order they run in, and the order `depends` may look back."""
     steps = data.get(TEARDOWN_KEY) if isinstance(data.get(TEARDOWN_KEY), dict) else {}
-    return [(k, v) for k, v in data.items() if k != TEARDOWN_KEY] + list(steps.items())
+    # A step is marked as TestReader marks it: it ignores the tag filter, so it needs no tags.
+    return ([(k, v) for k, v in data.items() if k != TEARDOWN_KEY]
+            + [(k, dict(v, **{"$teardown": True}) if isinstance(v, dict) else v) for k, v in steps.items()])
 
 
 def discover(root, report):
@@ -391,7 +468,12 @@ def discover(root, report):
             except Exception as exc:                                  # noqa: BLE001
                 text = open(path, encoding="utf-8-sig", errors="replace").read()
                 if re.search(r"^\s*api\s*:", text, re.M):
-                    report.error(path, "", "could not parse this file: %s" % exc)
+                    if has_pyyaml() or path.lower().endswith(".json"):
+                        report.error(path, "", "could not parse this file: %s" % exc)
+                    else:
+                        report.warn(path, "", "the built-in YAML reader could not read this file (%s); it is not "
+                                              "checked — `pip install pyyaml` for a full check" % exc)
+                        report.unreadable = getattr(report, "unreadable", 0) + 1
                 continue
             by_dir.setdefault(base, []).append((path, data))
 
@@ -413,7 +495,7 @@ def discover(root, report):
 
 # ------------------------------------------------------------------------------- checks
 
-VAR_REF = re.compile(r"\{\{\s*([A-Za-z_][\w]*)(?:\.([A-Za-z_][\w]*))?\s*\}\}")
+VAR_REF = re.compile(r"\{\{\s*([A-Za-z_][^.{}$]*?)(?:\.([A-Za-z_][\w]*))?\s*\}\}")
 
 # Built-in matcher names are read from the library rather than hardcoded here, so adding a
 # matcher upstream never leaves this checker rejecting valid tests.
@@ -450,13 +532,15 @@ def builtin_generators():
 
 
 def custom_matchers(root):
-    """Keys inside a 'Dictionary<string, SemanticMatcherFunc>' initializer in the project's C#,
-    so registered custom matchers pass. Scoped to that type specifically — not every dictionary-key
-    string literal in the project — so an unrelated dictionary cannot accidentally whitelist a
-    typo'd or unregistered matcher name."""
+    """The custom matcher names the project registers: every ["name"] = key in a C# file that mentions
+    SemanticMatcherFunc or CustomMatchers. That covers the documented forms (a `customMatchers:` argument
+    closed by `})`, `CustomMatchers = new() { ... }`, `config.CustomMatchers["name"] = ...`). A file that
+    registers no matchers cannot whitelist a typo'd name."""
     found = set()
-    block_re = re.compile(r'Dictionary\s*<\s*string\s*,\s*SemanticMatcherFunc\s*>.*?\n[ \t]*\}\s*;', re.S)
-    key_re = re.compile(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=')
+    key_re = re.compile(
+        r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=\s*(?:static\s+|new\s+SemanticMatcherFunc\s*|\(\s*SemanticMatcherFunc\s*\)\s*)?(?:\(|[A-Za-z_][\w.]*\s*[,;}\n)])'
+        r'|\.Add\(\s*"([A-Za-z][A-Za-z0-9_]*)"\s*,'
+        r'|\{\s*"([A-Za-z][A-Za-z0-9_]*)"\s*,\s*(?:static\s+)?(?:\(|[A-Za-z_])')
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in ("bin", "obj", ".git")]
         for name in files:
@@ -466,8 +550,9 @@ def custom_matchers(root):
                 text = open(os.path.join(base, name), encoding="utf-8-sig", errors="replace").read()
             except OSError:
                 continue
-            for block in block_re.findall(text):
-                found.update(key_re.findall(block))
+            if "SemanticMatcherFunc" in text or "CustomMatchers" in text:
+                for groups in key_re.findall(text):
+                    found.update(name for name in groups if name)
     return found
 
 
@@ -557,8 +642,9 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
         report.warn(
             path, name,
             "api.response has no 'body' — an omitted body expects an EMPTY response, so this test "
-            "fails when the %s response carries one. Use 'body: {}' when every field is claimed "
-            "by a matcher." % status)
+            "fails when the %s response carries JSON. Use 'body: {}' when every field is claimed "
+            "by a matcher (a text or XML response whose assert or semantic states the text is the "
+            "exception)." % status)
 
     if "bodyText" in response and not isinstance(response["bodyText"], str):
         report.error(path, name, "api.response.bodyText must be text (the raw response text, compared exactly) — "
@@ -576,7 +662,7 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
 
     check_mock(path, name, case.get("mock"), report)
 
-    if strategy == "tags" and not case.get("tags"):
+    if strategy == "tags" and not case.get("tags") and not case.get("$teardown") and not case.get("$hook"):
         report.warn(path, name, "no 'tags:' — this test is skipped whenever the tag filter is active")
 
     check_fixture_files(path, name, case, folders, root, report)
@@ -764,10 +850,13 @@ def check_assertions(path, name, assertions, report):
             report.error(path, name, "%s must be a mapping with a 'path' and operators" % where)
             continue
         target = entry.get("path")
-        if not isinstance(target, str) or not target.startswith(ASSERT_PATH_ROOTS):
-            report.error(path, name, "%s.path must start with $.body, $.bodyText, $.headers or $.statusCode (got '%s')"
-                         % (where, target))
-        elif ("[*]" in target or ".." in target or "?(" in target) and entry.get("each") is not True:
+        only_exists = [key for key in entry if key not in ("path", "each")] == ["exists"]
+        if not isinstance(target, str) or not target.startswith("$"):
+            report.error(path, name, "%s.path must be a JSONPath starting with $ (got '%s')" % (where, target))
+        elif target != "$" and not target.startswith(ASSERT_PATH_ROOTS) and not target.startswith("$.."):
+            report.warn(path, name, "%s.path '%s' starts outside the response document — it holds only $.body, "
+                                    "$.bodyText, $.headers and $.statusCode" % (where, target))
+        elif ("[*]" in target or ".." in target or "?(" in target) and entry.get("each") is not True and not only_exists:
             report.error(path, name, "%s: '%s' can select several values — add 'each: true' so every one is checked"
                          % (where, target))
         if "each" in entry and not isinstance(entry["each"], bool):
@@ -798,10 +887,7 @@ def check_assertion_operand(path, name, where, operator, operand, report):
     elif operator in ("startsWith", "endsWith") and not isinstance(operand, str):
         report.error(path, name, "%s takes text (got %r) — quote it" % (where, operand))
     elif operator == "matches":
-        try:
-            re.compile(str(operand))
-        except re.error as error:
-            report.error(path, name, "%s: '%s' is not a valid regular expression (%s)" % (where, operand, error))
+        regex_problem(path, name, report, where, operand)
 
 
 def check_header_rules(path, name, headers, known, report):
@@ -818,11 +904,7 @@ def check_header_rules(path, name, headers, known, report):
                                      "(operators on headers belong to matcher.assert)" % key)
 
     for header, regex in (headers.get("pattern") or {}).items():
-        try:
-            re.compile(str(regex))
-        except re.error as error:
-            report.error(path, name, "matcher.headers.pattern['%s']: '%s' is not a valid regular expression (%s)"
-                         % (header, regex, error))
+        regex_problem(path, name, report, "matcher.headers.pattern['%s']" % header, regex)
 
     for header, spec in (headers.get("semantic") or {}).items():
         if not isinstance(spec, str):
@@ -846,9 +928,9 @@ def check_response_headers(path, name, case, report):
         report.error(path, name, "api.response.headers must be a mapping of header names to values")
         return
     for header, value in headers.items():
-        if value is not None and not isinstance(value, str):
-            report.error(path, name, "api.response.headers['%s'] must be text, or ~ (null) to assert the header "
-                                     "is absent — quote the value" % header)
+        if value is not None and not isinstance(value, (str, bool, int, float)):
+            report.error(path, name, "api.response.headers['%s'] must be a value, or ~ (null) to assert the header "
+                                     "is absent" % header)
 
 
 def check_matchers(path, name, case, known, report):
@@ -895,6 +977,7 @@ def check_depends(path, cases, report):
     for index, (name, case) in enumerate(cases):
         depends = case.get("depends") or []
         if isinstance(depends, str):
+            report.error(path, name, "depends must be a list: depends: [%s]" % depends)
             depends = [depends]
         for prerequisite in depends:
             if prerequisite not in order:
@@ -999,10 +1082,10 @@ def main():
         print("no suite.config.yaml with a 'component:' or 'integration:' section under %s — "
               "suite-level checks skipped" % root, file=sys.stderr)
 
-    files = discover(root, report)
+    files = order_hooks(discover(root, report), config_path)
     if not files:
         print("no ConfIT test definition files found under %s" % root)
-        if kind is not None:
+        if kind is not None and not getattr(report, "unreadable", 0):
             report.error(config_path, "", "suite.config.yaml declares a '%s:' section but no "
                                           "test definition files were found" % kind)
         return 1 if report.print(root) else 0
