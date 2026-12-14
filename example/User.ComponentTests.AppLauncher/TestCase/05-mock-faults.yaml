@@ -9,7 +9,7 @@
 # The service under test sees a failed call for a fault (no connection reset is offered). These fields belong to
 # mock responses only: on `api.response` they fail the test before the request.
 #
-# The example provider (appsettings: JustAnotherService.TimeoutMs = 1000) maps what it sees: a timeout is a 504,
+# The example provider (its 1000 ms dependency timeout comes from `env` in suite.config.yaml) maps what it sees: a timeout is a 504,
 # a dropped connection or an answer that is not JSON is a 502, and a 5xx or a dropped connection is tried a second
 # time. Each test asserts the service's mapped outcome, not the exact exception.
 # `body: &valid_body` is a YAML anchor, as in 01-user-lifecycle.yaml.

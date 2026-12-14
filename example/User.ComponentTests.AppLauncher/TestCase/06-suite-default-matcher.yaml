@@ -2,8 +2,9 @@
 #
 # This suite's config says `component: matcher: arrayOrder: any`, so a test compares arrays as multisets unless it
 # says otherwise. The test below states nothing about order and still passes with the list reversed; take the
-# `matcher:` block out of suite.config.yaml and it fails. A test can override a suite default for itself
-# (GetUsers_ExplicitStrictAndOrdered in the component suite does).
+# `matcher:` block out of suite.config.yaml and it fails. A test can override a suite default for itself; the unit
+# tests prove an explicit `arrayOrder: ordered` beats this default, which a passing example cannot (a reversed
+# list would fail).
 #
 # /api/examples/1 returns users 11, 12, 13, 14.
 

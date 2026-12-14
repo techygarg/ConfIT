@@ -67,3 +67,19 @@ GetXml_RepeatedElementsBecomeAnArray:
             matches: '^[A-Z]\d$'
           - path: $.bodyText
             startsWith: "<catalog>"
+
+GetText_ExtractedRawTextIsReused:
+  # The text GetText_ExactAndByAssertion extracted from $.bodyText is a plain string variable: here it is the
+  # expected raw text. Not `rerunnable`: the test it depends on is not.
+  tags:
+    - non-json
+  depends:
+    - GetText_ExactAndByAssertion
+  api:
+    request:
+      method: GET
+      path: /api/examples/text
+    response:
+      statusCode: 200
+      bodyText: "{{healthText}}"
+      body: OK

@@ -1,14 +1,15 @@
 # Semantic matchers — value-shape checks that need no value: not null, not empty, a bound and a choice.
 #
 # A `semantic` matcher claims a field: it checks the shape, and the field leaves the exact comparison on both
-# sides, so the expected body needs no placeholder for it. The tests below pass only if each matcher accepts
-# the field it is aimed at, so dropping or breaking one fails the test.
+# sides, so the expected body needs no placeholder for it. Each expected body lists exactly the fields no matcher
+# claims and the comparison is strict, so breaking a matcher fails the test, and so does dropping one: its field
+# is then compared, and the expected body has no value for it.
 #
 # /api/examples/3 is a fixed nested document; POST /api/jobs creates a job that starts out pending.
 
 GetExample_NotNullNotEmptyAndABound:
   # `isNotNull` and `isNotEmpty` accept a non-null value and a non-empty string, array or object;
-  # `lessThan(n)` checks a number against a bound. `mode: subset` leaves the fields this test does not state.
+  # `lessThan(n)` checks a number against a bound (child5.age is 40).
   tags:
     - semantic-matchers
     - rerunnable
@@ -20,13 +21,13 @@ GetExample_NotNullNotEmptyAndABound:
       statusCode: 200
       body:
         id: 1
+        child5: {}
       matcher:
-        mode: subset
         semantic:
           child1: isNotEmpty
           child3: isNotNull
           child5__email: isNotEmpty
-          child5__age: lessThan(100)
+          child5__age: lessThan(41)
 
 CreateJob_StatusIsOneOfTheKnownStates:
   # `oneOf(a,b)` accepts a value that equals any of the listed ones.
@@ -61,8 +62,11 @@ GetExample5_UrlBooleanNullEmptyAndTimestamp:
       statusCode: 200
       body:
         id: 5
+        roles:
+          - admin
+        score: 42
+        status: done
       matcher:
-        mode: subset
         semantic:
           homepage: isUrl
           active: isBoolean
@@ -86,6 +90,5 @@ GetExample6_DateOnly:
       body:
         id: 6
       matcher:
-        mode: subset
         semantic:
           birthday: isIsoDate

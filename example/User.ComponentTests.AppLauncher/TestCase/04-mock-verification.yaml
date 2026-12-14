@@ -215,3 +215,51 @@ CreateUser_DependencyCalledWithinARange:
       matcher:
         semantic:
           id: greaterThan(0)
+
+CreateUser_VerifyBodyNoCallCarried_CountsNone:
+  # The service posts the new user's own email, never this one, so `verify.body` leaves its one POST uncounted.
+  # Without the narrowing that POST would count and `count: 0` would fail.
+  tags:
+    - mock-verification
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: POST
+          path: /api/demo
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 0
+          body:
+            email: nobody@example.com
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: mock-body-none
+        email: "{{email}}"
+        age: 33
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)

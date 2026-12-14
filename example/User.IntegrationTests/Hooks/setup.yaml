@@ -7,10 +7,14 @@
 #
 # The file lives outside TestCase/, the folder the test class scans, so it is never also run as ordinary tests;
 # the csproj lists the Hooks folder in ConfITTestFolders so it is copied to the output folder.
+#
+# The email is keyed on {{$runId}}, which `make integration` keeps the same for both of its passes (CONFIT_RUN_ID).
+# Emails are unique, so if the first pass's teardown hook did not delete this user, the second pass's setup fails
+# on the duplicate and the suite does not start. A run outside `make integration` gets its own id.
 
 CreateSuiteUser:
   vars:
-    email: "{{$randomEmail}}"
+    email: "suite-user-{{$runId}}@example.com"
   api:
     request:
       method: POST

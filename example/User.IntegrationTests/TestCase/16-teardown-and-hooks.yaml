@@ -8,8 +8,8 @@
 # the next step reads the record back to prove it is gone.
 #
 # GetSuiteUser_CreatedBySetupHook reads the user that Hooks/setup.yaml (hooks.setup) created before the first test;
-# Hooks/teardown.yaml deletes it when the suite ends. Together they are why `make integration`'s second pass passes
-# without the database being wiped.
+# Hooks/teardown.yaml deletes it when the suite ends. The user's email is the same in both passes of
+# `make integration`, so the second pass starts only if the first pass's teardown hook deleted it.
 
 GetSuiteUser_CreatedBySetupHook:
   tags:

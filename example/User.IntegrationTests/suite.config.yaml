@@ -11,7 +11,8 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
-    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...).
+    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...). Shown for
+    # the syntax: a passing test prints no request, so no example can show the masking; the unit tests prove it.
     redactHeaders:
       - X-Api-Key
     hooks:
@@ -31,7 +32,8 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
-    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...).
+    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...). Shown for
+    # the syntax: a passing test prints no request, so no example can show the masking; the unit tests prove it.
     redactHeaders:
       - X-Api-Key
     hooks:

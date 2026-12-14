@@ -161,7 +161,8 @@ GetExamples_ExtendedNestedObject:
 
 GetUsers_ExplicitStrictAndOrdered:
   # `mode: strict` and `arrayOrder: ordered` are the defaults. Writing them says "compare exactly, in this
-  # order" even in a suite whose `matcher:` defaults in suite.config.yaml relax matching.
+  # order" even in a suite whose `matcher:` defaults in suite.config.yaml relax matching. This suite sets no
+  # default, so here they change nothing; the unit tests prove an explicit value beats a relaxed default.
   # The list is in the order the service returns it; a reordered response would fail this test.
   tags:
     - relaxed-matching
