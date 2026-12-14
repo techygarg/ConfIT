@@ -18,7 +18,7 @@ public interface IAuthTokenProvider
 }
 ```
 
-`TestHttpClient` calls `HeaderKey()` and `Token()` before each request and adds the result as a request header. Auth is suite-level and applies to every request without any per-test configuration.
+`TestHttpClient` calls `HeaderKey()` and `Token()` before each request and adds the result as a request header. Auth is suite-level and applies to every request without any per-test configuration. A test that sets that header itself in `api.request.headers` (a wrong token, to assert the `401`) is sent with its own value only.
 
 ---
 
@@ -82,11 +82,11 @@ auth:
   scope: "api:read"            # optional
 ```
 
-ConfIT sends a single `POST` to `tokenUrl` at provider construction time (suite startup) with a `grant_type=client_credentials` form body. The `access_token` field from the JSON response is cached and sent as `Authorization: Bearer <token>` on every subsequent request.
+ConfIT sends a single `POST` to `tokenUrl` at provider construction time (suite startup) with a `grant_type=client_credentials` form body. The `access_token` field from the JSON response is cached and sent as `Authorization: Bearer <token>` on every subsequent request. It is fetched **once**: `expires_in` is not read and the token is never refreshed, so a suite that runs longer than the token's lifetime gets `401`s near its end. Use a longer-lived client, or a custom `IAuthTokenProvider` (below) that refreshes.
 
 **Required fields**: `tokenUrl`, `clientId`, `clientSecret`. `scope` is optional — if omitted, no `scope` parameter is included in the token request.
 
-**Startup failure**: if the token endpoint returns a non-2xx response or is unreachable, the suite fails before the first test runs with a message naming the endpoint URL and HTTP status.
+**Startup failure**: if the token endpoint returns a non-2xx response or is unreachable, the suite fails before the first test runs with a message naming the endpoint URL, the HTTP status and the start of the response body (the endpoint's `error` / `error_description`). A `200` that is not JSON (a proxy's sign-in page) fails the same way.
 
 ---
 

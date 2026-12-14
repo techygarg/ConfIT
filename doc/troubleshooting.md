@@ -117,7 +117,7 @@ Hooks run once per **fixture instance**, and each test class that uses `IClassFi
 
 ### `api.request.timeoutMs … is larger than the HttpClient's own timeout`
 
-A per-attempt limit above the client's timeout (100 seconds unless you changed `HttpClient.Timeout`) could never take effect, so it is rejected before the request. Lower it, or raise `HttpClient.Timeout` in the fixture.
+A per-attempt limit above the client's timeout (100 seconds unless you changed `HttpClient.Timeout`) could never take effect, so it is rejected before the request. Lower it, or raise `HttpClient.Timeout` on the client you pass to `TestHttpClient` (manual wiring; the bootstrapper uses the default).
 
 ### `Failed after N attempts`
 

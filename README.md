@@ -89,7 +89,7 @@ Codex has its own manifest; more agents are added over time. The skills read the
 |---|---|
 | [Reading Failure Output](doc/failure-output.md) | Per-field failure messages, path notation, the request that failed, several failures in one run, retry exhaustion and timeouts, mock-check and hook failures, definition errors, suite summary table, debugging tips |
 | [Extending ConfIT](doc/extending-confit.md) | `ITestOutputLogger`, `ITestProcessor` / `ITestProcessorFactory` hooks, overriding `BaseTest` (`Verify`, `Execute`, `SaveApiResponse`) and `ConfITAssertionException`, custom semantic matchers, `IAuthTokenProvider` |
-| [Upgrading](doc/upgrading.md) | What changed for existing suites and projects in the next release, who is affected, and what to do |
+| [Upgrading](doc/upgrading.md) | Moving to 4.0.0: what changed for existing suites and projects, who is affected, and what to do |
 | [Troubleshooting](doc/troubleshooting.md) | Symptom → cause → fix for discovery, startup, mocks, hooks, retries, auth and environments |
 | [AI Agent Skills](doc/ai-skills.md) | `confit-suite-setup`, `confit-component-tests`, `confit-integration-tests` — plugin install, why authoring splits by persona, plus two standalone validation scripts |
 
@@ -125,5 +125,5 @@ Filter at runtime without changing code:
 
 ```bash
 TEST_TAGS=smoke dotnet test    # tag filter
-TEST_NAMES=ShouldCreateAUser dotnet test    # name filter
+TEST_NAMES=ShouldCreateAUser dotnet test    # name filter: needs filter.strategy: tests and envVariable: TEST_NAMES
 ```

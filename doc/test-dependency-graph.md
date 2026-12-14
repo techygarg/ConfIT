@@ -23,6 +23,7 @@ CreateUser:
         age: 30
     response:
       statusCode: 201
+      body: {}                 # the create call answers { id }, which the semantic matcher below claims
       extract:
         userId: $.body.id
       matcher:
@@ -55,6 +56,7 @@ GetUserById:
       "request": { "method": "POST", "path": "/api/user", "body": { "name": "Alice", "email": "alice@example.com", "age": 30 } },
       "response": {
         "statusCode": 201,
+        "body": {},
         "extract": { "userId": "$.body.id" },
         "matcher": { "semantic": { "id": "greaterThan(0)" } }
       }

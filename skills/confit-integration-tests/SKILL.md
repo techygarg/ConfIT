@@ -56,7 +56,8 @@ then `TEST_ENVIRONMENT`, then `default:`. Auth is a declarative `auth:` block pe
 bearer, OAuth2 client credentials, or API key — and every secret comes from `${ENV_VAR}`.
 
 Two things that bite in this mode specifically: auth is **suite-level**, applied to every request
-with no per-test override; and an OAuth2 token is fetched **once at startup and never refreshed**.
+unless a test sets the auth header itself (that value is sent alone); and an OAuth2 token is
+fetched **once at startup and never refreshed**.
 Details, and the auth-focused tests worth writing: `references/environments-and-auth.md`.
 
 ## Step 3 — Propose the matrix, confirm once

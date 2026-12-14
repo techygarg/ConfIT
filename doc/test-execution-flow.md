@@ -18,8 +18,8 @@ The service boots inside the test process. No network ports, no external process
 │     • Service uses InMemory DB / test config                 │
 │     • onStarted callback → seed test data (if provided)     │
 │                                                             │
-│  2. WireMock starts on MockServerUrl port                    │
-│     (managed by ConfIT per-test, not here)                   │
+│  2. WireMock: one server per test, on MockServerUrl         │
+│     (started with the test class instance, not here)        │
 └───────────────────────┬─────────────────────────────────────┘
                         │
               ┌─────────▼──────────────────────────────────┐

@@ -2,7 +2,7 @@
 
 Component tests run the service under test in-process, but real services still call external dependencies. Without a way to stand in for those dependencies, the test would fail the moment it hits a live HTTP call. **Mock interactions** let you declare what those outbound calls look like and what each one should return — all inside the test definition file, without writing a line of C#.
 
-Under the hood ConfIT uses WireMock.Net. Before each test, ConfIT registers your declared interactions as stubs. When the service makes an outbound request that matches a stub, WireMock returns the configured response. When the test ends, the stubs are cleared.
+Under the hood ConfIT uses WireMock.Net. Each test gets its own server on `mock.url`, started with the test's class instance, and ConfIT registers your declared interactions on it as stubs. When the service makes an outbound request that matches a stub, WireMock returns the configured response. When the test ends, the server stops (a class that overrides `Dispose` must call `base.Dispose()`). Two test classes that share `mock.url` must not run in parallel; see [Several test classes in one run](./suite-setup.md#several-test-classes-in-one-run).
 
 ---
 
@@ -54,10 +54,10 @@ The `request` object inside each interaction describes the inbound call that Wir
 | Field | Type | Description |
 |---|---|---|
 | `method` | string | HTTP method — `GET`, `POST`, `PUT`, `PATCH`, or `DELETE` |
-| `path` | string | Exact URL path |
+| `path` | string | URL path, matched exactly. A query written here (`/api/demo?email=a@b.c`) is matched as `params` (a key in both takes the `params` value; a repeated key is an error) |
 | `params` | object | Query string parameters — key/value pairs, all matched exactly |
 | `headers` | object | Request headers — key/value pairs, all matched exactly |
-| `body` | object | Request body — matched structurally (partial, order-insensitive) |
+| `body` | object | Request body — the call's whole body must equal it (key order aside): a field the call has and the stub lacks, or a value in different case, is no match. Omit `body` to accept any |
 | `bodyFromFile` | string | Load the match body from a file — see [test-file-format.md](./test-file-format.md) |
 
 **`method` and `path` are always required.** All other fields narrow the match further — WireMock only fires the stub when every declared field matches the incoming request.
@@ -230,7 +230,7 @@ A component test normally asserts what the service *answered*. `verify` asserts 
 - `body` and `headers` narrow *which calls are counted*: only calls that matched the stub **and** carry them (the body is matched the same way a stub's request body is). The stub can answer many calls while the test asserts how many carried a particular body.
 - A wrong count fails the test with the stub named and both numbers: `Mock call count for GET /api/demo: expected 2 calls, got 1`. The mock checks join the status, header and body failures in the **one** failure list, so a single run reports everything wrong.
 - The checks run **once, after the last attempt**: with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) the calls of every attempt are counted together, so a retry can never be used to reach a `verify` count.
-- `verify` and `strict` need the suite's mock server to record the calls. In a suite without one (no `mock.url`), a test that uses either fails before its request: `CreateUser: verify checks the calls the service makes, but the suite has no mock server to record them; …`. Plain stubs are still ignored there, as before, so one test file can serve a component and an integration suite.
+- `verify` and `strict` need the suite's mock server to record the calls. In a suite without one (no `mock.url`), a test that uses either fails before its request: `CreateUser: verify checks the calls the service makes, but the suite has no mock server to record them; …`. Plain stubs are still ignored there, as before; `tools/check-testcases.py` reports any `mock:` block in such a suite.
 
 📄 Live example: [`User.ComponentTests/TestCase/15-mock-verification.yaml`](../example/User.ComponentTests/TestCase/15-mock-verification.yaml) — `CreateUser_VerifyCountRestrictedToABody`
 

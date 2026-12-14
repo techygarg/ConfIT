@@ -55,6 +55,7 @@ The core of every test: what request to send and what response to expect.
 |---|---|---|
 | `method` | ✅ | HTTP verb — `GET`, `POST`, `PUT`, `PATCH`, `DELETE` |
 | `path` | ✅ | Request path. May carry its own query string. Supports `{{varName}}` injection. |
+| | | A `body` is sent with POST, PUT and PATCH only; a GET or DELETE goes without one. |
 | `body` | — | Inline JSON request body |
 | `bodyFromFile` | — | Load request body from a file in `RequestBodyFolder` |
 | `override` | — | Deep-merge on top of `bodyFromFile` (per-test variation) |
@@ -121,15 +122,19 @@ response:
 - **`Content-Type`**: an expectation without parameters (`application/json`) matches the media type of `application/json; charset=utf-8`; one with parameters must match in full.
 - **A header you do not list is never checked**: `Date`, `Server` and the like cannot fail a test that does not mention them.
 - **`matcher.headers.pattern` and `.semantic`** validate a header by shape; a header named there is checked by that rule alone, even if `headers:` also lists it. A rule for a header the response lacks fails as missing. Header values are text, so numeric matchers (`greaterThan`) do not apply.
-- `extract` of `$.headers.*` is unchanged: names lower-cased, the first value.
+- `extract` of `$.headers.*` is unchanged: names lower-cased, the first value. An `extract` path must select one value; one that selects several (`items[*].id`) fails naming the variable, the path and the count.
 
 > **Upgrading:** `api.response.headers` was accepted but never compared before. A suite that lists headers it never verified will now fail where those headers differ.
 
 📄 Live example: [`User.IntegrationTests/TestCase/12-response-headers.yaml`](../example/User.IntegrationTests/TestCase/12-response-headers.yaml)
 
+### How `path` joins `api.url`
+
+`path` is resolved against the suite's `api.url` the way a browser resolves a link: a `path` that starts with `/` replaces whatever path `api.url` has. With `url: https://gw.example.com/api/v1`, `path: /users` goes to `https://gw.example.com/users`. To keep a base path, end `api.url` with `/` and write paths without the leading `/` (`url: https://gw.example.com/api/v1/`, `path: users`), or put the whole path in every test.
+
 ### `bodyFromFile` and `override`
 
-`bodyFromFile` loads a JSON file from the configured folder and sets it as the body. `override` deep-merges on top — use it to share a base fixture across tests while changing a field or two per test.
+`bodyFromFile` loads a JSON file from the configured folder and sets it as the body. `override` deep-merges on top — use it to share a base fixture across tests while changing a field or two per test. Two merge rules to know: a `null` in `override` leaves the file's value as it is (it cannot remove or null a field), and an array in `override` is **appended** to the file's array, not swapped for it. To change a list or clear a field, use a separate fixture file or write the body in full.
 
 ```json
 "request": {
@@ -254,7 +259,7 @@ A `204` only proves the status, so follow a delete with a read that proves it ha
 
 ## `graphql`
 
-An alternative to `body` for GraphQL endpoints — declare `query` (or `queryFromFile`) and `variables`, and ConfIT composes the `{ query, variables, operationName }` envelope, defaults `method` to `POST`, and sets `Content-Type: application/json`.
+An alternative to `body` for GraphQL endpoints — declare `query` (or `queryFromFile`) and `variables`, and ConfIT composes the `{ query, variables, operationName }` envelope, defaults `method` to `POST`, and sends it as JSON.
 
 ```json
 "request": {
@@ -311,13 +316,13 @@ Three more keys check and shape what the service does with its dependencies — 
 
 ## `tags`
 
-Tag a test with one or more labels. At runtime, `TEST_TAGS` env var filters tests by tag — only tests whose tags intersect the env var value will run. Untagged tests always run when no filter is active.
+Tag a test with one or more labels. At runtime, `TEST_TAGS` env var filters tests by tag — only tests whose tags intersect the env var value will run. A test without tags runs only when the filter variable is unset or empty: with one set, it is skipped.
 
 ```json
 "tags": ["smoke", "user"]
 ```
 
-Tests without tags run regardless of `TEST_TAGS`. Tests with tags are skipped if none of their tags appear in `TEST_TAGS`.
+With `TEST_TAGS` set, a test runs only if one of its tags is listed: a test **without** tags is skipped too. With it unset or empty, every test runs.
 
 See [Test Filtering](./test-filtering.md) for the full reference.
 

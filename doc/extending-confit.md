@@ -73,7 +73,7 @@ public interface ITestProcessor
 
 public interface ITestProcessorFactory
 {
-    ITestProcessor GetTestProcessor(string testName);
+    ITestProcessor? GetTestProcessor(string testName);
 }
 ```
 
@@ -119,7 +119,7 @@ public class TestProcessorFactory : ITestProcessorFactory
 
     public TestProcessorFactory(SuiteConfig config) => _config = config;
 
-    public ITestProcessor GetTestProcessor(string testName) => testName switch
+    public ITestProcessor? GetTestProcessor(string testName) => testName switch
     {
         "ShouldCreateASignedOrder" => new SignedRequestProcessor(),
         "ShouldAuditUserCreation"  => new AuditWriterProcessor(_config),
@@ -171,7 +171,7 @@ Your test class derives from `BaseTest`, so it can change how a test runs by ove
 |---|---|---|---|
 | `Execute(string testName, JToken test, string? sourceFile)` | once per test, from your `[Theory]` | loads the test's body files, then calls the `TestCase` overload | wrap every test: time it, log around it, run extra setup |
 | `Execute(string testName, TestCase testCase, string? sourceFile)` | once per test, after its files are loaded | skips the test (cleanup of a file that did not run, an unmet `depends:`, the filter), otherwise runs the pipeline | add a skip rule, or inspect the resolved `TestCase` |
-| `Verify(HttpResponseMessage response, JToken actual, JToken expected, TestApi testApi)` | once per attempt: once for a normal test, up to `attempts` times with `api.retry` | checks the status, the listed headers, the assertions and the body, and throws one `ConfITAssertionException` listing every failure | add a check ConfIT can't express, or replace the verdict |
+| `Verify(HttpResponseMessage response, JToken actual, JToken expected, TestApi testApi)` — `expected` is null when the test omits `body` | once per attempt: once for a normal test, up to `attempts` times with `api.retry` | checks the status, the listed headers, the assertions and the body, and throws one `ConfITAssertionException` listing every failure | add a check ConfIT can't express, or replace the verdict |
 | `SaveApiResponse(string folder, string testName, JToken response)` | once, after a test passed | writes `<testname>.json`, `.txt` or `.xml` under the configured response folder; nothing for an empty body or when no folder is set | redirect or redact the saved responses |
 | `Dispose()` | when the fixture is disposed | disposes the mock server | release your own resources (call `base.Dispose()`) |
 

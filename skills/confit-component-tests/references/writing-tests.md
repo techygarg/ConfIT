@@ -36,8 +36,8 @@ Two consequences:
 | `mock.interactions` | component only — see `mock-discovery.md` |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
 | `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value. On a `mock` interaction `params` is matched against the service's outbound call instead — see `mock-discovery.md` |
-| `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `headers`, `matcher`, `extract` |
-| `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher) |
+| `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `bodyText` (the raw text, exactly), `headers`, `matcher`, `extract` |
+| `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher), `assert` (list of `{ path, <operator>: <operand> }` over `$.body`, `$.bodyText`, `$.headers`, `$.statusCode`), `headers` (`pattern` / `semantic` for header values), `mode` (`strict` / `subset`), `arrayOrder` (`ordered` / `any`) |
 | `api.response.headers` | headers to compare with the response: names ignore case, `Content-Type` without parameters compares the media type, `~` asserts the header is absent. `matcher.headers.pattern` / `.semantic` validate a header by shape. Unlisted headers are never checked |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
 | `{{var}}` | injects an extracted value into path, body, headers, params, mock bodies |
@@ -53,8 +53,10 @@ Work down; stop at the first line that applies.
 1. **Is the value deterministic?** Put the literal in `body`. In component mode state is fresh
    each run, so this covers far more than people expect — assert the real `name`, `email`, `age`.
 2. **Does a built-in `semantic` matcher describe it?** Use it:
-   `isUuid`, `isIsoDate`, `isIsoDateTime`, `isEmail`, `isNull`, `isNotNull`, `isEmpty`,
-   `isNotEmpty`, `greaterThan(n)`, `lessThan(n)`, `hasLength(n)`, `hasLength(min,max)`.
+   `isUuid`, `isIsoDate`, `isIsoDateTime`, `isEmail`, `isUrl`, `isBoolean`, `isNull`, `isNotNull`,
+   `isEmpty`, `isNotEmpty`, `greaterThan(n)`, `lessThan(n)`, `hasLength(n)`, `hasLength(min,max)`,
+   `contains(x)`, `startsWith(x)`, `oneOf(a,b)`. For a comparison, a count or a header value use
+   `matcher.assert` (`gt`, `in`, `count`, `matches`, ...).
 3. **Is the format specific to this system?** `pattern` with an anchored regex.
 4. **Does the same domain assertion repeat?** Register a custom matcher in the fixture and give it
    a name. That is C# in the *test* project, which the developer owns.
@@ -63,7 +65,7 @@ Work down; stop at the first line that applies.
 `ignore` is the weakest option — an ignored field is an untested field. Use it for values that
 carry no meaning to the test, not merely for values that change.
 
-`semantic` paths do **not** support wildcards or array indexes. `ignore` and `pattern` accept a
+`semantic` paths take an array index (`items[0]`) but **not** a wildcard. `ignore` and `pattern` accept a
 `*` segment to reach across array elements (`errors__*__path`), but never as the final segment.
 Depth: `doc/matchers-and-patterns.md`.
 

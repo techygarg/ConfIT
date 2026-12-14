@@ -1,10 +1,10 @@
 # Upgrading
 
-Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Ten changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
+Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Eleven changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
 
-Entries are grouped under the release that ships them. The changes below are the next release; the version number is decided at release time, and this heading takes it. The full list of additions is in the [CHANGELOG](https://github.com/techygarg/ConfIT/blob/main/CHANGELOG.md).
+Entries are grouped under the release that ships them. The changes below are in 4.0.0, a major version because of them. The full list of additions is in the [CHANGELOG](https://github.com/techygarg/ConfIT/blob/main/CHANGELOG.md).
 
-**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the ten entries below, not a regression.
+**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the eleven entries below, not a regression.
 
 | If your suite… | Read |
 |---|---|
@@ -18,8 +18,9 @@ Entries are grouped under the release that ships them. The changes below are the
 | registers custom matchers | [Five names are now built in](#five-matcher-names-are-now-built-in) |
 | has mock stubs that set a `Content-Type` | [A stub's own `Content-Type` is honoured](#a-stubs-own-content-type-is-honoured) |
 | overrides `BaseTest.Verify` or uses `api.retry` with an `ITestProcessor` | [`After` and retried tests](#after-runs-after-verification-in-a-retried-test-that-passes-early) |
+| writes booleans in params or headers, filters by an environment variable, sets a request `Content-Type` or auth header, uses `verify` without a mock server, puts `{{` in a regex, mocks GraphQL, or calls `ResultMatcher` directly | [Smaller changes](#smaller-changes) |
 
-## Next release
+## 4.0.0 (upgrading from 3.x)
 
 ### FluentAssertions is no longer brought in
 
@@ -125,3 +126,25 @@ See [Text and XML stubs](./mock-interactions.md#text-and-xml-stubs).
 **What to do.** Nothing for tests without `retry`. If a processor edits the body to make verification pass, do not combine it with `retry`.
 
 See [Imperative hooks around each test](./extending-confit.md#imperative-hooks-around-each-test--itestprocessor-and-itestprocessorfactory) and [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts).
+
+### Smaller changes
+
+**Affects** only a suite that does one of the things below; each is a line of text or configuration to check.
+
+- **Booleans are sent as written.** `params: { active: true }`, a header `X-Flag: true`, an expected response header `true` and a boolean `{{variable}}` inside a string are now the text `true` / `false`. They were .NET's `True` / `False`. Nothing to do, unless the service expected the capitalised form.
+- **An empty filter variable runs every test.** `TEST_TAGS=` (set but empty, as a CI input left blank) used to skip every test; it now filters nothing, like an unset variable. Spaces around each tag or name are ignored.
+- **A request `Content-Type` is sent.** A `Content-Type` in `api.request.headers` used to be dropped, so the body always went as `application/json`. It is now the body's content type.
+- **`verify` and `mock.strict` need a mock server.** In a suite without one (no `mock.url`) they used to check nothing; the test now fails before its request. Remove them, or configure the mock server.
+- **Matcher values take `{{variables}}`.** `matcher.pattern` regexes, `matcher.semantic` parameters and `matcher.headers` values are now injected, so a literal `{{` in a regex refers to a variable. Escape it as `\{\{`.
+- **`{{$name}}` is always a generator.** A value that contains `{{$` followed by an unknown name now fails with `InvalidGeneratorException`, naming the supported generators.
+- **`ResultMatcher.MatchResponseBody`, called directly,** no longer changes the bodies it is given, and judges the `matcher.assert` entries on `$.body` (a malformed one throws `ArgumentException`).
+- **A test's own auth header is sent alone.** A test that set the auth provider's header (usually `Authorization`) in `api.request.headers` used to send both values joined; it now sends its own. Nothing to do, unless a test relied on the joined value.
+- **GraphQL requests no longer get a `Content-Type` header.** The body still goes as `application/json; charset=utf-8`. A GraphQL mock stub no longer requires that header, so it now matches calls it missed before.
+- **URLs in `suite.config.yaml` are checked.** An `api.url`, `mock.url` or `readiness.url` without `http://` or `https://` now fails when the config loads, naming the key; it failed later before, without naming it.
+- **Mock stubs.** A query in a stub's `path` is now matched (as `params`); it never matched before, so a stub that silently missed may now answer. A number or boolean stub `body` is sent as JSON (`true`), not .NET's `True`.
+- **`isIsoDate` and `isIsoDateTime` require the ISO shape.** A date text in another format (`Sun, 31 May 2026 10:00:00 GMT`, `2026-05-31 10:00:00 UTC`) used to pass because it contained a `T`; it now fails. Use `pattern` for such a format.
+- **`extract` selects one value.** A path that selects several used to fail with Newtonsoft's `Path returned multiple tokens`; it now names the variable and the path. Nothing passes that failed before.
+- **`ITestProcessorFactory.GetTestProcessor` returns `ITestProcessor?`.** It always could return null (no processor for that test); the signature now says so. An implementation compiles unchanged; code that calls the factory itself and uses the result directly gets a nullable warning (CS8602).
+- **Definition mistakes fail before the request.** A `semantic` path with a `*` segment (`items__*__id`), an `extract` or `semantic` path that is not valid JSONPath, and a `greaterThan`, `lessThan` or `hasLength` parameter that is not a number now fail before the request, naming the key. Most failed at run time already; a `*` in a `semantic` path used to work by accident when the array held exactly one element — address it as `items[0]`, or use `pattern`.
+- **`depends` is a list.** `depends: CreateUser` fails at load naming the test; write `depends: [CreateUser]`. It failed before too, with an unhelpful message.
+- **`tools/check-testcases.py` no longer reports unregistered files.** Run `tools/verify-suite.sh` for that.

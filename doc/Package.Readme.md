@@ -4,6 +4,16 @@ ConfIT is a .NET library for declarative API integration testing. Tests are defi
 
 ---
 
+## Install
+
+```bash
+dotnet add package ConfIT
+```
+
+ConfIT targets .NET 9 and .NET 10, and its test classes are built on xUnit v2 (`[Theory]` / `[MemberData]`). Start with [Suite setup](https://github.com/techygarg/ConfIT/blob/main/doc/suite-setup.md). The package copies `TestCase/**` and `suite.config.yaml` to the build output by itself. Upgrading from 3.x? Read [Upgrading](https://github.com/techygarg/ConfIT/blob/main/doc/upgrading.md): ConfIT no longer brings in FluentAssertions.
+
+---
+
 ## Philosophy
 
 Most API test suites consist of the same four things repeated: build a request, send it, assert the response, clean up. Writing that in C# for every test produces hundreds of lines of code that say the same thing differently. It is hard to scan, hard to contribute to, and easy to get wrong.

@@ -183,7 +183,7 @@ public class TestSuiteFixture : IDisposable
 }
 ```
 
-`ForCommand` blocks until the readiness probe passes (or throws `AppLauncherException` on timeout or premature exit). `Dispose` shuts down the process, waits for port release, then prints the suite summary.
+`ForCommand` blocks until the readiness probe passes (or throws `AppLauncherException` on timeout or premature exit). `Dispose` runs the teardown hook, prints the suite summary, then shuts down the process and waits for port release. A start that fails (readiness timeout, early exit) is stopped the same way, `stopCommand` included, and the error shows the app's last output lines.
 
 There is no `TestSuiteInitializer`, no `InitializeDb`, and no reference to `User.Api` anywhere in the fixture or project file.
 

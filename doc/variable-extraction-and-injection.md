@@ -32,6 +32,8 @@ Add an `extract` block inside the `response` section of any test. Each entry map
     },
     "response": {
       "statusCode": 201,
+      "body": {},
+      "matcher": { "mode": "subset" },
       "extract": {
         "userId":    "$.body.id",
         "userEmail": "$.body.email"
@@ -215,6 +217,7 @@ CreateUser:
   api:
     response:
       statusCode: 201
+      body: {}                     # fields the matcher below claims leave the comparison; a JSON reply needs a body
       extract:
         userId: $.body.id
       matcher:

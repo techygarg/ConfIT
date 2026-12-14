@@ -112,8 +112,8 @@ mock:
       response: { statusCode: 200, body: *valid }
 ```
 
-Body matching is structural and order-insensitive, so a partial body is a legitimate narrowing
-tool. `Content-Type: application/json` is added to every mock response automatically.
+Body matching is structural and ignores key order, but it is whole: the stub's `body` must equal
+everything the service sends, so list every field or leave `body` out to accept any. `Content-Type: application/json` is added to every mock response automatically.
 
 ---
 

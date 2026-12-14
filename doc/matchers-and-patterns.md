@@ -140,7 +140,7 @@ If a field listed under `semantic` is absent from the actual response, the test 
 |---|---|
 | `isUuid` | RFC 4122 UUID — `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx` (case-insensitive) |
 | `isIsoDate` | Date only — `yyyy-MM-dd`, or a date-time at midnight as a .NET date-only value is written (`2026-05-31T00:00:00`) |
-| `isIsoDateTime` | ISO 8601 datetime — with or without timezone (`Z` or `+HH:mm`) |
+| `isIsoDateTime` | ISO 8601 / RFC 3339 datetime: `yyyy-MM-ddTHH:mm`, optional seconds and fraction, optional `Z` or an offset (`+05:30`, `+0530`, `+05`); `t` and `z` may be lower case. Other date texts (`Sun, 31 May 2026 10:00:00 GMT`, a space instead of `T`) fail |
 | `isEmail` | Email address format — `local@domain.tld` |
 
 ```json
@@ -407,7 +407,9 @@ matcher:
 - **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
 - **With `api.retry`, a failed assertion sends the request again.** The assertions are part of the verification a retried test repeats until it passes, so they work as the poll condition — see [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts) and [Test work that settles later](./testing-asynchronous-work.md).
 - `$.bodyText` is the raw response text of any body kind; an XML body is converted to JSON first (leaves are strings, see [Non-JSON responses](./test-file-format.md#non-json-responses)).
-- A date-like text in a JSON body arrives as a date; assert it with the `isIsoDateTime` matcher or a `pattern`, not with the text operators.
+- A date-like text stays text, so `startsWith`, `contains` and `matches` work on it as on any string; `isIsoDateTime` checks its shape.
+- **Numbers are compared as numbers**; two whole numbers exactly, however large (an id above 2^53 is not rounded). A text operator or a `pattern` sees a number's shortest form: `12.50` in the response is `12.5`, `10.0` is `10`.
+- **`$.headers.<name>` holds the header's first value.** A header .NET splits into several values (`Vary: Accept, Accept-Encoding`, `Cache-Control`) is the first one here; `api.response.headers` compares all of them joined with `", "`.
 
 📄 Live example: [`User.IntegrationTests/TestCase/14-assertions.yaml`](../example/User.IntegrationTests/TestCase/14-assertions.yaml)
 
@@ -492,8 +494,7 @@ _suite = SuiteBootstrapper.ForIntegration("suite.config.yaml",
             token.Value<string>()?.StartsWith("DOM-") == true
                 ? null
                 : "Expected domain ID format DOM-{n}"
-    }
-};
+    });
 ```
 
 **Usage in DSL:**

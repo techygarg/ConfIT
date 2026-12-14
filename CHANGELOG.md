@@ -6,7 +6,23 @@ ConfIT uses [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [4.0.0] — unreleased
+
+A major version: most of this release is new capability that a suite which does not use it never notices, but some
+changes alter what an existing suite or project does. Each one, who it affects and what to do, is in
+[Upgrading](doc/upgrading.md). In short:
+
+- **Your C# may need a change.** ConfIT no longer brings in FluentAssertions (add your own reference if your tests call
+  `.Should()`), and a failed check is a `ConfITAssertionException`, not a FluentAssertions exception.
+- **A suite that passed can now fail**, because something that was silently ignored is now done: `api.response.headers`
+  are compared, `api.request.params` are sent, an omitted `body` expects an empty response, `verify` and `strict` need a
+  mock server, `isIsoDate` / `isIsoDateTime` require the ISO shape, and a test's own auth header is sent alone.
+- **Values arrive as written:** dates stay text, booleans are `true` (not `True`), and a `text/*` scalar is text.
+- **New reserved names:** a test named `teardown` fails when its file loads, a custom matcher named `contains`,
+  `startsWith`, `oneOf`, `isUrl` or `isBoolean` fails when the suite starts, and a `{{$…}}` that is not a generator
+  fails before the test's request.
+- **Earlier, clearer errors:** many mistakes that failed mid-run, or passed unchecked, now fail at load or before the
+  request, naming the key and the fix.
 
 ### Added
 
@@ -101,6 +117,24 @@ ConfIT uses [Semantic Versioning](https://semver.org/).
   - **Direct calls to `ResultMatcher.MatchResponseBody`:** they now judge the `matcher.assert` entries on `$.body` themselves. Before, those values were taken out of the comparison without being checked. Entries on the status or the headers still need the test pipeline.
   - **Spaces inside braces:** `{{ name }}` and `{{ $uuid }}` now resolve like `{{name}}` and `{{$uuid}}`. Before, they failed as an undefined variable, and `tools/check-testcases.py` reported the generator form as unsupported.
   - **Semantic `contains` on arrays:** `contains(5)` and `contains(true)` now find the number or boolean in an array, as `oneOf` does.
+  - **Booleans are sent as written:** a YAML `true` in `params`, a request or expected header, or a boolean `{{variable}}` inside a string was sent and compared as `True`. It is now `true`.
+  - **An empty filter variable filters nothing:** `TEST_TAGS=` (set but empty) skipped every test and the run stayed green. It now runs every test, like an unset variable, and spaces around tags and names are ignored.
+  - **A request `Content-Type` is sent:** a `Content-Type` in `api.request.headers` was dropped and the body went as `application/json`; it is now the body's content type. A GraphQL request can set its own, as documented.
+  - **A failed startup stops what it started:** when the OAuth2 token request (`ForCommand`) or `onStarted` (`ForComponent`) failed, the launched application or in-process host was left running, holding its port for the next run. It is now stopped first.
+  - **Clear errors for an incomplete test:** a test with no `api` block, a request or stub with no `method`, and `depends` written as one name failed with a null reference or an unrelated message. Each now names the test (or `mock.interactions[n]`) and the missing key.
+  - **A test's own auth header wins:** a test that set `Authorization` (or the provider's header) in `api.request.headers` was sent with both values joined, so a wrong-token test could not be written. Its own value is now sent alone.
+  - **An empty `TEST_ENVIRONMENT` uses `default:`:** a set but empty variable (or `environment: ""`) failed with `No environment ''`. It now falls through to the next source, and an unknown name lists the environments that exist.
+  - **Mock stubs:** a query string written in a stub's `path` (`/api/demo?email=a@b.c`) never matched; it is now matched as `params`. A GraphQL stub no longer requires an exact `Content-Type: application/json`, which a client adding `; charset=utf-8` never sent. A number or boolean stub `body` is written as JSON (`true`, not `True`).
+  - **AppLauncher:** a start that fails is stopped like a disposed one (the `stopCommand`, the grace period, the port wait), not only by a tree kill, and a readiness timeout shows the app's last output. `readiness.intervalMs: -1` slept forever; `timeoutSeconds` below 1 and a negative `intervalMs` are now rejected.
+  - **Clearer startup errors:** an `api.url`, `mock.url` or `readiness.url` that is not an absolute http(s) URL fails when the config loads, naming the key. A failed OAuth2 token request shows the endpoint's error (`invalid_client`), and a `200` that is not JSON names the URL. A YAML test file that holds no tests (empty, comments only, a list) names the file.
+  - **Matching:** `gt`/`gte`/`lt`/`lte` compare two whole numbers exactly (an id above 2^53 was rounded to its neighbour); `isIsoDate`/`isIsoDateTime` require the ISO 8601 shape (RFC 1123 text containing a `T`, as in `GMT`, passed); `greaterThan`/`lessThan` on a float beyond `decimal` (`1e300`) is a result, not an `OverflowException`; `ignore` and `pattern` find a field under a parent whose name has a space or a dot (`user profile__id` silently matched nothing, so a `pattern` there passed); a body field named `_t` that differs is reported instead of an empty failure.
+  - **`extract`** of a path that selects several values names the variable, the path and the count, instead of Newtonsoft's `Path returned multiple tokens`.
+  - **Round-2 follow-ups:** a stub path query with `+` matches the space it encodes and a repeated key is an error; a stub's name in failure messages shows one query; a 200 OAuth2 response that is not JSON is described, never echoed (it can be a form-encoded token); an auth header the test leaves empty no longer switches auth off; `mock.url` may use a wildcard host (`http://*:8888`) and an in-process `api.url` is not URL-checked; a `default:` that is not a name is reported as undetermined; a failed launch whose process already exited does not run the stop command.
+  - **Several test classes in one run:** each test starts its own mock server on `mock.url`, so two classes running in parallel collide on the port. That failed after WireMock's 10 s start timeout with a raw bind error; it now fails at once, naming the URL and the fix (one xUnit collection). Each test's console block is written in one piece, so parallel tests no longer interleave their lines. `doc/suite-setup.md` now says how to split a suite over classes (unique test names, one collection fixture, `base.Dispose()`).
+  - **Startup and definition checks:** a custom matcher that reuses a built-in name now fails when the suite starts, as the upgrade notes said (it failed inside each test with a `semantic` block); a mock stub with no `path` names the interaction; an ordinary test may not set the `$teardown` marker; numeric checks on an integer beyond `long` compare instead of throwing; `isIsoDateTime` accepts RFC 3339's lower-case `t` and `z`.
+  - **Package:** the NuGet package carries a description, license (MIT), project URL, tags and the XML documentation, and its page says how to install it.
+  - **Errors that say what to fix:** a JSON test file that does not parse names the file; a missing or malformed `bodyFromFile` / `graphql.queryFromFile` names the key, the file and the folder; an `extract` path with bad syntax, a `semantic` path with a `*` or bad syntax, and a bad `greaterThan` / `lessThan` / `hasLength` parameter fail before the request (they failed after it, or looked like an ordinary assertion failure); an unknown semantic matcher lists the valid names; a value of the wrong type in a test or in `suite.config.yaml` names the test or file and the key; an undefined `{{variable}}` lists the known ones; a prerequisite that has not run says why; `ForComponent` on a `command`-mode config names `ForCommand`; an unsupported stub method names the interaction.
+  - **`tools/check-testcases.py` agrees with the library:** teardown steps no longer draw a "no tags" warning (they ignore the filter), any assert path starting with `$` is accepted (one outside the response document is a warning), `exists` on a path selecting several values needs no `each`, an omitted `body` with `assert` or `semantic` is no longer flagged, and `depends` written as one name is an error.
 
 - **`{{variables}}` reach every matcher value** — they were injected into `assert` operands only, so `contains({{name}})` looked for the literal text `{{name}}`. `matcher.semantic` parameters, `matcher.pattern` regexes and `matcher.headers` values are now injected too.
 

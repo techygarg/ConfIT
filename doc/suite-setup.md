@@ -77,7 +77,7 @@ integration:
 
   qa:
     api:
-      url: ${QA_API_URL}
+      url: ${QA_API_URL}            # an absolute http(s) URL; checked when the config loads
     auth:
       type: bearer
       token: ${QA_API_TOKEN}
@@ -365,7 +365,7 @@ public class TestSuiteFixture : IDisposable
     public TestSuiteFixture()
     {
         var cfg = SuiteConfiguration.LoadComponent("suite.config.yaml");
-        var initializer = new TestSuiteInitializer<Startup>(cfg.Startup.Settings!);
+        var initializer = new TestSuiteInitializer<Startup>(cfg.Startup.Settings!, authTokenProvider: cfg.ToAuthTokenProvider());
 
         // Project-specific: seed the database via DI
         using var scope = initializer.Services.CreateScope();
@@ -405,7 +405,7 @@ public class TestSuiteFixture : IDisposable
 }
 ```
 
-`SuiteConfiguration.LoadComponent` reads the `component` section, validates all keys, and resolves `${ENV_VAR}` tokens. `SuiteConfiguration.LoadIntegration` reads the `integration` section and selects the active environment by checking, in order: the `environment` argument, the `TEST_ENVIRONMENT` env var, the `default` key in the file.
+`SuiteConfiguration.LoadComponent` reads the `component` section, validates all keys, and resolves `${ENV_VAR}` tokens. `SuiteConfiguration.LoadIntegration` reads the `integration` section and selects the active environment by checking, in order: the `environment` argument, the `TEST_ENVIRONMENT` env var, the `default` key in the file. An empty or blank value counts as not set, so the next one is used; a name the file does not have fails, listing the environments it does.
 
 ### `SuiteConfig` properties
 
@@ -423,7 +423,7 @@ public class TestSuiteFixture : IDisposable
 
 ### `TestSuiteInitializer`
 
-`TestSuiteInitializer<TProgram>` boots the service in-process using ASP.NET Core's `WebApplicationFactory`. Pass the app's `Startup` or `Program` class as the type argument.
+`TestSuiteInitializer<TProgram>` boots the service in-process using ASP.NET Core's `WebApplicationFactory`. Pass the app's `Startup` or `Program` class as the type argument; with minimal hosting, make the generated `Program` visible to the test project by adding `public partial class Program { }` to the app. The file named by `startup.settings` **replaces** the app's configuration sources (its own `appsettings.json`, environment variables and user secrets are not read), so it must hold every setting the app needs.
 
 ```csharp
 var initializer = new TestSuiteInitializer<Startup>(
@@ -484,6 +484,35 @@ public UserTests(TestSuiteFixture fixture, ITestOutputHelper output)
 ---
 
 ## Shared Concepts
+
+### Several test classes in one run
+
+xUnit runs test classes in parallel, and ConfIT keeps some things for the whole process, so a suite split over several classes follows three rules:
+
+- **Test names are unique across the run, not per class.** Results, `depends` and `{{Test.var}}` are keyed by name, and a value can be extracted under a name once. Two classes that run the same test file (one per environment, say) collide: give each its own folder, or run them in one class.
+- **One mock server per test, one port.** ConfIT starts a WireMock server on `mock.url` when a test's class instance is created and stops it when the instance is disposed. Two classes that share a `mock.url` must not run in parallel: put them in one collection (below). A test whose port is taken fails at once with `mock.url … is in use`, naming this fix. A class that overrides `Dispose` must call `base.Dispose()`, or the port stays taken.
+- **Share one fixture.** A hook runs once per fixture instance, and a collection runs its classes one after another. Put the classes in one xUnit collection with a collection fixture; each class takes the fixture in its constructor and drops `IClassFixture<>`, which would build a fixture (and run the hooks) per class again:
+
+```csharp
+[CollectionDefinition("Suite")]
+public class SuiteCollection : ICollectionFixture<TestSuiteFixture> { }
+
+[Collection("Suite")]
+public class UserTests(TestSuiteFixture fixture, ITestOutputHelper output)
+    : BaseTest(fixture.Context, new TestOutputLogger(output))
+{
+    public static IEnumerable<object[]> TestCases => TestReader.GetTestsForAFolder("TestCase/User");
+
+    [Theory, MemberData(nameof(TestCases))]
+    public Task ExecuteTest(string testName, JToken test, string sourceFile) => Execute(testName, test, sourceFile);
+}
+
+[Collection("Suite")]
+public class OrderTests(TestSuiteFixture fixture, ITestOutputHelper output)
+    : BaseTest(fixture.Context, new TestOutputLogger(output)) { /* the same, over TestCase/Order */ }
+```
+
+Classes in one collection run one after another, which also keeps the service's data from one class out of another's way.
 
 ### `TestFilter`
 

@@ -51,19 +51,24 @@ ConfIT adds the `Bearer ` prefix for bearer and OAuth2; do not include it in the
 
 ### Two constraints that shape what you can test
 
-**Auth is suite-level.** The provider is asked for a token before every request, and there is no
-per-test override in the DSL.
+**Auth is suite-level.** The provider is asked for a token before every request.
 
-**A per-test `Authorization` header does not replace it — both are sent.** Headers declared on a
-test are added first, then the provider's header is appended to the same header's value list:
+**A test that sets the auth header itself replaces it.** Put the header the provider uses (usually
+`Authorization`) in the test's `api.request.headers` and that value is sent alone, so a wrong or
+expired token on one test is how you assert the `401`:
 
+```yaml
+GetProfile_WithAnExpiredToken_IsRejected:
+  api:
+    request:
+      method: GET
+      path: /api/profile
+      headers: { Authorization: Bearer expired-token }
+    response: { statusCode: 401 }
 ```
-Authorization: Bearer per-test-bad-token, Bearer suite-level-token
-```
 
-So **you cannot write a 401 test by putting a bad token on one test** while the suite has auth
-configured. The server sees two credentials and will behave unpredictably. To test rejection
-paths, use an environment block with **no `auth:`**, and run those tests against it:
+A test cannot remove the header, though. To assert what happens with **no** credential at all,
+use an environment block with **no `auth:`**, and run those tests against it:
 
 ```yaml
   qa-noauth:

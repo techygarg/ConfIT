@@ -133,7 +133,7 @@ A mistake in the definition (an undefined variable, an unknown matcher or operat
 | the expectation can never hold | it asserts a value that changes on every attempt (a timestamp, a counter) | claim the field with a matcher (`isIsoDateTime`, `lessThan(n)`) or `ignore` it |
 | a POST created several records | `retry` re-sends the request, side effects included | poll with a GET; if a POST must be retried, make it idempotent (send a generated key from `vars`, which is injected once, so every attempt carries the same one) |
 | the test is slow although the work finishes quickly | `intervalMs` is large | lower it; the first attempt happens immediately |
-| `api.request.timeoutMs … is larger than the HttpClient's own timeout` | a limit the client would never reach | lower it, or raise `HttpClient.Timeout` in the fixture |
+| `api.request.timeoutMs … is larger than the HttpClient's own timeout` | a limit the client would never reach | lower it, or raise `HttpClient.Timeout` on the client you pass to `TestHttpClient` (manual wiring; the bootstrapper uses the default) |
 
 ## Where to read more
 
