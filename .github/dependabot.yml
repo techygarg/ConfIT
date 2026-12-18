@@ -1,0 +1,65 @@
+# Dependency update policy. The matching merge rules live in
+# .github/workflows/dependabot-auto-merge.yml - change the two together.
+#
+#   /website            weekly, one PR for all patch + minor bumps, merges itself when CI is green; major is manual
+#   /src/ConfIT         shipped to consumers: patch merges itself, minor and major are manual
+#   /test, /example     weekly, one PR for all patch + minor bumps, merges itself; major is manual
+#   github-actions      monthly, always manual (CI does not exercise the release or deploy workflows)
+#
+# Security updates are not grouped by `groups` below: Dependabot opens each one as its own PR and
+# the auto-merge workflow applies the same rules to it by directory and update type.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: build(deps)
+    groups:
+      website-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: nuget
+    directory: /src/ConfIT
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: build(deps)
+    ignore:
+      # Framework-matched: TestHost and friends stay on the major of the target framework (net9.0 / net10.0).
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: nuget
+    directories:
+      - /test/ConfIT.UnitTest
+      - /test/PackCheck/Consumer
+      - /example/*
+    schedule:
+      interval: weekly
+      day: monday
+    commit-message:
+      prefix: build(deps)
+    groups:
+      dotnet-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "Microsoft.*"
+        update-types: ["version-update:semver-major"]
+      # Held on 7.x on purpose: 8+ changed the licence.
+      - dependency-name: FluentAssertions
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: build(deps)
+    groups:
+      github-actions:
+        patterns: ["*"]
