@@ -111,7 +111,7 @@ The variable names are not library constants: each suite sets them with `filter.
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| FluentAssertions | 7.2.0 | Assertions in unit tests only (Apache-2.0; the library itself references no assertion library) |
+| FluentAssertions | 7.2.2 | Assertions in unit tests only (Apache-2.0; the library itself references no assertion library) |
 | JsonDiffPatch.Net | 2.5.0 | JSON structural diff in ResultMatcher |
 | Newtonsoft.Json | 13.0.4 | JSON parsing throughout |
 | WireMock.Net | 2.8.0 | HTTP mock server for component tests |
