@@ -1,0 +1,53 @@
+name: Website build
+
+# Builds the docs site on every pull request so a broken dependency bump is caught before it reaches
+# main (deploy-docs.yml builds only after the merge). The job always runs and reports, because a
+# required check that is skipped by a path filter never reports and would block unrelated PRs; it
+# decides inside whether the site could have changed.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  website:
+    name: Website build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - id: changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if git diff --name-only "origin/$BASE_REF"...HEAD \
+              | grep -qE '^(website/|doc/|\.github/workflows/(website-build|deploy-docs)\.yml$)'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "No website, doc or site-workflow change: nothing to build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.changes.outputs.build == 'true'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - if: steps.changes.outputs.build == 'true'
+        run: npm ci
+        working-directory: website
+
+      - if: steps.changes.outputs.build == 'true'
+        run: npm run build
+        working-directory: website
