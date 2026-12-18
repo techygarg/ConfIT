@@ -28,7 +28,15 @@ jobs:
           DIRECTORY: ${{ steps.meta.outputs.directory }}
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           GROUP: ${{ steps.meta.outputs.dependency-group }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          # fetch-metadata reports directory "/" for a NuGet PR that bumps several packages, so the
+          # NuGet rules read the directory from the branch Dependabot names after it
+          # (dependabot/nuget/<directory>/<dependency>). A branch that matches nothing stays manual.
+          if [ "$ECOSYSTEM" = "nuget" ]; then
+            DIRECTORY="/${HEAD_REF#dependabot/nuget/}"
+          fi
+
           eligible=false
           reason="no rule for ${ECOSYSTEM:-?} in ${DIRECTORY:-?}"
 
