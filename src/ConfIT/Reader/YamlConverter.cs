@@ -16,7 +16,7 @@ internal static class YamlConverter
     {
         var graph = Deserializer.Deserialize<object>(yaml);
         var json = JsonConvert.SerializeObject(graph);
-        return JObject.Parse(json);
+        return JsonText.ParseObject(json);
     }
 
     // Infers .NET types from unquoted YAML scalars so that integers, booleans, and

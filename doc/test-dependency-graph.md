@@ -23,6 +23,7 @@ CreateUser:
         age: 30
     response:
       statusCode: 201
+      body: {}                 # the create call answers { id }, which the semantic matcher below claims
       extract:
         userId: $.body.id
       matcher:
@@ -55,6 +56,7 @@ GetUserById:
       "request": { "method": "POST", "path": "/api/user", "body": { "name": "Alice", "email": "alice@example.com", "age": 30 } },
       "response": {
         "statusCode": 201,
+        "body": {},
         "extract": { "userId": "$.body.id" },
         "matcher": { "semantic": { "id": "greaterThan(0)" } }
       }
@@ -214,6 +216,39 @@ GetUserById:
 ```
 
 See [Variable Extraction + Injection](./variable-extraction-and-injection.md) for the full `extract` / `{{inject}}` reference.
+
+---
+
+## Cleanup steps and retried tests
+
+**A `teardown:` step can have `depends:` too.** It may name any test of the same file and any step defined **earlier** in the same `teardown:` block. A step whose prerequisite did not pass is skipped, never failed, which is what you want for cleanup: if nothing was created, there is nothing to remove.
+
+```yaml
+teardown:
+  DeleteUser_Cleanup:
+    depends: [CreateUser_ForTeardown]       # a test of this file
+    api: ...
+  GetUser_AfterCleanup:
+    depends: [DeleteUser_Cleanup]           # an earlier step
+    api: ...
+```
+
+A step that uses a variable nobody extracted is skipped for the same reason. See [`teardown`](./test-file-format.md#teardown).
+
+**A retried test counts once, by its final result.** A test with [`api.retry`](./test-file-format.md#retry-delays-and-timeouts) is one row. If it passes on any attempt, its dependents run; if it uses up its attempts, it is a failure and its dependents are skipped, naming it. Dependents never see the earlier attempts.
+
+```yaml
+CreateJob_ForPolling:
+  api: ...                                  # extracts jobId
+
+PollJob_UntilDone:
+  depends: [CreateJob_ForPolling]
+  api:
+    retry: { attempts: 5, intervalMs: 100 }
+    ...
+```
+
+📄 Live example: [`User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml`](../example/User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml) (steps with `depends`) and [`User.IntegrationTests/TestCase/17-retry-and-timeout.yaml`](../example/User.IntegrationTests/TestCase/17-retry-and-timeout.yaml) (a dependent of a retried test)
 
 ---
 

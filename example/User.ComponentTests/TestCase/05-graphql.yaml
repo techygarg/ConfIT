@@ -152,3 +152,29 @@ GetUserById_MultipleErrors:
         ignore:
           - errors__*__extensions
           - errors__*__path
+
+GetUserById_OperationName:
+  # `operationName` picks which operation of a multi-operation document runs. Both operations are valid; only the
+  # named one is executed, so the response carries `age` and not `email`.
+  tags:
+    - graphql
+  depends:
+    - CreateUserMutation
+  api:
+    request:
+      method: POST
+      path: /graphql
+      graphql:
+        query: |
+          query WithEmail($id: Int!) { userById(id: $id) { name email } }
+          query WithAge($id: Int!) { userById(id: $id) { name age } }
+        operationName: WithAge
+        variables:
+          id: "{{graphqlUserId}}"
+    response:
+      statusCode: 200
+      body:
+        data:
+          userById:
+            name: graphql-user
+            age: 25

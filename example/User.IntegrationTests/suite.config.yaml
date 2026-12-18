@@ -11,6 +11,13 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
+    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...). Shown for
+    # the syntax: a passing test prints no request, so no example can show the masking; the unit tests prove it.
+    redactHeaders:
+      - X-Api-Key
+    hooks:
+      setup: Hooks/setup.yaml
+      teardown: Hooks/teardown.yaml
 
   qa:
     api:
@@ -25,3 +32,10 @@ integration:
     filter:
       strategy: tags
       envVariable: TEST_TAGS
+    # Header names a failure report masks, beyond the always-masked ones (Authorization, Cookie, ...). Shown for
+    # the syntax: a passing test prints no request, so no example can show the masking; the unit tests prove it.
+    redactHeaders:
+      - X-Api-Key
+    hooks:
+      setup: Hooks/setup.yaml
+      teardown: Hooks/teardown.yaml

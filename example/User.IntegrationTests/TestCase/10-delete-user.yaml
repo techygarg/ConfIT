@@ -1,0 +1,80 @@
+# A response with no body is asserted by leaving `body` out. An omitted (or null) response.body means
+# "expect an empty body": a 204 No Content passes, and a response that does carry a body fails.
+# The status code is always checked first.
+#
+# This file owns its user (delete-user@test.com), so it does not rely on 01-user-lifecycle.yaml.
+# A 204 only proves the status, so GetDeletedUser reads the user back to prove the delete happened.
+
+CreateUser_ForDelete:
+  tags:
+    - delete-user
+    - user
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: delete-user
+        email: delete-user@test.com
+        age: 25
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        deleteUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+DeleteUser:
+  # 204 No Content — there is no `body` key, which asserts an empty response.
+  tags:
+    - delete-user
+    - user
+  depends:
+    - CreateUser_ForDelete
+  api:
+    request:
+      method: DELETE
+      path: "/api/user/{{deleteUserId}}"
+    response:
+      statusCode: 204
+
+GetDeletedUser:
+  tags:
+    - delete-user
+    - user
+    - errors
+  depends:
+    - DeleteUser
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{deleteUserId}}"
+    response:
+      statusCode: 404
+      body:
+        error:
+          status: 404
+          code: NotFound
+          description: "User doesn't exist with Id : {{deleteUserId}}"
+
+DeleteUser_Again:
+  # The user is already gone, so the second delete answers with the standard 404 error envelope.
+  tags:
+    - delete-user
+    - user
+    - errors
+  depends:
+    - GetDeletedUser
+  api:
+    request:
+      method: DELETE
+      path: "/api/user/{{deleteUserId}}"
+    response:
+      statusCode: 404
+      body:
+        error:
+          status: 404
+          code: NotFound
+          description: "User doesn't exist with Id : {{deleteUserId}}"

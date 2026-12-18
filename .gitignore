@@ -457,3 +457,5 @@ $RECYCLE.BIN/
 *.db-wal
 *.db-shm
 
+# Lattice verification runs (written by .lattice/scripts/run-verification.sh)
+tmp/

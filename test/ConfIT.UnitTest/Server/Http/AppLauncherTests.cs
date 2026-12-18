@@ -92,6 +92,47 @@ public class AppLauncherTests
         Assert.Contains("before becoming ready", ex.Message);
     }
 
+    [Fact]
+    public void Start_NeverReady_RunsTheStopCommandAndShowsTheAppsOutput()
+    {
+        // Given — an app that prints a line and never listens; its stop command leaves a marker
+        var marker = Path.Combine(Path.GetTempPath(), $"confit-stop-{Guid.NewGuid():N}");
+        var config = new AppLauncherConfig
+        {
+            Command     = "echo starting-the-app; sleep 30",
+            StopCommand = $"touch '{marker}'",
+            GracePeriodSeconds = 0,
+            Readiness   = new ReadinessConfig { Port = TestPort.GetFree(), TimeoutSeconds = 1, IntervalMs = 50 }
+        };
+        try
+        {
+            // When
+            var ex = Assert.Throws<AppLauncherException>(() => AppLauncher.Start(config));
+
+            // Then — stopped the way Dispose stops it, and the message says what the app printed
+            Assert.True(File.Exists(marker), "the stop command did not run");
+            Assert.Contains("starting-the-app", ex.Message);
+        }
+        finally
+        {
+            File.Delete(marker);
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 50)]
+    [InlineData(5, -1)]
+    public void Start_ReadinessTimingOutOfRange_ThrowsNamingIt(int timeoutSeconds, int intervalMs)
+    {
+        var config = new AppLauncherConfig
+        {
+            Command   = "echo hello",
+            Readiness = new ReadinessConfig { Port = TestPort.GetFree(), TimeoutSeconds = timeoutSeconds, IntervalMs = intervalMs }
+        };
+        var ex = Assert.Throws<ArgumentException>(() => AppLauncher.Start(config));
+        Assert.Contains("readiness", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     #endregion
 
     #region Convenience overload
@@ -139,12 +180,8 @@ public class HttpReadinessProbeTests
     [Fact]
     public void TryProbe_ServerReturns200_ReturnsTrue()
     {
-        var port = TestPort.GetFree();
-        var url  = $"http://localhost:{port}/";
-
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(url);
-        listener.Start();
+        var (listener, url) = TestPort.StartHttpListener();
+        using var _ = TestPort.CloseQuietly(listener);
 
         Task.Run(() =>
         {
@@ -162,12 +199,8 @@ public class HttpReadinessProbeTests
     [Fact]
     public void TryProbe_ServerReturns500_ReturnsFalse()
     {
-        var port = TestPort.GetFree();
-        var url  = $"http://localhost:{port}/";
-
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(url);
-        listener.Start();
+        var (listener, url) = TestPort.StartHttpListener();
+        using var _ = TestPort.CloseQuietly(listener);
 
         Task.Run(() =>
         {
@@ -193,12 +226,94 @@ public class HttpReadinessProbeTests
 
 internal static class TestPort
 {
+    /// <summary>
+    ///     Starts an <see cref="HttpListener" /> on a free port. Between <see cref="GetFree" /> and the bind another
+    ///     process can be handed the same port — the net9.0 and net10.0 test hosts run in parallel — so a bind that
+    ///     loses that race tries another port instead of failing the test.
+    /// </summary>
+    internal static (HttpListener Listener, string Url) StartHttpListener()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var url      = $"http://localhost:{GetFree()}/";
+            var listener = new HttpListener();
+            listener.Prefixes.Add(url);
+
+            try
+            {
+                listener.Start();
+                return (listener, url);
+            }
+            catch (HttpListenerException) when (attempt < 10)
+            {
+                CloseQuietly(listener).Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Closes a listener when disposed, and never throws. Closing an <see cref="HttpListener" /> re-opens its endpoint
+    ///     to remove the prefix, which fails with "Address already in use" when the other target framework's test host
+    ///     has taken the port in the meantime; a failed cleanup is not a failed test.
+    /// </summary>
+    internal static IDisposable CloseQuietly(HttpListener listener) => new QuietClose(listener);
+
+    private sealed class QuietClose(HttpListener listener) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { listener.Close(); }
+            catch (HttpListenerException) { /* the port was taken by another test host */ }
+        }
+    }
+
+    // Ports are drawn below every operating system's ephemeral range (Linux 32768 and up, macOS and Windows 49152
+    // and up). A port asked of the OS (bind to 0) comes from that range, which is also where the outgoing connections
+    // of every test and every other process on the machine get their source ports, and it is handed out again as soon
+    // as it is released: a test that reserved it, then bound a server to it a moment later, could find it taken.
+    private const int FirstPort = 20000;
+    private const int LastPort  = 30000;
+
+    private static readonly object        Gate       = new();
+    private static readonly HashSet<int>  HandedOut  = new();
+
+    /// <summary>
+    ///     A port nothing listens on now and that this process has not handed out before, so two parallel tests never
+    ///     get the same one. Another process (the other target framework's test host) draws from the same range at
+    ///     random; a collision there is a one in ten thousand chance, and a bind that loses it can ask again.
+    /// </summary>
     internal static int GetFree()
     {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
+        lock (Gate)
+        {
+            for (var attempt = 0; attempt < 500; attempt++)
+            {
+                var port = Random.Shared.Next(FirstPort, LastPort);
+                if (HandedOut.Contains(port) || !CanBind(port)) continue;
+
+                HandedOut.Add(port);
+                return port;
+            }
+        }
+
+        throw new InvalidOperationException($"No free port found in {FirstPort}-{LastPort}");
+    }
+
+    private static bool CanBind(int port)
+    {
+        var listener = new TcpListener(IPAddress.Loopback, port);
+        try
+        {
+            listener.Start();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false;
+        }
+        finally
+        {
+            listener.Stop();
+        }
     }
 }

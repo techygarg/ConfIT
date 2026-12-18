@@ -5,23 +5,33 @@ check-testcases.py — static validation of ConfIT test definition files.
 Catches, without a build or a test run, the errors ConfIT raises at load time or on the
 first failing assertion:
 
-  * a response with no expected body (the structural diff always reports a difference)
-  * depends: naming an unknown test, a later test, or a test in another file
-  * {{variables}} that are never extracted, extracted later, or ambiguous
+  * depends: naming an unknown test, a later test, or a test in another file; duplicate test names
+  * {{variables}} that are never extracted, extracted later, or ambiguous; unknown {{$generators}}
   * graphql blocks with neither query nor queryFromFile
   * bodyFromFile / queryFromFile pointing at a file that does not exist
-  * mock: blocks in an integration suite, or with no mock server configured
-  * test files and fixtures missing their <None Update> csproj registration
+  * mock: blocks in an integration suite, or with no mock server configured; mock responses with an
+    unknown fault or an impossible combination (body with bodyText, fault with a body, ...), and
+    verify blocks with no count
+  * unknown semantic matchers, assertion operators and matcher mode / arrayOrder values, and
+    assertion operands of the wrong kind
+  * api.retry, delayBeforeMs / delayAfterMs and request.timeoutMs values that are not whole numbers
+
+and warns about:
+
+  * a 2xx response other than 204 with no expected body — an omitted body expects an EMPTY
+    response, so the test fails when the service sends one (a 204 normally has none)
   * untagged tests in a suite that filters by tag
+
+Whether the files reach the output directory (csproj registration, ConfIT's build targets) is
+verify-suite.sh's job, not this script's.
 
 Usage:
     python3 check-testcases.py [TEST_PROJECT_DIR]      # defaults to the current directory
 
-Exit code 1 when any ERROR is reported. PyYAML is used when installed; otherwise a bundled
-subset parser handles the YAML dialect the ConfIT DSL uses.
+Exit code 1 when any ERROR is reported; warnings never fail the run. PyYAML is used when
+installed; otherwise a bundled subset parser handles the YAML dialect the ConfIT DSL uses.
 """
 
-import fnmatch
 import json
 import os
 import re
@@ -134,13 +144,25 @@ def _parse_flow(text, pos=0, top=False):
 def _parse_flow_scalar(text, pos, stop):
     if text[pos] in "\"'":
         quote, pos, buf = text[pos], pos + 1, []
-        while pos < len(text) and text[pos] != quote:
+        while pos < len(text):
+            if quote == '"' and text[pos] == "\\" and pos + 1 < len(text):
+                buf.append(text[pos + 1])                      # \" and \\ inside a double-quoted value
+                pos += 2
+                continue
+            if text[pos] == quote:
+                if quote == "'" and pos + 1 < len(text) and text[pos + 1] == "'":
+                    buf.append("'")                            # '' inside a single-quoted value
+                    pos += 2
+                    continue
+                break
             buf.append(text[pos])
             pos += 1
         return "".join(buf), pos + 1
     start = pos
     while pos < len(text) and text[pos] not in stop:
         pos += 1
+    if stop and any(c in text[start:pos] for c in "[{"):
+        raise YamlError("'%s' inside { } or [ ] holds [ or { — quote it" % text[start:pos].strip())
     return _scalar(text[start:pos]), pos
 
 
@@ -246,12 +268,42 @@ class _Block:
         return value, idx
 
 
+# Python's re rejects these .NET forms (named groups, \p{..} classes, inline flags mid-pattern); every other re.error,
+# such as an unterminated group or nothing to repeat, is a mistake .NET rejects too.
+DOTNET_ONLY_REGEX = ("bad escape", "unknown extension", "global flags not at the start")
+DOTNET_CONSTRUCTS = ("(?<", "(?'", "(?-", "(?>", "\\p", "\\k")      # forms .NET reads and Python does not
+
+
+def regex_problem(path, name, report, where, regex):
+    try:
+        re.compile(str(regex))
+    except re.error as error:
+        if any(marker in str(error) for marker in DOTNET_ONLY_REGEX) or any(c in str(regex) for c in DOTNET_CONSTRUCTS):
+            report.warn(path, name, "%s: Python cannot read '%s' (%s); .NET, which runs it, also accepts named groups, "
+                                    "\\p{..} and inline flags — check it" % (where, regex, error))
+        else:
+            report.error(path, name, "%s: '%s' is not a valid regular expression (%s)" % (where, regex, error))
+
+
+def has_pyyaml():
+    try:
+        import yaml  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
 def load_yaml(text):
     try:
         import yaml  # noqa: F401
         return yaml.safe_load(text)
     except ImportError:
-        return _Block(text).parse()
+        # A leading document marker (---), after any blank or comment lines, is not part of the mapping.
+        lines = text.splitlines()
+        first = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
+        if first is not None and lines[first].strip() == "---":
+            del lines[first]
+        return _Block("\n".join(lines)).parse()
 
 
 def load_file(path):
@@ -332,15 +384,64 @@ def read_suite(root):
     return kind, mock, folders, strategy, path
 
 
+def order_hooks(files, config_path):
+    """The setup hook file first and the teardown hook file last, as the suite runs them, so a teardown step may use
+    what a test extracted and a test may use what setup extracted, whatever the folders sort as."""
+    if not config_path:
+        return files
+    try:
+        cfg = load_yaml(open(config_path, encoding="utf-8-sig").read()) or {}
+    except Exception:                                                 # noqa: BLE001
+        return files
+    if not isinstance(cfg, dict):
+        return files
+    component, integration = cfg.get("component"), cfg.get("integration")
+    sections = [component] if isinstance(component, dict) else []
+    if isinstance(integration, dict):
+        sections += [env for env in integration.values() if isinstance(env, dict)]
+    base = os.path.dirname(config_path)
+    setup, teardown = set(), set()
+    for section in sections:
+        hooks = section.get("hooks")
+        if not isinstance(hooks, dict):
+            continue
+        if isinstance(hooks.get("setup"), str):
+            setup.add(os.path.normpath(os.path.join(base, hooks["setup"])))
+        if isinstance(hooks.get("teardown"), str):
+            teardown.add(os.path.normpath(os.path.join(base, hooks["teardown"])))
+    rank = lambda item: 0 if os.path.normpath(item[0]) in setup else 2 if os.path.normpath(item[0]) in teardown else 1
+    # Hook steps run whatever the tag filter says, like teardown steps, so they need no tags.
+    hooks = setup | teardown
+    files = [(path, [(n, dict(c, **{"$hook": True}) if isinstance(c, dict) and os.path.normpath(path) in hooks else c)
+                     for n, c in cases]) for path, cases in files]
+    return sorted(files, key=rank)
+
+
 # ---------------------------------------------------------------------------- discovery
 
 
+TEARDOWN_KEY = "teardown"       # a file's cleanup steps: a reserved top-level key, name -> step
+
+
 def is_test_file(data):
+    if not isinstance(data, dict):
+        return False
+    tests = {k: v for k, v in data.items() if k != TEARDOWN_KEY}
+    steps = data.get(TEARDOWN_KEY)
     return (
-        isinstance(data, dict)
-        and len(data) > 0
-        and all(isinstance(v, dict) and "api" in v for v in data.values())
+        (len(tests) > 0 or isinstance(steps, dict))
+        and all(isinstance(v, dict) and "api" in v for v in tests.values())
+        and (steps is None or (isinstance(steps, dict)
+                               and all(isinstance(v, dict) and "api" in v for v in steps.values())))
     )
+
+
+def cases_of(data):
+    """The file's tests, then its teardown steps: the order they run in, and the order `depends` may look back."""
+    steps = data.get(TEARDOWN_KEY) if isinstance(data.get(TEARDOWN_KEY), dict) else {}
+    # A step is marked as TestReader marks it: it ignores the tag filter, so it needs no tags.
+    return ([(k, v) for k, v in data.items() if k != TEARDOWN_KEY]
+            + [(k, dict(v, **{"$teardown": True}) if isinstance(v, dict) else v) for k, v in steps.items()])
 
 
 def discover(root, report):
@@ -367,7 +468,12 @@ def discover(root, report):
             except Exception as exc:                                  # noqa: BLE001
                 text = open(path, encoding="utf-8-sig", errors="replace").read()
                 if re.search(r"^\s*api\s*:", text, re.M):
-                    report.error(path, "", "could not parse this file: %s" % exc)
+                    if has_pyyaml() or path.lower().endswith(".json"):
+                        report.error(path, "", "could not parse this file: %s" % exc)
+                    else:
+                        report.warn(path, "", "the built-in YAML reader could not read this file (%s); it is not "
+                                              "checked — `pip install pyyaml` for a full check" % exc)
+                        report.unreadable = getattr(report, "unreadable", 0) + 1
                 continue
             by_dir.setdefault(base, []).append((path, data))
 
@@ -383,13 +489,13 @@ def discover(root, report):
             for case_name, case in data.items():
                 if not (isinstance(case, dict) and "api" in case):
                     report.error(path, case_name, "not a valid test case — missing an 'api' section")
-        found += [(path, list(data.items())) for path, data in test_shaped]
+        found += [(path, cases_of(data)) for path, data in test_shaped]
     return sorted(found, key=lambda item: (os.path.dirname(item[0]), os.path.basename(item[0])))
 
 
 # ------------------------------------------------------------------------------- checks
 
-VAR_REF = re.compile(r"\{\{\s*([A-Za-z_][\w]*)(?:\.([A-Za-z_][\w]*))?\s*\}\}")
+VAR_REF = re.compile(r"\{\{\s*([A-Za-z_][^.{}$]*?)(?:\.([A-Za-z_][\w]*))?\s*\}\}")
 
 # Built-in matcher names are read from the library rather than hardcoded here, so adding a
 # matcher upstream never leaves this checker rejecting valid tests.
@@ -407,14 +513,34 @@ def builtin_matchers():
     return set(names) or None
 
 
+# Generator names are read from the library for the same reason: {{$name}} references are validated
+# against the dictionary in ValueGenerators.cs, never against a list kept here.
+GENERATOR_SOURCE = "src/ConfIT/Variable/ValueGenerators.cs"
+
+GEN_REF = re.compile(r"\{\{(\s*)\$([A-Za-z][A-Za-z0-9]*)(\([^}]*\))?(\s*)\}\}")
+
+
+def builtin_generators():
+    """Names from ValueGenerators' dictionary, or None when source is unavailable."""
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, GENERATOR_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    text = open(path, encoding="utf-8-sig").read()
+    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', text)
+    return set(names) or None
+
+
 def custom_matchers(root):
-    """Keys inside a 'Dictionary<string, SemanticMatcherFunc>' initializer in the project's C#,
-    so registered custom matchers pass. Scoped to that type specifically — not every dictionary-key
-    string literal in the project — so an unrelated dictionary cannot accidentally whitelist a
-    typo'd or unregistered matcher name."""
+    """The custom matcher names the project registers: every ["name"] = key in a C# file that mentions
+    SemanticMatcherFunc or CustomMatchers. That covers the documented forms (a `customMatchers:` argument
+    closed by `})`, `CustomMatchers = new() { ... }`, `config.CustomMatchers["name"] = ...`). A file that
+    registers no matchers cannot whitelist a typo'd name."""
     found = set()
-    block_re = re.compile(r'Dictionary\s*<\s*string\s*,\s*SemanticMatcherFunc\s*>.*?\n[ \t]*\}\s*;', re.S)
-    key_re = re.compile(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=')
+    key_re = re.compile(
+        r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=\s*(?:static\s+|new\s+SemanticMatcherFunc\s*|\(\s*SemanticMatcherFunc\s*\)\s*)?(?:\(|[A-Za-z_][\w.]*\s*[,;}\n)])'
+        r'|\.Add\(\s*"([A-Za-z][A-Za-z0-9_]*)"\s*,'
+        r'|\{\s*"([A-Za-z][A-Za-z0-9_]*)"\s*,\s*(?:static\s+)?(?:\(|[A-Za-z_])')
     for base, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in ("bin", "obj", ".git")]
         for name in files:
@@ -424,8 +550,9 @@ def custom_matchers(root):
                 text = open(os.path.join(base, name), encoding="utf-8-sig", errors="replace").read()
             except OSError:
                 continue
-            for block in block_re.findall(text):
-                found.update(key_re.findall(block))
+            if "SemanticMatcherFunc" in text or "CustomMatchers" in text:
+                for groups in key_re.findall(text):
+                    found.update(name for name in groups if name)
     return found
 
 
@@ -438,6 +565,47 @@ def walk_strings(node):
             yield from walk_strings(value)
     elif isinstance(node, str):
         yield node
+
+
+def usually_has_body(status):
+    """A 2xx other than 204 normally carries a body, so an omitted one is worth a second look."""
+    try:
+        code = int(status)
+    except (TypeError, ValueError):
+        return False
+    return 200 <= code < 300 and code != 204
+
+
+def whole_milliseconds(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def check_pacing(path, name, api, request, report):
+    """api.retry, api.delayBeforeMs / delayAfterMs and api.request.timeoutMs: whole numbers in range, the
+    rules of ExecutionPlan.From (src/ConfIT/Runner/ExecutionPlan.cs), reported before the suite runs."""
+
+    def check(key, value, minimum):
+        if not whole_milliseconds(value):
+            report.error(path, name, "%s must be a whole number, got '%s'" % (key, value))
+        elif value < minimum:
+            report.error(path, name, "%s must be %d or more, got %s" % (key, minimum, value))
+
+    retry = api.get("retry")
+    if retry is not None:
+        if not isinstance(retry, dict):
+            report.error(path, name, "api.retry must be a mapping with 'attempts' and 'intervalMs'")
+        else:
+            if "attempts" not in retry:
+                report.error(path, name, "api.retry.attempts is required when api.retry is set")
+            else:
+                check("api.retry.attempts", retry["attempts"], 1)
+            if "intervalMs" in retry:
+                check("api.retry.intervalMs", retry["intervalMs"], 0)
+    for key in ("delayBeforeMs", "delayAfterMs"):
+        if key in api:
+            check("api." + key, api[key], 0)
+    if request.get("timeoutMs") is not None:
+        check("api.request.timeoutMs", request["timeoutMs"], 1)
 
 
 def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, root, report):
@@ -461,17 +629,30 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
         if not request.get("path"):
             report.error(path, name, "api.request.path is missing")
 
+    check_pacing(path, name, api, request if isinstance(request, dict) else {}, report)
+
     response = api.get("response")
     if not isinstance(response, dict):
         report.error(path, name, "api.response is missing")
         return
-    if response.get("statusCode") is None:
+    status = response.get("statusCode")
+    if status is None:
         report.error(path, name, "api.response.statusCode is missing")
-    if "body" not in response and "bodyFromFile" not in response:
-        report.error(
+    elif usually_has_body(status) and not any(key in response for key in ("body", "bodyFromFile", "bodyText")):
+        report.warn(
             path, name,
-            "api.response has no 'body' — the structural diff compares the response against "
-            "nothing and always fails. Use 'body: {}' when every field is claimed by a matcher.")
+            "api.response has no 'body' — an omitted body expects an EMPTY response, so this test "
+            "fails when the %s response carries JSON. Use 'body: {}' when every field is claimed "
+            "by a matcher (a text or XML response whose assert or semantic states the text is the "
+            "exception)." % status)
+
+    if "bodyText" in response and not isinstance(response["bodyText"], str):
+        report.error(path, name, "api.response.bodyText must be text (the raw response text, compared exactly) — "
+                                 "quote it")
+    for mock_only in ("delayMs", "fault", "contentType"):
+        if mock_only in response:
+            report.error(path, name, "api.response.%s applies to mock responses only; remove it from the test's own "
+                                     "expectation" % mock_only)
 
     if case.get("mock") is not None:
         if suite_kind == "integration":
@@ -479,10 +660,105 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
         elif suite_kind == "component" and not mock_url:
             report.error(path, name, "'mock:' block but suite.config.yaml sets no component.mock.url")
 
-    if strategy == "tags" and not case.get("tags"):
+    check_mock(path, name, case.get("mock"), report)
+
+    if strategy == "tags" and not case.get("tags") and not case.get("$teardown") and not case.get("$hook"):
         report.warn(path, name, "no 'tags:' — this test is skipped whenever the tag filter is active")
 
     check_fixture_files(path, name, case, folders, root, report)
+
+
+# The fault names are read from the library for the same reason as the matcher and generator names.
+FAULT_SOURCE = "src/ConfIT/Runner/Mock/MockFault.cs"
+
+
+def mock_faults():
+    """Names from MockFault's Kinds dictionary, or None when the source is unavailable."""
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, FAULT_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', open(path, encoding="utf-8-sig").read())
+    return set(names) or None
+
+
+def check_mock_response(path, name, response, where, report):
+    """One mock response (a stub's `response`, or an entry of `responses`): the rules of MockResponseRules.Validate
+    (src/ConfIT/Runner/Mock/MockResponseRules.cs), reported before the suite runs."""
+    if not isinstance(response, dict):
+        return
+    fault = response.get("fault")
+    if fault is None and response.get("statusCode") is None:
+        report.error(path, name, "%s: a mock response needs a 'statusCode' (or a 'fault')" % where)
+    if "delayMs" in response and (not whole_milliseconds(response["delayMs"]) or response["delayMs"] < 0):
+        report.error(path, name, "%s: delayMs must be a whole number, 0 or more, got '%s'" % (where, response["delayMs"]))
+    if fault is not None:
+        faults = mock_faults()
+        if not isinstance(fault, str) or (faults is not None and fault.lower() not in {f.lower() for f in faults}):
+            report.error(path, name, "%s: fault '%s' is not supported; use %s (a connection reset is not offered)"
+                         % (where, fault, " or ".join(sorted(faults)) if faults else "a supported fault"))
+        if response.get("body") is not None or response.get("bodyText") is not None or response.get("bodyFromFile"):
+            report.error(path, name, "%s: 'fault' cannot be combined with 'body' or 'bodyText'; a faulted call has no body" % where)
+    if response.get("bodyText") is not None and not isinstance(response["bodyText"], str):
+        report.error(path, name, "%s: bodyText must be text — quote it" % where)
+    if response.get("bodyText") is not None and (response.get("body") is not None or response.get("bodyFromFile")):
+        report.error(path, name, "%s: has both 'body' and 'bodyText'; a stub returns one body" % where)
+    headers = response.get("headers")
+    if (response.get("contentType") is not None and isinstance(headers, dict)
+            and any(str(key).strip().lower() == "content-type" for key in headers)):
+        report.error(path, name, "%s: has both 'contentType' and a Content-Type header; use one" % where)
+
+
+def check_mock(path, name, mock, report):
+    """mock.strict, and per interaction: one of response / responses and a well-formed verify — the rules of
+    HttpMockServer.Initialize and CallChecker.Validate (src/ConfIT/Runner/Mock/), reported before the suite runs."""
+    if not isinstance(mock, dict):
+        return
+    if "strict" in mock and not isinstance(mock["strict"], bool):
+        report.error(path, name, "mock.strict must be true or false, got '%s'" % (mock["strict"],))
+
+    for index, interaction in enumerate(mock.get("interactions") or []):
+        if not isinstance(interaction, dict):
+            continue
+        where = "mock.interactions[%d]" % index
+        has_response = interaction.get("response") is not None
+        responses = interaction.get("responses")
+        if has_response and responses is not None:
+            report.error(path, name, "%s has both 'response' and 'responses' — use one of them" % where)
+        if has_response:
+            check_mock_response(path, name, interaction["response"], where + ".response", report)
+        if responses is not None:
+            if not isinstance(responses, list) or not responses:
+                report.error(path, name, "%s: 'responses' must be a list with at least one response" % where)
+            else:
+                for number, entry in enumerate(responses):
+                    if not isinstance(entry, dict):
+                        report.error(path, name, "%s: responses[%d] must be a mapping" % (where, number))
+                    else:
+                        check_mock_response(path, name, entry, "%s.responses[%d]" % (where, number), report)
+
+        verify = interaction.get("verify")
+        if verify is None:
+            continue
+        if not isinstance(verify, dict):
+            report.error(path, name, "%s: 'verify' must be a mapping with 'count', or 'min' and/or 'max'" % where)
+            continue
+        if not has_response and responses is None:
+            report.error(path, name, "%s: 'verify' needs a 'response' or 'responses' to count calls to" % where)
+        counts = {key: verify.get(key) for key in ("count", "min", "max") if key in verify}
+        if not counts:
+            report.error(path, name, "%s: verify needs 'count', or 'min' and/or 'max'" % where)
+        elif "count" in counts and len(counts) > 1:
+            report.error(path, name, "%s: verify 'count' cannot be combined with 'min' or 'max'" % where)
+        for key, value in counts.items():
+            if not whole_milliseconds(value) or value < 0:
+                report.error(path, name, "%s: verify.%s must be a whole number, 0 or more, got '%s'" % (where, key, value))
+        if (whole_milliseconds(counts.get("min")) and whole_milliseconds(counts.get("max"))
+                and counts["min"] > counts["max"]):
+            report.error(path, name, "%s: verify.min (%s) is larger than verify.max (%s)"
+                         % (where, counts["min"], counts["max"]))
+        if "headers" in verify and not isinstance(verify["headers"], dict):
+            report.error(path, name, "%s: verify.headers must be a mapping of header name to value" % where)
 
 
 def check_fixture_files(path, name, case, folders, root, report):
@@ -516,6 +792,145 @@ def check_fixture_files(path, name, case, folders, root, report):
         if isinstance(interaction, dict):
             check(interaction.get("request"), request_dir, "mock.request")
             check(interaction.get("response"), response_dir, "mock.response")
+            for entry in interaction.get("responses") or []:
+                check(entry, response_dir, "mock.responses")
+
+
+# The allowed values of matcher.mode and matcher.arrayOrder are the dictionaries in MatchSettings.cs, read here for
+# the same reason as the generator and matcher names: a value added upstream never leaves this checker rejecting it.
+MATCH_SETTINGS_SOURCE = "src/ConfIT/Matching/MatchSettings.cs"
+
+
+def allowed_setting_values(dictionary):
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, MATCH_SETTINGS_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    block = re.search(dictionary + r"\s*=\s*new[^{]*\{(.*?)\};", open(path, encoding="utf-8-sig").read(), re.S)
+    names = re.findall(r'\["([A-Za-z]+)"\]', block.group(1)) if block else []
+    return [name.lower() for name in names] or None
+
+
+def check_match_settings(path, name, matcher, report):
+    for key, dictionary in (("mode", "Modes"), ("arrayOrder", "ArrayOrders")):
+        if key not in matcher:
+            continue
+        allowed = allowed_setting_values(dictionary)
+        value = matcher[key]
+        if allowed is not None and (not isinstance(value, str) or value.lower() not in allowed):
+            report.error(path, name, "matcher.%s: '%s' is not one of [%s]" % (key, value, ", ".join(allowed)))
+
+
+# The assertion operators are the dictionary in AssertionOperators.cs, read like the matcher and generator names.
+ASSERT_OPERATORS_SOURCE = "src/ConfIT/Matching/AssertionOperators.cs"
+ASSERT_PATH_ROOTS = ("$.body", "$.bodyText", "$.headers", "$.statusCode")
+VARIABLE_ONLY = re.compile(r"^\{\{[^}]+\}\}$")
+
+
+def assertion_operators():
+    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    path = os.path.join(root, ASSERT_OPERATORS_SOURCE)
+    if not os.path.isfile(path):
+        return None
+    block = re.search(r"Operators\s*=\s*new\(\)\s*\{(.*?)\n    \};", open(path, encoding="utf-8-sig").read(), re.S)
+    return re.findall(r'\["([A-Za-z]+)"\]\s*=', block.group(1)) if block else None
+
+
+def check_assertions(path, name, assertions, report):
+    """matcher.assert: a list of {path, each?, <operator>: <operand>...} entries."""
+    if assertions is None:
+        return
+    if not isinstance(assertions, list):
+        report.error(path, name, "matcher.assert must be a list of entries")
+        return
+    operators = assertion_operators()
+    for index, entry in enumerate(assertions):
+        where = "matcher.assert[%d]" % index
+        if not isinstance(entry, dict):
+            report.error(path, name, "%s must be a mapping with a 'path' and operators" % where)
+            continue
+        target = entry.get("path")
+        only_exists = [key for key in entry if key not in ("path", "each")] == ["exists"]
+        if not isinstance(target, str) or not target.startswith("$"):
+            report.error(path, name, "%s.path must be a JSONPath starting with $ (got '%s')" % (where, target))
+        elif target != "$" and not target.startswith(ASSERT_PATH_ROOTS) and not target.startswith("$.."):
+            report.warn(path, name, "%s.path '%s' starts outside the response document — it holds only $.body, "
+                                    "$.bodyText, $.headers and $.statusCode" % (where, target))
+        elif ("[*]" in target or ".." in target or "?(" in target) and entry.get("each") is not True and not only_exists:
+            report.error(path, name, "%s: '%s' can select several values — add 'each: true' so every one is checked"
+                         % (where, target))
+        if "each" in entry and not isinstance(entry["each"], bool):
+            report.error(path, name, "%s.each must be true or false" % where)
+        used = [key for key in entry if key not in ("path", "each")]
+        if not used:
+            report.error(path, name, "%s has no operator%s" % (where, " (valid: %s)" % ", ".join(operators) if operators else ""))
+        for key in used:
+            if operators is not None and key not in operators:
+                report.error(path, name, "%s: '%s' is not an assertion operator (valid: %s)"
+                             % (where, key, ", ".join(operators)))
+                continue
+            check_assertion_operand(path, name, "%s.%s" % (where, key), key, entry[key], report)
+
+
+def check_assertion_operand(path, name, where, operator, operand, report):
+    if isinstance(operand, str) and VARIABLE_ONLY.match(operand):
+        return                                                  # a variable: its type is known only at run time
+    numeric = isinstance(operand, (int, float)) and not isinstance(operand, bool)
+    if operator in ("gt", "gte", "lt", "lte") and not numeric:
+        report.error(path, name, "%s takes a number (got %r)" % (where, operand))
+    elif operator == "count" and not (isinstance(operand, int) and not isinstance(operand, bool) and operand >= 0):
+        report.error(path, name, "%s takes a whole number of zero or more (got %r)" % (where, operand))
+    elif operator == "exists" and not isinstance(operand, bool):
+        report.error(path, name, "%s takes true or false (got %r)" % (where, operand))
+    elif operator == "in" and not isinstance(operand, list):
+        report.error(path, name, "%s takes a list (got %r)" % (where, operand))
+    elif operator in ("startsWith", "endsWith") and not isinstance(operand, str):
+        report.error(path, name, "%s takes text (got %r) — quote it" % (where, operand))
+    elif operator == "matches":
+        regex_problem(path, name, report, where, operand)
+
+
+def check_header_rules(path, name, headers, known, report):
+    """matcher.headers: header name -> regular expression (pattern) or matcher spec (semantic)."""
+    if headers is None:
+        return
+    if not isinstance(headers, dict):
+        report.error(path, name, "matcher.headers must be a mapping with 'pattern' and/or 'semantic'")
+        return
+
+    for key in headers:
+        if key not in ("pattern", "semantic"):
+            report.error(path, name, "matcher.headers.%s is not a header rule — use 'pattern' or 'semantic' "
+                                     "(operators on headers belong to matcher.assert)" % key)
+
+    for header, regex in (headers.get("pattern") or {}).items():
+        regex_problem(path, name, report, "matcher.headers.pattern['%s']" % header, regex)
+
+    for header, spec in (headers.get("semantic") or {}).items():
+        if not isinstance(spec, str):
+            report.error(path, name, "matcher.headers.semantic['%s'] must be a matcher name" % header)
+            continue
+        if "(" in spec and not spec.endswith(")"):
+            report.error(path, name, "matcher.headers.semantic['%s']: '%s' is missing its closing parenthesis"
+                         % (header, spec))
+            continue
+        base = spec.split("(", 1)[0]
+        if known is not None and base not in known:
+            report.error(path, name, "matcher.headers.semantic['%s']: '%s' is not a built-in matcher and is not "
+                                     "registered as a custom matcher in this project" % (header, base))
+
+
+def check_response_headers(path, name, case, report):
+    headers = ((case.get("api") or {}).get("response") or {}).get("headers")
+    if headers is None:
+        return
+    if not isinstance(headers, dict):
+        report.error(path, name, "api.response.headers must be a mapping of header names to values")
+        return
+    for header, value in headers.items():
+        if value is not None and not isinstance(value, (str, bool, int, float)):
+            report.error(path, name, "api.response.headers['%s'] must be a value, or ~ (null) to assert the header "
+                                     "is absent" % header)
 
 
 def check_matchers(path, name, case, known, report):
@@ -544,6 +959,10 @@ def check_matchers(path, name, case, known, report):
                 report.error(path, name, "matcher.semantic['%s']: array indexes do not resolve in semantic "
                                          "paths — assert the element literally, or use pattern/ignore" % field)
 
+    check_header_rules(path, name, matcher.get("headers"), known, report)
+    check_match_settings(path, name, matcher, report)
+    check_assertions(path, name, matcher.get("assert"), report)
+
     for kind in ("ignore", "pattern"):
         block = matcher.get(kind)
         paths = block if isinstance(block, list) else list(block) if isinstance(block, dict) else []
@@ -558,6 +977,7 @@ def check_depends(path, cases, report):
     for index, (name, case) in enumerate(cases):
         depends = case.get("depends") or []
         if isinstance(depends, str):
+            report.error(path, name, "depends must be a list: depends: [%s]" % depends)
             depends = [depends]
         for prerequisite in depends:
             if prerequisite not in order:
@@ -570,15 +990,37 @@ def check_depends(path, cases, report):
 
 def check_variables(files, report):
     extracted = {}          # short name -> [(position, test name)]
+    declared = {}           # test name -> names declared in its `vars` block
+    positions = {}          # test name -> position in run order
+    generators = builtin_generators()
+
     for position, (path, name, case) in enumerate(flatten(files)):
+        positions[name] = position
         block = ((case.get("api") or {}).get("response") or {}).get("extract") or {}
         if isinstance(block, dict):
             for variable in block:
                 extracted.setdefault(variable, []).append((position, name))
+        own = case.get("vars")
+        if isinstance(own, dict):
+            declared[name] = set(own)
+            for variable in sorted(set(own) & set(block if isinstance(block, dict) else {})):
+                report.error(path, name, "var '%s' is also extracted by this test — a name can only be "
+                                         "defined once per test" % variable)
+        elif own is not None:
+            report.error(path, name, "'vars' must be a mapping of names to values")
 
     for position, (path, name, case) in enumerate(flatten(files)):
+        mine = declared.get(name, set())
         seen = set()
         for text in walk_strings(case):
+            for match in GEN_REF.finditer(text):
+                reference = match.group(0)
+                if reference in seen:
+                    continue
+                seen.add(reference)
+                if generators is not None and match.group(2) not in generators:
+                    report.error(path, name, "%s — unknown generator (supported: %s)"
+                                 % (reference, ", ".join("$" + g for g in sorted(generators))))
             for match in VAR_REF.finditer(text):
                 prefix, suffix = match.group(1), match.group(2)
                 reference = match.group(0)
@@ -587,12 +1029,16 @@ def check_variables(files, report):
                 seen.add(reference)
                 if suffix:                                    # {{TestName.var}}
                     sources = [s for s in extracted.get(suffix, []) if s[1] == prefix]
-                    if not sources:
-                        report.error(path, name, "%s — test '%s' does not extract '%s'"
+                    is_var = suffix in declared.get(prefix, set())
+                    if not sources and not is_var:
+                        report.error(path, name, "%s — test '%s' neither extracts nor declares '%s'"
                                      % (reference, prefix, suffix))
-                    elif sources[0][0] >= position:
-                        report.error(path, name, "%s is extracted by a test that runs later"
-                                     % reference)
+                    elif prefix == name and is_var:
+                        continue                              # a test's own var, evaluated before it runs
+                    elif positions.get(prefix, position) >= position:
+                        report.error(path, name, "%s is defined by a test that runs later" % reference)
+                    continue
+                if prefix in mine:                            # a test's own var wins over the store
                     continue
                 sources = extracted.get(prefix, [])
                 if not sources:
@@ -624,46 +1070,6 @@ def flatten(files):
 # -------------------------------------------------------------------------- csproj wiring
 
 
-def check_registration(root, files, folders, config_path, report):
-    projects = []
-    for base, dirs, names in os.walk(root):
-        dirs[:] = [d for d in dirs if d not in ("bin", "obj", ".git")]
-        projects += [os.path.join(base, n) for n in sorted(names) if n.endswith(".csproj")]
-    if not projects:
-        return
-    project = projects[0]
-    text = open(project, encoding="utf-8-sig").read()
-    registered = []
-    for match in re.finditer(r'<None\s+Update="([^"]+)"\s*(?:/>|>(.*?)</None>)', text, re.S):
-        registered.append((match.group(1).replace("\\", "/"), match.group(2) or ""))
-
-    def is_registered(relative):
-        for pattern, body in registered:
-            normalized = pattern.replace("**/", "*/").replace("**", "*")
-            if pattern == relative or fnmatch.fnmatch(relative, normalized):
-                if "CopyToOutputDirectory" not in body:
-                    report.error(project, "", "%s is listed but has no <CopyToOutputDirectory>" % relative)
-                return True
-        return False
-
-    targets = [path for path, _ in files]
-    if config_path:
-        targets.append(config_path)
-    for folder in {folders.get("requestBody"), folders.get("responseBody")} - {None}:
-        directory = os.path.join(root, folder)
-        if os.path.isdir(directory):
-            targets += [os.path.join(directory, f) for f in sorted(os.listdir(directory))
-                        if os.path.isfile(os.path.join(directory, f))]
-
-    for target in targets:
-        relative = os.path.relpath(target, os.path.dirname(project)).replace(os.sep, "/")
-        if relative.startswith(".."):
-            continue
-        if not is_registered(relative):
-            report.error(project, "", "%s is not registered — add a <None Update> entry with "
-                                      "<CopyToOutputDirectory>Always</CopyToOutputDirectory>" % relative)
-
-
 # ----------------------------------------------------------------------------------- main
 
 
@@ -676,10 +1082,10 @@ def main():
         print("no suite.config.yaml with a 'component:' or 'integration:' section under %s — "
               "suite-level checks skipped" % root, file=sys.stderr)
 
-    files = discover(root, report)
+    files = order_hooks(discover(root, report), config_path)
     if not files:
         print("no ConfIT test definition files found under %s" % root)
-        if kind is not None:
+        if kind is not None and not getattr(report, "unreadable", 0):
             report.error(config_path, "", "suite.config.yaml declares a '%s:' section but no "
                                           "test definition files were found" % kind)
         return 1 if report.print(root) else 0
@@ -692,11 +1098,11 @@ def main():
         for name, case in cases:
             check_structure(path, name, case, kind, mock_url, folders, strategy, root, report)
             check_matchers(path, name, case, known, report)
+            check_response_headers(path, name, case, report)
         check_depends(path, cases, report)
 
     check_duplicate_names(files, report)
     check_variables(files, report)
-    check_registration(root, files, folders, config_path, report)
 
     print("checked %d test file(s), %d test(s)"
           % (len(files), sum(len(cases) for _, cases in files)))

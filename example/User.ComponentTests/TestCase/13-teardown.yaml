@@ -1,0 +1,99 @@
+# Cleanup that always runs — a file's `teardown:` steps run after its tests whenever at least one of them ran, passed
+# or failed, whatever the tag filter says; a step is skipped, not failed, when the data it would clean up was never
+# created. See the integration suite's 16-teardown-and-hooks.yaml for the full explanation and the suite hooks.
+
+CreateUser_ForTeardown:
+  tags:
+    - teardown
+    - rerunnable
+    - user
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          body: &valid_body
+            isValid: true
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: teardown-user
+        email: "{{email}}"
+        age: 52
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        teardownUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+GetUser_ForTeardown:
+  tags:
+    - teardown
+    - rerunnable
+    - user
+  depends:
+    - CreateUser_ForTeardown
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{teardownUserId}}"
+    response:
+      statusCode: 200
+      body:
+        name: teardown-user
+        email: "{{CreateUser_ForTeardown.email}}"
+        age: 52
+      matcher:
+        ignore:
+          - id
+
+teardown:
+  DeleteUser_Cleanup:
+    depends:
+      - CreateUser_ForTeardown
+    api:
+      request:
+        method: DELETE
+        path: "/api/user/{{teardownUserId}}"
+      response:
+        statusCode: 204
+
+  GetUser_AfterCleanup:
+    depends:
+      - DeleteUser_Cleanup
+    api:
+      request:
+        method: GET
+        path: "/api/user/{{teardownUserId}}"
+      response:
+        statusCode: 404
+        body:
+          error:
+            status: 404
+            code: NotFound
+            description: "User doesn't exist with Id : {{teardownUserId}}"

@@ -48,6 +48,23 @@ public class OAuth2ClientCredentialsProviderTests
     }
 
     [Fact]
+    public void Constructor_NonSuccessResponseWithAnOAuthError_ShowsTheError()
+    {
+        var client = FakeClient("""{"error":"invalid_client","error_description":"Client authentication failed"}""", HttpStatusCode.BadRequest);
+        var act = () => new OAuth2ClientCredentialsProvider(OAuth2Auth(), client);
+        act.Should().Throw<InvalidOperationException>().WithMessage("*400*invalid_client*Client authentication failed*");
+    }
+
+    [Fact]
+    public void Constructor_SuccessfulResponseThatIsNotJson_ThrowsNamingTheUrl()
+    {
+        var client = FakeClient("access_token=gho_s3cret&token_type=bearer", HttpStatusCode.OK);
+        var act = () => new OAuth2ClientCredentialsProvider(OAuth2Auth(), client);
+        act.Should().Throw<InvalidOperationException>().WithMessage("*https://auth/token*not JSON*")
+            .Which.Message.Should().NotContain("gho_s3cret");
+    }
+
+    [Fact]
     public void Constructor_MissingAccessTokenField_Throws()
     {
         Assert.Throws<InvalidOperationException>(() =>

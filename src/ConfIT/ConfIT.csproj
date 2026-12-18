@@ -3,6 +3,16 @@
         <TargetFrameworks>net10.0;net9.0</TargetFrameworks>
         <Nullable>enable</Nullable>
         <PackageReadmeFile>Package.Readme.md</PackageReadmeFile>
+        <!-- What nuget.org and license scanners show; without these the package reads "Package Description", no license. -->
+        <Description>Declarative API testing for .NET: tests written in YAML or JSON, run as component tests (service in-process, dependencies mocked with WireMock) or integration tests (real services).</Description>
+        <Authors>Rahul Garg</Authors>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageProjectUrl>https://github.com/techygarg/ConfIT</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/techygarg/ConfIT</RepositoryUrl>
+        <PackageTags>api-testing;integration-testing;component-testing;declarative;yaml;wiremock;xunit</PackageTags>
+        <!-- The XML comments reach the consumer's IntelliSense. Neither a member without a comment nor one that documents only some parameters is a build warning. -->
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
     </PropertyGroup>
     <ItemGroup>
         <None Include="..\..\doc\Package.Readme.md" Pack="true" PackagePath="Package.Readme.md"/>
@@ -16,7 +26,11 @@
         <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="9.0.11"/>
     </ItemGroup>
     <ItemGroup>
-        <PackageReference Include="FluentAssertions" Version="8.10.0"/>
+        <!-- Reaches a PackageReference consumer from both folders: build/ for the project itself and buildTransitive/
+             for a project that gets ConfIT through another package. -->
+        <None Include="build\ConfIT.targets" Pack="true" PackagePath="build\;buildTransitive\"/>
+    </ItemGroup>
+    <ItemGroup>
         <PackageReference Include="JsonDiffPatch.Net" Version="2.5.0"/>
         <PackageReference Include="Newtonsoft.Json" Version="13.0.4"/>
         <PackageReference Include="WireMock.Net" Version="2.8.0"/>

@@ -1,6 +1,6 @@
 # GraphQL Support
 
-A `graphql` block lets a test send a GraphQL query or mutation without hand-building the request envelope. Declare the query and variables; ConfIT composes the `{ query, variables, operationName }` JSON body, sets the HTTP method, and sets `Content-Type` — the same request pipeline (matchers, `extract`, `{{inject}}`, mocking) applies afterward exactly as it does for any other test.
+A `graphql` block lets a test send a GraphQL query or mutation without hand-building the request envelope. Declare the query and variables; ConfIT composes the `{ query, variables, operationName }` JSON body, and sets the HTTP method — the same request pipeline (matchers, `extract`, `{{inject}}`, mocking) applies afterward exactly as it does for any other test.
 
 `graphql` is sugar over the existing `body` / `method` / `headers` fields — it is resolved once, at load time, into the same request a hand-written test would produce. It works in both `api.request` and `mock.interactions[].request`.
 
@@ -24,6 +24,20 @@ A `graphql` block lets a test send a GraphQL query or mutation without hand-buil
 | `variables` | — | Inline JSON object passed as GraphQL variables |
 | `operationName` | — | Named operation to run, when the document defines more than one |
 
+When a document defines several operations, name the one to run:
+
+```yaml
+graphql:
+  query: |
+    query GetUser { userById(id: 1) { id name } }
+    query ListUsers { users { id } }
+  operationName: GetUser
+```
+
+Only the named operation runs, so a response carries that operation's fields and not the other's.
+
+📄 Live example: [`User.ComponentTests/TestCase/05-graphql.yaml` — `GetUserById_OperationName`](../example/User.ComponentTests/TestCase/05-graphql.yaml)
+
 Exactly one of `query` / `queryFromFile` must be set — a test with neither fails to load with `Test case's 'graphql' block must set either 'query' or 'queryFromFile'.`
 
 ---
@@ -32,7 +46,7 @@ Exactly one of `query` / `queryFromFile` must be set — a test with neither fai
 
 - **`request.body`** becomes `{ "query": "...", "variables": {...}, "operationName": "..." }`. The `variables` and `operationName` keys are included only when set — an inline query with no variables produces a body with just `query`.
 - **`request.method`** defaults to `POST` only if not already set. An explicit `method` in the DSL is never overridden.
-- **`Content-Type: application/json`** is added only if no `Content-Type` header is already present (checked case-insensitively) — set your own to override it.
+- **The body is sent as JSON** (`application/json; charset=utf-8`), like any other request body; set a `Content-Type` header to send another type. No header is added for you, so a GraphQL **mock stub** matches the call whatever charset the service's client adds.
 
 ---
 

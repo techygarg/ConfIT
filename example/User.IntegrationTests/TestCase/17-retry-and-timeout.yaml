@@ -1,0 +1,109 @@
+# Work that settles after the call returns.
+#
+# A job is pending for its first two reads and done on the third (JobsController counts reads, it never
+# looks at the clock). `api.retry` sends the request again, and verifies it again, until the test's own
+# expectation holds or `attempts` sends were made: here the expectation `status: done` is the poll condition.
+# `reads: 3` proves the request really was sent three times. `attempts` counts every send, the first one
+# included; `intervalMs` is the wait between one failure and the next send. `extract`, the saved response and
+# `ITestProcessor.After` run once, for the attempt that ended the loop.
+#
+# `api.request.timeoutMs` gives up on ONE attempt after that long (it may not exceed the HttpClient's own
+# timeout, 100 s by default). The slow-first endpoint sleeps 1.5 s on its first read only, so the first attempt
+# times out and the retry gets an answer at once. `delayBeforeMs` pauses once before the first attempt and
+# `delayAfterMs` once after the test, passed or failed; no assertion here depends on elapsed time.
+
+CreateJob_ForPolling:
+  tags:
+    - retry
+    - rerunnable
+  api:
+    request:
+      method: POST
+      path: /api/jobs
+    response:
+      statusCode: 201
+      body:
+        status: pending
+      extract:
+        jobId: $.body.id
+      matcher:
+        semantic:
+          id: isUuid
+
+PollJob_UntilDone:
+  tags:
+    - retry
+    - rerunnable
+  depends:
+    - CreateJob_ForPolling
+  api:
+    retry:
+      attempts: 5
+      intervalMs: 100
+    request:
+      method: GET
+      path: "/api/jobs/{{jobId}}"
+    response:
+      statusCode: 200
+      body:
+        id: "{{jobId}}"
+        status: done
+        reads: 3
+
+RetryAfterTimeout_SlowFirstRead:
+  tags:
+    - retry
+    - rerunnable
+  depends:
+    - CreateJob_ForPolling
+  api:
+    retry:
+      attempts: 3
+      intervalMs: 0
+    request:
+      method: GET
+      path: "/api/jobs/{{jobId}}/slow-first"
+      timeoutMs: 500
+    response:
+      statusCode: 200
+      body:
+        id: "{{jobId}}"
+        reads: 2
+
+CreateJob_ForPacing:
+  tags:
+    - retry
+    - rerunnable
+  api:
+    request:
+      method: POST
+      path: /api/jobs
+    response:
+      statusCode: 201
+      body:
+        status: pending
+      extract:
+        pacingJobId: $.body.id
+      matcher:
+        semantic:
+          id: isUuid
+
+GetJob_WithDelaysAndATimeoutThatIsNotHit:
+  tags:
+    - retry
+    - rerunnable
+  depends:
+    - CreateJob_ForPacing
+  api:
+    delayBeforeMs: 100
+    delayAfterMs: 100
+    request:
+      method: GET
+      path: "/api/jobs/{{pacingJobId}}"
+      timeoutMs: 5000
+    response:
+      statusCode: 200
+      body:
+        id: "{{pacingJobId}}"
+        status: pending
+        reads: 1

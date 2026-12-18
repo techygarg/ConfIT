@@ -9,27 +9,28 @@ public static class SuiteConfigurationExtensions
 {
     public static SuiteConfig ToSuiteConfig(this ComponentConfig config)
     {
-        return new SuiteConfig
-        {
-            ApiServerUrl = config.Api.Url ?? string.Empty,
-            MockServerUrl = config.Mock?.Url ?? string.Empty,
-            EnableMockServerLogs = config.Mock?.EnableLogs ?? false,
-            ApiResponseFolder = config.Folders?.Response ?? string.Empty,
-            RequestBodyFolder = config.Folders?.RequestBody ?? string.Empty,
-            ResponseBodyFolder = config.Folders?.ResponseBody ?? string.Empty
-        };
+        var suiteConfig = BuildSuiteConfig(config.Api, config.Folders, config.RedactHeaders, config.Matcher);
+        suiteConfig.MockServerUrl        = config.Mock?.Url ?? string.Empty;
+        suiteConfig.EnableMockServerLogs = config.Mock?.EnableLogs ?? false;
+        return suiteConfig;
     }
 
-    public static SuiteConfig ToSuiteConfig(this IntegrationConfig config)
-    {
-        return new SuiteConfig
+    public static SuiteConfig ToSuiteConfig(this IntegrationConfig config) =>
+        BuildSuiteConfig(config.Api, config.Folders, config.RedactHeaders, config.Matcher);
+
+    // What a component and an integration section have in common; only a component section has a mock server.
+    private static SuiteConfig BuildSuiteConfig(
+        ApiConfig api, FolderConfig? folders, List<string>? redactHeaders, MatcherConfig? matcher) =>
+        new()
         {
-            ApiServerUrl = config.Api.Url ?? string.Empty,
-            ApiResponseFolder = config.Folders?.Response ?? string.Empty,
-            RequestBodyFolder = config.Folders?.RequestBody ?? string.Empty,
-            ResponseBodyFolder = config.Folders?.ResponseBody ?? string.Empty
+            ApiServerUrl       = api.Url ?? string.Empty,
+            ApiResponseFolder  = folders?.Response ?? string.Empty,
+            RequestBodyFolder  = folders?.RequestBody ?? string.Empty,
+            ResponseBodyFolder = folders?.ResponseBody ?? string.Empty,
+            RedactHeaders      = redactHeaders ?? new List<string>(),
+            MatcherMode        = matcher?.Mode,
+            MatcherArrayOrder  = matcher?.ArrayOrder
         };
-    }
 
     public static TestFilter? ToTestFilter(this ComponentConfig config)
     {
@@ -46,7 +47,7 @@ public static class SuiteConfigurationExtensions
         if (!config.Startup.IsCommand)
             throw new InvalidOperationException(
                 $"ToAppLauncherConfig() requires startup.mode to be '{StartupConfig.CommandMode}', " +
-                $"but it is '{config.Startup.Mode}'.");
+                $"but it is '{config.Startup.Mode}'. An in-process suite starts with SuiteBootstrapper.ForComponent<TStartup>(...).");
 
         return new AppLauncherConfig
         {

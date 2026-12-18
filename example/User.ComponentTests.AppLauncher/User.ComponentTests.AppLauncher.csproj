@@ -40,6 +40,15 @@
         <None Update="TestCase\03-oauth2.yaml">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="TestCase\04-mock-verification.yaml">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="TestCase\05-mock-faults.yaml">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="TestCase\06-suite-default-matcher.yaml">
+            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
         <None Update="suite.config.yaml">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>

@@ -31,6 +31,17 @@ public class SemanticMatcherTests
         result.Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("2026-05-31T00:00:00")]
+    [InlineData("2026-05-31T00:00:00Z")]
+    [InlineData("2026-05-31T00:00:00.000+05:30")]
+    public void Apply_IsIsoDateWithMidnightDateTime_Passes(string midnight)
+    {
+        // A .NET service writes a date-only DateTime this way; isIsoDate accepted it when dates were Date tokens
+        var result = Apply(JsonText.Parse($"{{'date': '{midnight}'}}"), JsonText.Parse("{}"), "date", "isIsoDate");
+        result.Should().BeNull();
+    }
+
     [Fact]
     public void Apply_IsIsoDateWithDateTime_ReturnsFailure()
     {
@@ -67,6 +78,22 @@ public class SemanticMatcherTests
     {
         var result = Apply(JToken.Parse("{'email': 'not-an-email'}"), JToken.Parse("{}"), "email", "isEmail");
         result.Should().NotBeNull().And.Contain("email").And.Contain("isEmail");
+    }
+
+    [Theory]
+    [InlineData("id",        "isUuid",       "a1b2c3d4-e5f6-7890-abcd-ef1234567890")]
+    [InlineData("email",     "isEmail",      "user@example.com")]
+    [InlineData("createdAt", "isIsoDateTime", "2026-05-31T10:30:00Z")]
+    public void Apply_FormatMatcherWithTrailingNewline_ReturnsFailure(string field, string matcher, string valid)
+    {
+        // Given — a valid value followed by a line break: `$` alone would accept it, `\z` does not
+        var actual = new JObject { [field] = valid + "\n" };
+
+        // When
+        var result = Apply(actual, new JObject(), field, matcher);
+
+        // Then
+        result.Should().NotBeNull().And.Contain(field).And.Contain(matcher);
     }
 
     #endregion
@@ -245,15 +272,6 @@ public class SemanticMatcherTests
     }
 
     [Fact]
-    public void ValidateSpecs_CustomMatcherConflictsWithBuiltIn_ThrowsArgumentException()
-    {
-        var action = () => SemanticMatcher.ValidateSpecs(
-            new Dictionary<string, string> { ["id"] = "isUuid" },
-            new Dictionary<string, SemanticMatcherFunc> { ["isUuid"] = (_, _) => null });
-        action.Should().Throw<ArgumentException>().WithMessage("*isUuid*conflicts*");
-    }
-
-    [Fact]
     public void ValidateSpecs_NullSpecs_DoesNotThrow()
     {
         var action = () => SemanticMatcher.ValidateSpecs(null, null);
@@ -282,6 +300,176 @@ public class SemanticMatcherTests
 
     #endregion
 
+    #region Evaluate
+
+    [Fact]
+    public void Evaluate_SeveralSpecsFail_ReturnsEveryFailureInDefinitionOrder()
+    {
+        // Given
+        var actual = JToken.Parse("{'id': 'nope', 'email': 'nope', 'age': 3}");
+        var specs  = new Dictionary<string, string> { ["id"] = "isUuid", ["email"] = "isEmail", ["age"] = "greaterThan(1)" };
+
+        // When
+        var failures = SemanticMatcher.Evaluate(actual, null, specs, null);
+
+        // Then
+        failures.Select(f => f.Message).Should().SatisfyRespectively(
+            first => first.Should().StartWith("field 'id' [isUuid]"),
+            second => second.Should().StartWith("field 'email' [isEmail]"));
+        failures.Should().OnlyContain(f => !f.FieldAbsent);
+    }
+
+    [Fact]
+    public void Evaluate_AbsentField_ReturnsAFlaggedFailureAndGoesOnToTheNextSpec()
+    {
+        // Given
+        var actual = JToken.Parse("{'email': 'nope'}");
+        var specs  = new Dictionary<string, string> { ["id"] = "isUuid", ["email"] = "isEmail" };
+
+        // When
+        var failures = SemanticMatcher.Evaluate(actual, null, specs, null);
+
+        // Then
+        failures.Should().HaveCount(2);
+        failures[0].Should().Be(new SemanticMatcher.SemanticFailure(
+            "Semantic matcher 'isUuid': field 'id' was absent from the response", true));
+        failures[1].FieldAbsent.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Evaluate_FailingAndPassingFields_RemovesEveryEvaluatedFieldFromBothTokens()
+    {
+        // Given
+        var actual   = JToken.Parse("{'id': 'nope', 'age': 30, 'name': 'alice'}");
+        var expected = JToken.Parse("{'id': 'x', 'age': 30, 'name': 'alice'}");
+        var specs    = new Dictionary<string, string> { ["id"] = "isUuid", ["age"] = "greaterThan(1)" };
+
+        // When
+        SemanticMatcher.Evaluate(actual, expected, specs, null);
+
+        // Then
+        var remaining = JToken.Parse("{'name': 'alice'}");
+        JToken.DeepEquals(actual, remaining).Should().BeTrue();
+        JToken.DeepEquals(expected, remaining).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Evaluate_UnknownMatcherName_ThrowsNamingTheMatcherAndTheField()
+    {
+        // When
+        var act = () => SemanticMatcher.Evaluate(
+            JToken.Parse("{'id': 1}"), null, new Dictionary<string, string> { ["id"] = "isWeird" }, null);
+
+        // Then
+        act.Should().Throw<ArgumentException>().WithMessage("*isWeird*id*");
+    }
+
+    #endregion
+
+    #region Matchers shared with the assertion operators
+
+    private static string? Check(string spec, string value) =>
+        SemanticMatcher.CheckValue(JToken.Parse(value), spec, "field", null);
+
+    [Fact]
+    public void Contains_TextWithTheSubstring_Passes() => Check("contains(lic)", "'Alice'").Should().BeNull();
+
+    [Fact]
+    public void Contains_TextWithoutTheSubstring_Fails() => Check("contains(zzz)", "'Alice'").Should().NotBeNullOrEmpty();
+
+    [Fact]
+    public void Contains_ArrayWithTheElement_Passes() => Check("contains(admin)", "['user','admin']").Should().BeNull();
+
+    [Fact]
+    public void Contains_ArrayWithTheNumberAsAnElement_Passes() => Check("contains(5)", "[3, 5]").Should().BeNull();
+
+    [Fact]
+    public void Contains_ArrayWithTheBooleanAsAnElement_Passes() => Check("contains(true)", "[false, true]").Should().BeNull();
+
+    [Fact]
+    public void Contains_ArrayWithoutTheNumber_FailsNamingIt() =>
+        Check("contains(5)", "[3, 4]").Should().Contain("5").And.Contain("[3,4]");
+
+    [Fact]
+    public void Contains_NoParameter_SaysItNeedsOne() =>
+        Check("contains", "'x'").Should().Contain("requires a parameter");
+
+    [Fact]
+    public void StartsWith_MatchingPrefix_Passes() => Check("startsWith(Al)", "'Alpha'").Should().BeNull();
+
+    [Fact]
+    public void StartsWith_OtherPrefix_Fails() => Check("startsWith(Al)", "'Bravo'").Should().NotBeNullOrEmpty();
+
+    [Theory]
+    [InlineData("'done'", true)]
+    [InlineData("'failed'", true)]
+    [InlineData("'pending'", false)]
+    [InlineData("5", false)]
+    public void OneOf_ListedAndUnlistedValues_ComparesTheValuesText(string value, bool passes) =>
+        (Check("oneOf(done,failed)", value) is null).Should().Be(passes);
+
+    [Fact]
+    public void OneOf_NumberListedAsText_Passes() => Check("oneOf(1, 2, 3)", "2").Should().BeNull();
+
+    [Fact]
+    public void OneOf_BooleanValue_ComparesItsLowerCaseText() => Check("oneOf(true)", "true").Should().BeNull();
+
+    [Theory]
+    [InlineData("'https://example.com/a'", true)]
+    [InlineData("'http://localhost:5170/x?y=1'", true)]
+    [InlineData("'not a url'", false)]
+    [InlineData("'ftp://example.com/'", false)]
+    [InlineData("'/relative/path'", false)]
+    [InlineData("5", false)]
+    public void IsUrl_AbsoluteRelativeAndNonHttpUrls_AcceptsAbsoluteHttpAndHttpsOnly(string value, bool passes) =>
+        (Check("isUrl", value) is null).Should().Be(passes);
+
+    [Fact]
+    public void IsBoolean_RealBoolean_Passes() => Check("isBoolean", "false").Should().BeNull();
+
+    [Fact]
+    public void IsBoolean_TheText_true_Fails() => Check("isBoolean", "'true'").Should().Contain("expected a boolean");
+
+    [Fact]
+    public void ValidateSpecs_CustomMatcherNamedLikeANewBuiltIn_ThrowsTheConflictError()
+    {
+        // When
+        var act = () => SemanticMatcher.ValidateSpecs(
+            new Dictionary<string, string> { ["name"] = "contains(x)" },
+            new Dictionary<string, SemanticMatcherFunc> { ["contains"] = (_, _) => null });
+
+        // Then
+        act.Should().Throw<ArgumentException>().WithMessage("*contains*conflicts with a built-in matcher name*");
+    }
+
+    #endregion
+
+    #region CheckValue
+
+    [Fact]
+    public void CheckValue_ValueSatisfiesTheMatcher_ReturnsNull() =>
+        SemanticMatcher.CheckValue(new JValue("alice@example.com"), "isEmail", "X-Owner", null).Should().BeNull();
+
+    [Fact]
+    public void CheckValue_ValueBreaksTheMatcher_ReturnsTheReason() =>
+        SemanticMatcher.CheckValue(new JValue("nope"), "isEmail", "X-Owner", null).Should().NotBeNullOrEmpty();
+
+    [Fact]
+    public void CheckValue_ParameterisedMatcher_PassesTheParameter() =>
+        SemanticMatcher.CheckValue(new JValue("abc"), "hasLength(3)", "X-Code", null).Should().BeNull();
+
+    [Fact]
+    public void CheckValue_UnknownMatcher_ThrowsNamingTheMatcherAndTheField()
+    {
+        // When
+        var act = () => SemanticMatcher.CheckValue(new JValue("x"), "isWeird", "X-Code", null);
+
+        // Then
+        act.Should().Throw<ArgumentException>().WithMessage("*isWeird*X-Code*");
+    }
+
+    #endregion
+
     #region Custom matcher extension
 
     [Fact]
@@ -298,4 +486,34 @@ public class SemanticMatcherTests
     }
 
     #endregion
+
+    [Theory]
+    [InlineData("isIsoDateTime", "'Sun, 31 May 2026 10:00:00 GMT'")]
+    [InlineData("isIsoDateTime", "'2026-05-31 10:00:00 UTC'")]
+    [InlineData("isIsoDate", "'Sun, 31 May 2026 00:00:00 GMT'")]
+    public void Check_DateTextThatIsNotIso_Fails(string spec, string value) =>
+        Check(spec, value).Should().NotBeNullOrEmpty();
+
+    [Theory]
+    [InlineData("isIsoDateTime", "'2026-05-31T10:00:00Z'")]
+    [InlineData("isIsoDateTime", "'2026-05-31T10:00:00.1234567+05:30'")]
+    [InlineData("isIsoDateTime", "'2026-05-31T10:00'")]
+    [InlineData("isIsoDate", "'2026-05-31'")]
+    [InlineData("isIsoDate", "'2026-05-31T00:00:00'")]
+    public void Check_IsoDateText_Passes(string spec, string value) =>
+        Check(spec, value).Should().BeNull();
+
+    [Fact]
+    public void Check_GreaterThanOnAHugeFloat_IsAResultNotAnException() =>
+        Check("greaterThan(1)", "1e300").Should().BeNull();
+
+    [Fact]
+    public void Check_GreaterThanOnAnIntegerBeyondLong_IsAResultNotAnException() =>
+        Check("greaterThan(0)", "18446744073709551615").Should().BeNull();
+
+    [Theory]
+    [InlineData("'2026-05-31t10:00:00z'")]
+    [InlineData("'2026-05-31T10:00:00+0530'")]
+    public void Check_IsoDateTimeInRfc3339Variants_Passes(string value) =>
+        Check("isIsoDateTime", value).Should().BeNull();
 }

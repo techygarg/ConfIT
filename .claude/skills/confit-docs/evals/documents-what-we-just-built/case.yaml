@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: documents-what-we-just-built
+expected_outcome: |
+  Asked to document what was just built, the skill runs a scoped audit: it finds the capabilities touched since a base from
+  git, walks each through the feature checklist (owner page, entry points, the pages where it meets filtering, depends,
+  retry and AppLauncher, the upgrade entry), quotes messages verbatim after finding them in src/ or test/, links only
+  example files that exist, and stops at the gate with a report before editing any page.

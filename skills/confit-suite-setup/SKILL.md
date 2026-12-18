@@ -100,10 +100,12 @@ content that will not make sense in another project.
 - A test class deriving from `BaseTest` with `IClassFixture<TestSuiteFixture>`, and a `[Theory]`
   fed by `[MemberData]` → `TestReader.GetTestsForAFolder`. That is ConfIT's only discovery
   mechanism.
-- A `<None Update>` entry with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>` for every
-  file read at runtime — test definitions, `suite.config.yaml`, body fixtures, app settings.
-  `TestReader` reads from the build output directory; a missing entry is the usual cause of
-  "no tests discovered".
+- Every file read at runtime reaches the build output directory. The ConfIT package's build targets
+  copy `suite.config.yaml` and everything under `TestCase/` (`.yaml`, `.yml`, `.json`, `.graphql`)
+  with no project-file entry; a `ProjectReference` setup imports `ConfIT.targets` explicitly. Other
+  files (app settings) need a `<None Update>` entry with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>`.
+  `TestReader` reads from the build output directory; a file that is not copied there is the usual
+  cause of "no tests discovered".
 - A `TestCase/` folder with at least one test definition.
 
 **Optional, despite appearing in the reference:**
@@ -132,11 +134,11 @@ bash <root>/tools/verify-suite.sh <path to test project>
 ```
 
 It checks the wiring faults that produce confusing runtime symptoms: missing package reference,
-unregistered config or test files, a fixture that does not match the config section, a hardcoded
+config, test or fixture files that will not reach the output directory, a fixture that does not match the config section, a hardcoded
 filter env var. Fix what it reports before interpreting a test failure.
 
 Then add one trivial test definition hitting a health or list endpoint and run the suite. It is
-wired correctly when the run prints ConfIT's summary table with one passing test. Zero tests
+wired correctly when the run reports one passing test (`dotnet test --logger "console;verbosity=detailed"` also shows ConfIT's summary table, which the default logger hides). Zero tests
 discovered means files are missing from the output directory — a `.csproj` registration problem,
 not a ConfIT problem.
 

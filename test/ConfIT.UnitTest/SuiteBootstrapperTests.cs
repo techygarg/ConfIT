@@ -8,6 +8,54 @@ public class SuiteBootstrapperTests
     #region ForIntegration — success paths
 
     [Fact]
+    public void ForIntegration_CustomMatcherNamedLikeABuiltIn_FailsWhenTheSuiteStarts()
+    {
+        // Given — `isUrl` became a built-in matcher in this release
+        var path = Write("""
+                         integration:
+                           default: local
+                           local:
+                             api:
+                               url: http://localhost:9999
+                         """);
+        var custom = new Dictionary<string, SemanticMatcherFunc> { ["isUrl"] = (_, _) => null };
+        try
+        {
+            // When
+            var act = () => SuiteBootstrapper.ForIntegration(path, customMatchers: custom);
+
+            // Then
+            act.Should().Throw<ArgumentException>().WithMessage("Custom matcher 'isUrl' conflicts with a built-in matcher name*");
+        }
+        finally { Cleanup(path); }
+    }
+
+    [Fact]
+    public void ForComponent_ConfigInCommandMode_NamesForCommand()
+    {
+        // Given
+        var path = Write("""
+                         component:
+                           startup:
+                             mode: command
+                             command: dotnet run
+                             readiness:
+                               port: 5999
+                           api:
+                             url: http://localhost:5999
+                         """);
+        try
+        {
+            // When
+            var act = () => SuiteBootstrapper.ForComponent<object>(path);
+
+            // Then
+            act.Should().Throw<InvalidOperationException>().WithMessage("*command*ForCommand*");
+        }
+        finally { Cleanup(path); }
+    }
+
+    [Fact]
     public void ForIntegration_MinimalConfig_BuildsContext()
     {
         // Given
@@ -150,28 +198,6 @@ public class SuiteBootstrapperTests
     #endregion
 
     #region ForIntegration — disposal
-
-    [Fact]
-    public void ForIntegration_Dispose_PrintsSummaryWithoutThrowing()
-    {
-        // Given
-        var path = Write("""
-                         integration:
-                           default: local
-                           local:
-                             api:
-                               url: http://localhost:9999
-                         """);
-        try
-        {
-            var suite = SuiteBootstrapper.ForIntegration(path);
-
-            // When / Then — Dispose prints summary and cleans up; must not throw
-            var act = () => suite.Dispose();
-            act.Should().NotThrow();
-        }
-        finally { Cleanup(path); }
-    }
 
     [Fact]
     public void ForIntegration_DoubleDispose_IsIdempotent()

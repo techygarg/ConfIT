@@ -1,0 +1,167 @@
+# api.request.params is sent as the URL query string.
+# Every key and value is percent-encoded and appended to path ("?" first, "&" after). When path
+# already carries a query, params joins it — and a key present in both is sent once, with the
+# params value.
+#
+# This file owns its user (query-params@test.com), so it does not rely on 01-user-lifecycle.yaml.
+# GET /api/user/search?email=&minAge= only finds that user when the query string really reaches
+# the service: a request sent without it answers 404, so these tests fail if params are dropped.
+# SearchUser_ByInjectedEmail sends a value extracted from an earlier response through params.
+
+CreateUser_ForQueryParams:
+  tags:
+    - query-params
+    - user
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: /api/demo/query-params@test.com
+        response:
+          statusCode: 200
+          body: &valid_body
+            isValid: true
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: query-params@test.com
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: query-params@test.com
+        response:
+          statusCode: 200
+          body: *valid_body
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: query-params
+        email: query-params@test.com
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      extract:
+        queryParamsUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+SearchUser_ByQuery:
+  # Sent as /api/user/search?email=query-params%40test.com&minAge=18
+  tags:
+    - query-params
+    - user
+  depends:
+    - CreateUser_ForQueryParams
+  api:
+    request:
+      method: GET
+      path: /api/user/search
+      params:
+        email: query-params@test.com
+        minAge: 18
+    response:
+      statusCode: 200
+      body:
+        id: "{{queryParamsUserId}}"
+        name: query-params
+        email: query-params@test.com
+        age: 30
+
+SearchUser_MinAgeExcludes:
+  # The user is 30, so minAge=31 matches nobody. The 404 description echoes both values, which
+  # proves the service received them.
+  tags:
+    - query-params
+    - user
+    - errors
+  depends:
+    - CreateUser_ForQueryParams
+  api:
+    request:
+      method: GET
+      path: /api/user/search
+      params:
+        email: query-params@test.com
+        minAge: 31
+    response:
+      statusCode: 404
+      body:
+        error:
+          status: 404
+          code: NotFound
+          description: "User doesn't exist with email : query-params@test.com and minimum age : 31"
+
+SearchUser_ParamsOverridePathQuery:
+  # path carries its own query, and minAge=99 would exclude the user. params adds email and
+  # replaces minAge, so the service receives minAge=18 once and finds the user.
+  tags:
+    - query-params
+    - user
+  depends:
+    - CreateUser_ForQueryParams
+  api:
+    request:
+      method: GET
+      path: /api/user/search?minAge=99
+      params:
+        email: query-params@test.com
+        minAge: 18
+    response:
+      statusCode: 200
+      body:
+        id: "{{queryParamsUserId}}"
+        name: query-params
+        email: query-params@test.com
+        age: 30
+
+GetUserById_ForQueryParams:
+  # Reads the user back by id and extracts the email the service stored, for the next test.
+  tags:
+    - query-params
+    - user
+  depends:
+    - CreateUser_ForQueryParams
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{queryParamsUserId}}"
+    response:
+      statusCode: 200
+      body:
+        id: "{{queryParamsUserId}}"
+        name: query-params
+        email: query-params@test.com
+        age: 30
+      extract:
+        queryParamsEmail: $.body.email
+
+SearchUser_ByInjectedEmail:
+  # {{queryParamsEmail}} is injected into params, then percent-encoded when the request is sent:
+  # /api/user/search?email=query-params%40test.com
+  tags:
+    - query-params
+    - user
+  depends:
+    - GetUserById_ForQueryParams
+  api:
+    request:
+      method: GET
+      path: /api/user/search
+      params:
+        email: "{{queryParamsEmail}}"
+    response:
+      statusCode: 200
+      body:
+        id: "{{queryParamsUserId}}"
+        name: query-params
+        email: query-params@test.com
+        age: 30

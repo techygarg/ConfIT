@@ -1,3 +1,5 @@
+using System.Web;
+
 namespace ConfIT.UnitTest.Server.Http;
 
 public class HttpClientTests
@@ -22,9 +24,10 @@ public class HttpClientTests
 
     private static TestApi CreateTestApi(
         string method,
-        string path                        = DefaultPath,
-        JToken? body                       = null,
-        Dictionary<string, string>? headers = null)
+        string path                              = DefaultPath,
+        JToken? body                             = null,
+        Dictionary<string, string>? headers      = null,
+        Dictionary<string, string>? queryParams  = null)
     {
         return new TestApi
         {
@@ -33,10 +36,14 @@ public class HttpClientTests
                 Method  = method,
                 Path    = path,
                 Body    = body,
-                Headers = headers
+                Headers = headers,
+                Params  = queryParams
             }
         };
     }
+
+    private static Dictionary<string, string> QueryParams(params (string Key, string Value)[] pairs) =>
+        pairs.ToDictionary(pair => pair.Key, pair => pair.Value);
 
     private void SetupMockHandler(HttpStatusCode statusCode)
     {
@@ -102,6 +109,32 @@ public class HttpClientTests
                     req.Content.ReadAsStringAsync().Result == string.Empty),
                 ItExpr.IsAny<CancellationToken>());
     }
+
+    private async Task<SentRequest> ExecuteAndCapture(TestApi testApi)
+    {
+        SentRequest? sent = null;
+        _mockHttpMessageHandler
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>(
+                "SendAsync",
+                ItExpr.IsAny<HttpRequestMessage>(),
+                ItExpr.IsAny<CancellationToken>())
+            .Callback<HttpRequestMessage, CancellationToken>((request, _) =>
+                sent = new SentRequest(request.RequestUri!, request.Content?.ReadAsStringAsync().Result))
+            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
+
+        await _testHttpClient.Execute(testApi);
+
+        return sent!;
+    }
+
+    private static Dictionary<string, string?> DecodedQuery(Uri uri)
+    {
+        var query = HttpUtility.ParseQueryString(uri.Query);
+        return query.AllKeys.ToDictionary(key => key!, key => query[key]);
+    }
+
+    private sealed record SentRequest(Uri Uri, string? Body);
 
     public class HttpMethodTests : HttpClientTests
     {
@@ -184,22 +217,6 @@ public class HttpClientTests
     public class HeaderTests : HttpClientTests
     {
         [Fact]
-        public async Task Execute_WithCustomHeaders_IncludesHeadersInRequest()
-        {
-            // Given
-            var headers = new Dictionary<string, string> { { "Custom-Header", "TestValue" } };
-            var testApi = CreateTestApi("GET", headers: headers);
-            SetupMockHandler(HttpStatusCode.OK);
-
-            // When
-            var response = await _testHttpClient.Execute(testApi);
-
-            // Then
-            response.StatusCode.Should().Be(HttpStatusCode.OK);
-            VerifyHttpCallWithHeaders(headers);
-        }
-
-        [Fact]
         public async Task Execute_WithAuthToken_IncludesAuthorizationHeader()
         {
             // Given
@@ -253,20 +270,253 @@ public class HttpClientTests
             response.StatusCode.Should().Be(HttpStatusCode.OK);
             VerifyHttpCallWithHeaders(headers);
         }
+    }
 
-        [Fact]
-        public async Task Execute_NullHeaders_DoesNotThrow()
+    public class QueryParamTests : HttpClientTests
+    {
+        [Theory]
+        [InlineData("GET")]
+        [InlineData("POST")]
+        [InlineData("PUT")]
+        [InlineData("PATCH")]
+        [InlineData("DELETE")]
+        public async Task Execute_ParamsProvided_AppendsQueryStringToPath(string method)
         {
             // Given
-            var testApi = CreateTestApi("GET", headers: null);
-            SetupMockHandler(HttpStatusCode.OK);
+            var testApi = CreateTestApi(method, queryParams: QueryParams(("page", "2")));
 
             // When
-            var response = await _testHttpClient.Execute(testApi);
+            var sent = await ExecuteAndCapture(testApi);
 
             // Then
-            response.StatusCode.Should().Be(HttpStatusCode.OK);
-            VerifyHttpCall(HttpMethod.Get, DefaultPath, Times.Once());
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?page=2");
+        }
+
+        [Fact]
+        public async Task Execute_MultipleParams_SendsEveryParam()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", queryParams: QueryParams(("page", "2"), ("size", "10")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            DecodedQuery(sent.Uri).Should().Equal(new Dictionary<string, string?> { ["page"] = "2", ["size"] = "10" });
+        }
+
+        [Fact]
+        public async Task Execute_PostWithParams_KeepsRequestBody()
+        {
+            // Given
+            var testApi = CreateTestApi("POST", body: DefaultRequestBody, queryParams: QueryParams(("dryRun", "true")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Body.Should().Be(DefaultRequestBody.ToString());
+        }
+
+        [Fact]
+        public async Task Execute_EmptyPathWithParams_AppendsQueryToBaseUrl()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", "", queryParams: QueryParams(("page", "2")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be("/?page=2");
+        }
+
+        [Theory]
+        [InlineData("user@example.com", "user%40example.com")]
+        [InlineData("two words", "two%20words")]
+        [InlineData("a&b", "a%26b")]
+        [InlineData("a=b", "a%3Db")]
+        [InlineData("1+1", "1%2B1")]
+        [InlineData("café", "caf%C3%A9")]
+        [InlineData("50%", "50%25")]
+        [InlineData("a#b", "a%23b")]
+        [InlineData("a?b", "a%3Fb")]
+        [InlineData("a\r\nb", "a%0D%0Ab")]
+        public async Task Execute_ParamValueWithReservedCharacter_PercentEncodesValue(string value, string encoded)
+        {
+            // Given
+            var testApi = CreateTestApi("GET", queryParams: QueryParams(("q", value)));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?q={encoded}");
+        }
+
+        [Fact]
+        public async Task Execute_ParamValueWithQuerySyntax_RoundTripsAsSingleParameter()
+        {
+            // Given
+            const string value = "x&admin=true #frag+1 100%?/é@";
+            var testApi = CreateTestApi("GET", queryParams: QueryParams(("q", value)));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            DecodedQuery(sent.Uri).Should().Equal(new Dictionary<string, string?> { ["q"] = value });
+        }
+
+        [Fact]
+        public async Task Execute_ParamKeyWithReservedCharacters_PercentEncodesKey()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", queryParams: QueryParams(("a&b c", "1")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?a%26b%20c=1");
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        public async Task Execute_ParamValueNullOrEmpty_SendsKeyWithEmptyValue(string? value)
+        {
+            // Given
+            var testApi = CreateTestApi("GET", queryParams: QueryParams(("flag", value!)));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?flag=");
+        }
+
+        [Fact]
+        public async Task Execute_PathWithQuery_JoinsParamsWithAmpersand()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", $"{DefaultPath}?status=active", queryParams: QueryParams(("page", "2")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?status=active&page=2");
+        }
+
+        [Theory]
+        [InlineData("/api/test?status=old")]
+        [InlineData("/api/test?status=old&status=older")]
+        public async Task Execute_ParamKeyAlsoInPathQuery_SendsOnlyParamsValue(string path)
+        {
+            // Given
+            var testApi = CreateTestApi("GET", path, queryParams: QueryParams(("status", "new")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?status=new");
+        }
+
+        [Fact]
+        public async Task Execute_ParamKeyAlsoInPathQuery_KeepsOtherPathQueryPairs()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", $"{DefaultPath}?keep=1&status=old", queryParams: QueryParams(("status", "new")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?keep=1&status=new");
+        }
+
+        [Fact]
+        public async Task Execute_PathQueryKeyPercentEncoded_ParamsValueStillWins()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", $"{DefaultPath}?first%20name=old", queryParams: QueryParams(("first name", "new")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?first%20name=new");
+        }
+
+        [Fact]
+        public async Task Execute_PathQueryKeyWithoutValue_KeptWhenParamsAddsAnotherKey()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", $"{DefaultPath}?flag", queryParams: QueryParams(("page", "2")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?flag&page=2");
+        }
+
+        [Fact]
+        public async Task Execute_PathQueryKeyWithoutValue_ReplacedWhenParamsHasSameKey()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", $"{DefaultPath}?flag", queryParams: QueryParams(("flag", "true")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?flag=true");
+        }
+
+        [Fact]
+        public async Task Execute_ParamKeyDiffersByCaseFromPathQueryKey_SendsBothKeys()
+        {
+            // Given
+            var testApi = CreateTestApi("GET", $"{DefaultPath}?Status=old", queryParams: QueryParams(("status", "new")));
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be($"{DefaultPath}?Status=old&status=new");
+        }
+
+        [Theory]
+        [InlineData("/api/test")]
+        [InlineData("/api/test?status=active")]
+        public async Task Execute_NullParams_LeavesPathUntouched(string path)
+        {
+            // Given
+            var testApi = CreateTestApi("GET", path, queryParams: null);
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be(path);
+        }
+
+        [Theory]
+        [InlineData("/api/test")]
+        [InlineData("/api/test?status=active")]
+        public async Task Execute_EmptyParams_LeavesPathUntouched(string path)
+        {
+            // Given
+            var testApi = CreateTestApi("GET", path, queryParams: new Dictionary<string, string>());
+
+            // When
+            var sent = await ExecuteAndCapture(testApi);
+
+            // Then
+            sent.Uri.PathAndQuery.Should().Be(path);
         }
     }
 

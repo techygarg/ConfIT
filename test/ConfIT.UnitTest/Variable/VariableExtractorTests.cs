@@ -129,6 +129,22 @@ public class VariableExtractorTests
     }
 
     [Fact]
+    public void Extract_PathSelectingSeveralValues_NamesTheVariableThePathAndTheCount()
+    {
+        // Given
+        var store    = new VariableStore();
+        var response = CreateResponse(HttpStatusCode.OK, """{"items":[{"id":1},{"id":2}]}""");
+        var body     = JToken.Parse("""{"items":[{"id":1},{"id":2}]}""");
+
+        // When
+        var act = () => VariableExtractor.Extract("ShouldListItems", response, body,
+            new Dictionary<string, string> { { "ids", "$.body.items[*].id" } }, store);
+
+        // Then
+        act.Should().Throw<InvalidOperationException>().WithMessage("*items[*].id*'ids'*2 values*");
+    }
+
+    [Fact]
     public void Extract_NumberType_PreservesType()
     {
         // Given

@@ -1,0 +1,97 @@
+# Generated data — {{$generator}} values and per-test `vars`.
+#
+# {{$randomEmail}}, {{$uuid}}, {{$now}}, {{$randomInt(a,b)}} and the other generators are evaluated when a
+# test runs, once per occurrence, so each run creates records that do not collide with the last run's.
+# A `vars:` block declares a value once per test: the request, the mock interactions and the expected
+# response all use that one value, and a later test reaches it as {{TestName.var}}.
+#
+# The tests tagged `rerunnable` also run a second time in `make integration`, against the same running
+# services; they only pass twice because nothing in them is fixed.
+
+CreateUser_GeneratedEmail:
+  tags:
+    - generated-data
+    - rerunnable
+    - user
+  vars:
+    email: "{{$randomEmail}}"
+  mock:
+    interactions:
+      - request:
+          method: GET
+          path: "/api/demo/{{email}}"
+        response:
+          statusCode: 200
+          body: &valid_body
+            isValid: true
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: generated
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+GetUser_ByGeneratedEmail:
+  tags:
+    - generated-data
+    - rerunnable
+    - user
+  depends:
+    - CreateUser_GeneratedEmail
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{CreateUser_GeneratedEmail.email}}"
+    response:
+      statusCode: 200
+      body:
+        name: generated
+        email: "{{CreateUser_GeneratedEmail.email}}"
+        age: 30
+      matcher:
+        ignore:
+          - id
+
+# GET /api/auth/verify answers with the Authorization header it received, so this test sees every generated
+# value as the service saw it. The pattern checks the shape of each one: a UUID, the Unix time in seconds,
+# an ISO 8601 UTC time, 8 letters or digits, a number from 10 to 99, and the run id.
+Generators_ReachTheService:
+  tags:
+    - generated-data
+    - rerunnable
+  api:
+    request:
+      method: GET
+      path: /api/auth/verify
+      headers:
+        Authorization: "gen {{$uuid}} {{$timestamp}} {{$now}} {{$randomString(8)}} {{$randomInt(10,99)}} {{$runId}}"
+    response:
+      statusCode: 200
+      body: {}
+      matcher:
+        pattern:
+          authorization: '^gen [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} \d{10} \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z [A-Za-z0-9]{8} [1-9]\d \S+$'

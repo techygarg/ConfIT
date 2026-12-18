@@ -112,6 +112,36 @@ public class TestReaderTests : IDisposable
         act.Should().Throw<JsonReaderException>();
     }
 
+    [Theory]
+    [InlineData("# only a comment\n")]
+    [InlineData("- a list\n- not tests\n")]
+    public void GetTestsForFile_YamlFileThatIsNotAMapping_FailsNamingTheFile(string content)
+    {
+        // Given
+        var fileName = "not-tests.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), content);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*not-tests.yaml*not a mapping*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_JsonWithASyntaxError_NamesTheFile()
+    {
+        // Given
+        var fileName = "trailing-comma.json";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), "{ \"A\": { \"api\": {}, } ");
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<JsonReaderException>().WithMessage("*trailing-comma.json*");
+    }
+
     [Fact]
     public void GetTestsForFile_ThrowsOnInvalidJsonFormat()
     {
@@ -136,21 +166,63 @@ public class TestReaderTests : IDisposable
         act.Should().Throw<DirectoryNotFoundException>();
     }
 
+    #region Dependency validation
+
     [Fact]
-    public void GetTestsForFile_HandlesSpecialCharactersInFilename()
+    public void GetTestsForFile_DependsLeftEmpty_LoadsAsNoPrerequisite()
     {
-        // Given
-        var fileName = "test-special.json";
-        File.WriteAllText(Path.Combine(_testFolderPath, fileName), @"{'test':{'key':'value'}}");
+        // Given — `depends:` with nothing under it (or every entry commented out) is YAML null
+        var fileName = "empty-depends.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            First:
+              depends:
+              api: { request: { method: GET, path: /a }, response: { statusCode: 200, body: {} } }
+            """);
 
         // When
-        var result = TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
 
         // Then
-        result.Should().HaveCount(1);
+        act.Should().NotThrow();
     }
 
-    #region Dependency validation
+    [Fact]
+    public void GetTestsForFile_TestCarryingTheTeardownMarker_IsRejected()
+    {
+        // Given — the marker TestReader puts on teardown steps would let an ordinary test ignore the filter
+        var fileName = "marker.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            Sneaky:
+              $teardown: true
+              api: { request: { method: GET, path: /a }, response: { statusCode: 200, body: {} } }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'Sneaky'*$teardown*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_DependsWrittenAsOneName_IsRejectedAskingForAList()
+    {
+        // Given
+        var fileName = "scalar-depends.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            First:
+              api: { request: { method: GET, path: /a }, response: { statusCode: 200, body: {} } }
+            Second:
+              depends: First
+              api: { request: { method: GET, path: /b }, response: { statusCode: 200, body: {} } }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'Second'*depends*list*[First]*");
+    }
 
     [Fact]
     public void GetTestsForFile_ValidDependsField_DoesNotThrow()
@@ -304,6 +376,218 @@ public class TestReaderTests : IDisposable
         body["statusCode"]!.Type.Should().Be(JTokenType.Integer);
         body["flag"]!.Type.Should().Be(JTokenType.Boolean);
         body["name"]!.Type.Should().Be(JTokenType.String);
+    }
+
+    #endregion
+
+    #region Teardown
+
+    private List<object[]> ReadFile(string fileName, string yaml)
+    {
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), yaml);
+        return TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+    }
+
+    private const string LifecycleWithTeardown = """
+        CreateUser:
+          api:
+            request: { method: POST, path: /api/user }
+            response: { statusCode: 201 }
+        GetUser:
+          depends: [CreateUser]
+          api:
+            request: { method: GET, path: /api/user/1 }
+            response: { statusCode: 200 }
+        teardown:
+          DeleteUser:
+            depends: [CreateUser]
+            api:
+              request: { method: DELETE, path: /api/user/1 }
+              response: { statusCode: 204 }
+          GetDeletedUser:
+            depends: [DeleteUser]
+            api:
+              request: { method: GET, path: /api/user/1 }
+              response: { statusCode: 404 }
+        """;
+
+    [Fact]
+    public void GetTestsForFile_FileWithTeardown_ReturnsTheStepsAfterTheTestsAsOrdinaryRows()
+    {
+        // When
+        var rows = ReadFile("with-teardown.yaml", LifecycleWithTeardown);
+
+        // Then
+        rows.Select(row => (string)row[0]).Should().Equal("CreateUser", "GetUser", "DeleteUser", "GetDeletedUser");
+        rows.Should().OnlyContain(row => row.Length == 3 && (string)row[2] == "with-teardown.yaml");
+    }
+
+    [Fact]
+    public void GetTestsForFile_TeardownStep_IsMarkedWithTheTestsOfItsFile()
+    {
+        // When
+        var step = ReadFile("marked.yaml", LifecycleWithTeardown)[2][1].Should().BeOfType<JObject>().Subject;
+
+        // Then
+        step["$teardown"]!.Value<bool>().Should().BeTrue();
+        step["$teardownFor"]!.Values<string>().Should().Equal("CreateUser", "GetUser");
+    }
+
+    [Fact]
+    public void GetTestsForFile_OrdinaryTests_AreNotMarked()
+    {
+        // When
+        var test = ReadFile("unmarked.yaml", LifecycleWithTeardown)[0][1].Should().BeOfType<JObject>().Subject;
+
+        // Then
+        test.ContainsKey("$teardown").Should().BeFalse();
+    }
+
+    [Fact]
+    public void GetTestsForFile_FileWithoutTeardown_ReturnsExactlyItsTests() =>
+        ReadFile("plain.yaml", LifecycleWithTeardown[..LifecycleWithTeardown.IndexOf("teardown:", StringComparison.Ordinal)])
+            .Select(row => (string)row[0]).Should().Equal("CreateUser", "GetUser");
+
+    [Fact]
+    public void GetTestsForFile_TestNamedTeardown_FailsNamingTheFileAndSayingTheKeyIsReserved()
+    {
+        // Given
+        const string yaml = """
+            teardown:
+              api:
+                request: { method: GET, path: /x }
+                response: { statusCode: 200 }
+            """;
+        File.WriteAllText(Path.Combine(_testFolderPath, "reserved.yaml"), yaml);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "reserved.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'teardown' is a reserved key in '*reserved.yaml'*rename it*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_StepWithoutAnApiBlock_FailsNamingTheStep()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_testFolderPath, "no-api.yaml"), """
+            Create:
+              api:
+                request: { method: GET, path: /x }
+                response: { statusCode: 200 }
+            teardown:
+              Oops:
+                depends: [Create]
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "no-api.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*Teardown step 'Oops'*needs an 'api' block*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_StepNamedLikeATest_FailsNamingTheStepAndFile()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_testFolderPath, "same-name.yaml"), """
+            DeleteUser:
+              api:
+                request: { method: DELETE, path: /x }
+                response: { statusCode: 204 }
+            teardown:
+              DeleteUser:
+                api:
+                  request: { method: DELETE, path: /x }
+                  response: { statusCode: 204 }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "same-name.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>()
+            .WithMessage("*Teardown step 'DeleteUser' in '*same-name.yaml' has the same name as a test*");
+    }
+
+    [Fact]
+    public void GetTestsForFile_StepDependingOnALaterStep_IsRejectedLikeATest()
+    {
+        // Given
+        File.WriteAllText(Path.Combine(_testFolderPath, "forward.yaml"), """
+            Create:
+              api:
+                request: { method: GET, path: /x }
+                response: { statusCode: 200 }
+            teardown:
+              First:
+                depends: [Second]
+                api:
+                  request: { method: GET, path: /x }
+                  response: { statusCode: 200 }
+              Second:
+                api:
+                  request: { method: GET, path: /x }
+                  response: { statusCode: 200 }
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, "forward.yaml").ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*'First'*depends: [Second]*defined after it*");
+    }
+
+    #endregion
+
+    #region Matcher settings
+
+    [Fact]
+    public void GetTestsForFile_TestWithAnUnknownMatcherMode_FailsNamingTheTestTheKeyAndTheAllowedValues()
+    {
+        // Given
+        const string fileName = "bad-mode.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            ShouldFail:
+              api:
+                request: { method: GET, path: /x }
+                response:
+                  statusCode: 200
+                  matcher:
+                    mode: loose
+            """);
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>()
+            .WithMessage("'ShouldFail.api.response.matcher.mode' must be one of [strict, subset] in *bad-mode.yaml. Got: 'loose'");
+    }
+
+    [Fact]
+    public void GetTestsForFile_TestWithAllowedMatcherSettings_Loads()
+    {
+        // Given
+        const string fileName = "good-mode.yaml";
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), """
+            Fine:
+              api:
+                request: { method: GET, path: /x }
+                response:
+                  statusCode: 200
+                  matcher:
+                    mode: subset
+                    arrayOrder: any
+            """);
+
+        // When
+        var tests = TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        tests.Should().ContainSingle();
     }
 
     #endregion

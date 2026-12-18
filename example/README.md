@@ -42,9 +42,12 @@ These four things are structural — ConfIT does not work without them:
    starts once per class, with a `[Theory]` fed by
    `[MemberData(nameof(GetTestCasesForFolder), "TestCase")]` → `TestReader.GetTestsForAFolder`.
    That is the only discovery mechanism ConfIT has.
-4. **Every runtime file registered in the `.csproj`** — test definitions, `suite.config.yaml`,
-   body fixtures, app settings. `TestReader` reads from the build output directory, so a missing
-   `<None Update>` entry is the single most common cause of "no tests discovered".
+4. **Every runtime file reaches the build output.** `TestReader` reads from the build output
+   directory, so a file that is not copied there is the single most common cause of "no tests
+   discovered". The ConfIT package's build targets copy `suite.config.yaml` and everything under
+   `TestCase/` (`.yaml`, `.yml`, `.json`, `.graphql`) by themselves; any other runtime file, such as
+   app settings, needs its own `<None Update>` entry. `User.IntegrationTests` relies on the
+   targets, the two component suites list every file — both work.
 
 Two things that look required but are not:
 
@@ -69,6 +72,7 @@ your own project.**
 | Ports `5170`, `8888`, `9999`, `8887` | configs, launch profiles | Arbitrary. `5170` is the API, `8888` the WireMock stub, `9999` the real dependency, `8887` a hand-started WireMock serving OAuth2 tokens |
 | `IsLocalComponentTests` flag, `Startup.AddDbContexts` branching | `User.Api` | How *this* app selects an in-memory database under test. The pattern (app owns its test environment) transfers; the flag name does not |
 | Everything under `TestCase/` | all suites | Test definitions for this API's endpoints. Useful to read for DSL patterns, not to copy |
+| `<Import Project="…\ConfIT.targets" />` | `User.IntegrationTests.csproj` | A `ProjectReference` does not receive the package's build targets, so this repo-local suite imports them. A project that installs the NuGet package gets them automatically and writes no import |
 | `Microsoft.EntityFrameworkCore.InMemory` | `User.ComponentTests.csproj` | This app uses EF Core. Yours may not |
 | `WireMock.Net` as a direct package | `User.ComponentTests.AppLauncher.csproj` | Only needed because that fixture hand-starts an extra WireMock server for the OAuth2 token endpoint. ConfIT's own `mock:` block needs no package reference |
 | `folders.response: responses` vs `ApiResponses` | component vs integration configs | Two arbitrary names for the same thing. ConfIT imposes neither |
@@ -85,7 +89,7 @@ demonstrated.
 ```bash
 make component               # in-process component suite
 make component.applauncher   # command mode — starts User.Api as a real process on 5170
-make integration             # wipes the DB, starts both services, runs, tears down
+make integration             # wipes the DB, starts both services, runs, then reruns the `rerunnable` tests, tears down
 make ci                      # everything
 ```
 

@@ -135,4 +135,17 @@ public class TestDependencyStoreTests
     }
 
     #endregion
+
+    [Fact]
+    public void CheckPrerequisites_PrerequisiteThatHasNotRun_SaysItHasNotRunAndHow()
+    {
+        // Given
+        var store = new TestDependencyStore();
+
+        // When
+        var act = () => store.CheckPrerequisites(["CreateUser_NeverRun_" + Guid.NewGuid().ToString("N")]);
+
+        // Then
+        act.Should().Throw<InvalidOperationException>().WithMessage("*has not run in this process*whole file*");
+    }
 }

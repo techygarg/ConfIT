@@ -77,7 +77,7 @@ jobs:
         run: dotnet pack --configuration Release /p:Version=${VERSION} --output .
 
       - name: Push to NuGet
-        working-directory: ./tools
-        run: ./push_nuget.sh ${VERSION} "$NUGET_API_TOKEN"
+        working-directory: ./src/ConfIT
+        run: dotnet nuget push "ConfIT.${VERSION}.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_TOKEN" --skip-duplicate
         env:
           NUGET_API_TOKEN: ${{ secrets.NUGET_API_KEY }}

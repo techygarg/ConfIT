@@ -17,6 +17,7 @@ WARNS=0
 if [ -t 1 ]; then RED=$'\033[31m'; YEL=$'\033[33m'; GRN=$'\033[32m'; OFF=$'\033[0m'
 else RED=""; YEL=""; GRN=""; OFF=""; fi
 
+trim()  { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
 err()   { printf '  %sERROR%s  %s\n' "$RED" "$OFF" "$1"; ERRORS=$((ERRORS + 1)); }
 warn()  { printf '  %sWARN %s  %s\n' "$YEL" "$OFF" "$1"; WARNS=$((WARNS + 1)); }
 ok()    { printf '  %sok%s     %s\n' "$GRN" "$OFF" "$1"; }
@@ -37,21 +38,62 @@ if [ -n "$REPO_ROOT" ] && [ -f "$LIB_CSPROJ" ]; then
     SUPPORTED_TFM="$(sed -n 's/.*<TargetFrameworks*>\([^<]*\)<.*/\1/p' "$LIB_CSPROJ" | head -1)"
 fi
 
-# Every <None Update="..."> path that carries a <CopyToOutputDirectory>, separators normalised.
+# Every <None|Content Update|Include="..."> path copied to the output, separators normalised: the element form
+# (<CopyToOutputDirectory> inside) and the attribute form (CopyToOutputDirectory="..." on the tag).
 # Splitting on '<' turns each XML tag into its own line, which keeps this awk-only.
-REGISTERED="$(tr '<' '\n' < "$CSPROJ" | awk '
-    /^None[[:space:]]+Update=/      { p = (match($0, /Update="[^"]*"/) ? substr($0, RSTART + 8, RLENGTH - 9) : ""); next }
-    /^CopyToOutputDirectory>/       { if (p != "") { print p; p = "" } next }
-    /^\/None>/                      { p = "" }
+# Line breaks are joined first, so a tag written over several lines is one tag; a ';' list is one path per line.
+REGISTERED="$(tr '\r\n' '  ' < "$CSPROJ" | tr '<' '\n' | awk '
+    function emit(paths,   n, i, parts) { n = split(paths, parts, ";"); for (i = 1; i <= n; i++) { gsub(/^[ \t]+|[ \t]+$/, "", parts[i]); if (parts[i] != "") print parts[i] } }
+    /^(None|Content)[[:space:]]+(Update|Include)=/ {
+        p = (match($0, /(Update|Include)="[^"]*"/) ? substr($0, RSTART, RLENGTH) : "")
+        sub(/^(Update|Include)="/, "", p); sub(/"$/, "", p)
+        if ($0 ~ /CopyToOutputDirectory="(Always|PreserveNewest)"/) { emit(p); p = "" }
+        next
+    }
+    /^CopyToOutputDirectory>[[:space:]]*(Always|PreserveNewest)/ { if (p != "") { emit(p); p = "" } next }
+    /^\/(None|Content)>/            { p = "" }
 ' | tr '\\' '/')"
+
+# ConfIT's build targets (a PackageReference to ConfIT, or an explicit Import of ConfIT.targets) copy
+# suite.config.yaml and, under ConfITTestFolders (default TestCase), .yaml, .yml, .json and .graphql files.
+TARGETS=0
+if grep -qE '<Import[[:space:]]+Project="[^"]*ConfIT\.targets"' "$CSPROJ" \
+   || grep -qE '<PackageReference[[:space:]]+Include="ConfIT"' "$CSPROJ"; then
+    TARGETS=1
+fi
+grep -qiE '<ConfITCopyTestFiles>[[:space:]]*false[[:space:]]*</ConfITCopyTestFiles>' "$CSPROJ" && TARGETS=0
+if [ "$TARGETS" -eq 1 ] && grep -qiE '<EnableDefault(None)?Items>[[:space:]]*false[[:space:]]*<' "$CSPROJ"; then
+    TARGETS=0
+    DEFAULT_ITEMS_OFF=1
+fi
+LISTED_FOLDERS="$(sed -n 's|.*<ConfITTestFolders>\([^<]*\)</ConfITTestFolders>.*|\1|p' "$CSPROJ" | head -1 | tr '\\' '/')"
+TARGET_FOLDERS="${LISTED_FOLDERS:-TestCase}"
+
+copied_by_targets() {
+    local rel="$1" folder
+    [ "$TARGETS" -eq 1 ] || return 1
+    [ "$rel" = "suite.config.yaml" ] && return 0
+    IFS=';' read -ra folders <<< "$TARGET_FOLDERS"
+    for folder in "${folders[@]}"; do
+        folder="$(trim "$folder")"
+        [ -z "$folder" ] && continue
+        folder="${folder%/}"
+        case "$rel" in
+            "$folder"/*.yaml|"$folder"/*.yml|"$folder"/*.json|"$folder"/*.graphql) return 0 ;;
+        esac
+    done
+    return 1
+}
 
 registered() {
     local rel="$1" pattern
+    copied_by_targets "$rel" && return 0
     while IFS= read -r pattern; do
         [ -z "$pattern" ] && continue
         [ "$pattern" = "$rel" ] && return 0
         case "$pattern" in
-            *'*'*) case "$rel" in ${pattern//\*\*/\*}) return 0 ;; esac ;;
+            # MSBuild's ** matches any number of folders, none included: TestCase/**/*.yaml covers TestCase/a.yaml.
+            *'*'*) case "$rel" in ${pattern//\*\*/\*}|${pattern//\*\*\//}) return 0 ;; esac ;;
         esac
     done <<< "$REGISTERED"
     return 1
@@ -122,10 +164,11 @@ CONFIG="$DIR/suite.config.yaml"
 SUITE_SECTION=""
 if [ -f "$CONFIG" ]; then
     ok "present"
+    [ "${DEFAULT_ITEMS_OFF:-0}" -eq 1 ] && warn "the project turns default items off (EnableDefaultItems / EnableDefaultNoneItems false), so ConfIT's build targets copy nothing; every file needs its own <None Include=\"...\" CopyToOutputDirectory=\"Always\" />"
     if registered "suite.config.yaml"; then
-        ok "registered with CopyToOutputDirectory"
+        ok "registered with CopyToOutputDirectory, or copied by ConfIT's build targets"
     else
-        err "not registered — add <None Update=\"suite.config.yaml\"> with <CopyToOutputDirectory>Always</CopyToOutputDirectory>"
+        err "not registered — add <None Update=\"suite.config.yaml\"> with <CopyToOutputDirectory>Always</CopyToOutputDirectory>, or use ConfIT's build targets (PackageReference to ConfIT, or an explicit Import of ConfIT.targets)"
     fi
 
     if grep -q '^component:' "$CONFIG"; then
@@ -143,10 +186,11 @@ if [ -f "$CONFIG" ]; then
     fi
 
     if [ "$SUITE_SECTION" = "component" ]; then
-        MODE="$(sed -n 's/^[[:space:]]*mode:[[:space:]]*\([a-z-]*\).*/\1/p' "$CONFIG" | head -1)"
+        STARTUP_BLOCK="$(yaml_block "$CONFIG" "startup")"
+        MODE="$(printf '%s\n' "$STARTUP_BLOCK" | sed -n 's/^[[:space:]]*mode:[[:space:]]*\([a-z-]*\).*/\1/p' | head -1)"
         case "${MODE:-in-process}" in
             in-process)
-                SETTINGS="$(sed -n 's/^[[:space:]]*settings:[[:space:]]*\([^[:space:]]*\).*/\1/p' "$CONFIG" | head -1)"
+                SETTINGS="$(printf '%s\n' "$STARTUP_BLOCK" | sed -n 's/^[[:space:]]*settings:[[:space:]]*\([^[:space:]]*\).*/\1/p' | head -1)"
                 if [ -z "$SETTINGS" ]; then
                     err "mode is in-process but 'startup.settings' is not set"
                 elif [ -f "$DIR/$SETTINGS" ]; then
@@ -233,26 +277,62 @@ fi
 
 # ------------------------------------------------------------------------- test definitions
 section "test definitions"
-FOLDER=""
-for candidate in TestCase TestCases Tests; do
-    [ -d "$DIR/$candidate" ] && { FOLDER="$candidate"; break; }
-done
-if [ -z "$FOLDER" ]; then
-    err "no TestCase folder found — create one and point [MemberData] at it"
-else
-    COUNT=$(find "$DIR/$FOLDER" -maxdepth 1 \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' \) | wc -l | tr -d ' ')
-    if [ "$COUNT" -gt 0 ]; then
-        ok "$COUNT test definition file(s) in $FOLDER/"
-    else
-        err "$FOLDER/ contains no .yaml / .yml / .json files"
-    fi
-
-    MISSING=0
+# Reports every test or fixture file under a folder that does not reach the output directory.
+check_registered_in() {
+    local file rel
     while IFS= read -r file; do
         [ -z "$file" ] && continue
         rel="${file#"$DIR"/}"
-        registered "$rel" || { err "$rel is not registered with CopyToOutputDirectory"; MISSING=$((MISSING + 1)); }
-    done <<< "$(find "$DIR/$FOLDER" -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.graphql' \))"
+        registered "$rel" || { err "$rel is not registered with CopyToOutputDirectory (or covered by ConfIT's build targets)"; MISSING=$((MISSING + 1)); }
+    done <<< "$(find "$DIR/$1" -type f \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' -o -name '*.graphql' \))"
+}
+
+# The folders ConfITTestFolders names, when the project sets it; otherwise the usual names.
+CANDIDATES="${LISTED_FOLDERS:-TestCase;TestCases;Tests}"
+FOLDERS=()                                   # an array: a folder name may hold a space ("Test Cases")
+IFS=';' read -ra candidates <<< "$CANDIDATES"
+for candidate in "${candidates[@]}"; do
+    candidate="$(trim "$candidate")"                      # MSBuild trims list items: "TestCase; Hooks"
+    candidate="${candidate%/}"
+    [ -z "$candidate" ] && continue                       # an empty item ("A;;B") would scan the project root
+    [ -d "$DIR/$candidate" ] && FOLDERS+=("$candidate")
+done
+if [ "${#FOLDERS[@]}" -eq 0 ]; then
+    err "no test folder found (looked for: ${CANDIDATES//;/, }) — create one and point [MemberData] at it"
+else
+    MISSING=0
+    for FOLDER in "${FOLDERS[@]}"; do
+        COUNT=$(find "$DIR/$FOLDER" -maxdepth 1 \( -name '*.yaml' -o -name '*.yml' -o -name '*.json' \) | wc -l | tr -d ' ')
+        if [ "$COUNT" -gt 0 ]; then
+            ok "$COUNT test definition file(s) in $FOLDER/"
+        else
+            err "$FOLDER/ contains no .yaml / .yml / .json files"
+        fi
+
+        check_registered_in "$FOLDER"
+    done
+
+    # Body fixture folders (folders.requestBody / responseBody) that sit outside the test folders.
+    if [ -f "$CONFIG" ]; then
+        for fixtures in $(sed -nE 's/^[[:space:]]*(requestBody|responseBody):[[:space:]]*([^[:space:]#]*).*/\2/p' "$CONFIG" | tr -d '"'"'" | sort -u); do
+            fixtures="${fixtures%/}"
+            inside=0
+            for FOLDER in "${FOLDERS[@]}"; do
+                case "$fixtures/" in "$FOLDER"/*) inside=1 ;; esac
+            done
+            [ "$inside" -eq 0 ] && [ -d "$DIR/$fixtures" ] && check_registered_in "$fixtures"
+        done
+
+        # Suite hook files (hooks.setup / hooks.teardown) live outside the test folders by design.
+        for hook in $(yaml_block "$CONFIG" "hooks" | sed -nE 's/^[[:space:]]*(setup|teardown):[[:space:]]*([^[:space:]#]*).*/\2/p' | tr -d '"'"'" | sort -u); do
+            if [ ! -f "$DIR/$hook" ]; then
+                err "hooks name '$hook', which is not in the project"
+            elif ! registered "$hook"; then
+                err "$hook is not registered with CopyToOutputDirectory (or covered by ConfIT's build targets)"
+                MISSING=$((MISSING + 1))
+            fi
+        done
+    fi
     [ "$MISSING" -eq 0 ] && ok "all test definitions and body fixtures are registered"
 fi
 

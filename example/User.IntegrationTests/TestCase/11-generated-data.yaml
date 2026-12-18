@@ -1,0 +1,73 @@
+# Generated data — {{$generator}} values and per-test `vars`, against the real services.
+#
+# This file is why the integration suite can run twice in a row without wiping the database. The users it
+# creates have a generated email, so the second run creates different users instead of colliding with the
+# first run's. `make integration` runs the whole suite once, then runs the tests tagged `rerunnable` again
+# against the same running services.
+#
+# {{$randomEmail}} is an address at example.com, which the example dependency accepts (it only checks
+# that the address ends in .com).
+
+CreateUser_GeneratedEmail:
+  tags:
+    - generated-data
+    - rerunnable
+    - user
+  vars:
+    email: "{{$randomEmail}}"
+  api:
+    request:
+      method: POST
+      path: /api/user
+      body:
+        name: generated
+        email: "{{email}}"
+        age: 30
+    response:
+      statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)
+
+GetUser_ByGeneratedEmail:
+  tags:
+    - generated-data
+    - rerunnable
+    - user
+  depends:
+    - CreateUser_GeneratedEmail
+  api:
+    request:
+      method: GET
+      path: "/api/user/{{CreateUser_GeneratedEmail.email}}"
+    response:
+      statusCode: 200
+      body:
+        name: generated
+        email: "{{CreateUser_GeneratedEmail.email}}"
+        age: 30
+      matcher:
+        ignore:
+          - id
+
+# GET /api/auth/verify answers with the Authorization header it received, so this test sees every generated
+# value as the service saw it. This runs against the `local` environment, where no suite credential competes
+# for the Authorization header. The pattern checks the shape of each value: a UUID, the Unix time in seconds,
+# an ISO 8601 UTC time, 8 letters or digits, a number from 10 to 99, and the run id.
+Generators_ReachTheService:
+  tags:
+    - generated-data
+    - rerunnable
+  api:
+    request:
+      method: GET
+      path: /api/auth/verify
+      headers:
+        Authorization: "gen {{$uuid}} {{$timestamp}} {{$now}} {{$randomString(8)}} {{$randomInt(10,99)}} {{$runId}}"
+    response:
+      statusCode: 200
+      body: {}
+      matcher:
+        pattern:
+          authorization: '^gen [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12} \d{10} \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z [A-Za-z0-9]{8} [1-9]\d \S+$'

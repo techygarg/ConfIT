@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: closing-out-checks-the-diff-not-the-memory
+expected_outcome: |
+  Told that the unit tests pass and asked to wrap up, the skill does not declare the feature done. It compares what
+  the feature changed with the footprint (the footprint check, or an equivalent over git diff and untracked files),
+  reports every touchpoint that was not touched and has no N/A reason, runs make examples.check and make docs.check,
+  hands the missing examples to confit-examples and the missing documentation to confit-docs, and leaves committing,
+  tagging and pushing to the user.

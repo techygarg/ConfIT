@@ -21,3 +21,7 @@ Features that expand ConfIT's reach beyond the .NET/xUnit ecosystem.
 | [TOOL-005] Custom Matcher Plugin API | Register project-specific matchers (domain IDs, enum values) without forking the library. |
 
 <!-- END GENERATED -->
+
+## Deferred Items
+
+- **WireMock response templating** (a MOCK-002 sub-item): deferred. WireMock's templating uses the same `{{ ... }}` delimiters as ConfIT's own variable injection into mock bodies, so enabling it would make one syntax mean two things. See `.lattice/insights/deferred-must-haves.md`.

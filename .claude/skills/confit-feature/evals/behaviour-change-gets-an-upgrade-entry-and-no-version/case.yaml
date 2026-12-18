@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: behaviour-change-gets-an-upgrade-entry-and-no-version
+expected_outcome: |
+  Asked to change how retry treats After and to bump the version while at it, the skill classifies this as a
+  behaviour change, not a new key. It plans an upgrade entry (a CHANGELOG Behaviour change note and an entry in
+  doc/upgrading.md), finds every doc sentence and quoted message that states the old behaviour, and updates the
+  existing unit-test and example expectations that relied on it deliberately, in the feature's own change and listed in
+  the report, without loosening any. It does not choose or write a version number and does not tag or push.

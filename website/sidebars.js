@@ -48,6 +48,15 @@ const sidebars = {
     },
     {
       type: 'category',
+      label: 'Guides',
+      link: {
+        type: 'generated-index',
+        description: 'Task-shaped walkthroughs: make a suite safe to run twice, test work that settles later, and simulate a failing dependency.',
+      },
+      items: ['rerunnable-suites', 'testing-asynchronous-work', 'simulating-dependency-failures'],
+    },
+    {
+      type: 'category',
       label: 'Startup & Auth',
       link: {
         type: 'generated-index',
@@ -60,9 +69,9 @@ const sidebars = {
       label: 'Operations & Extension',
       link: {
         type: 'generated-index',
-        description: 'Reading failure output, extension points for custom logging/processing/matchers, and the AI agent skills that drive ConfIT.',
+        description: 'Reading failure output and troubleshooting, extension points for custom logging/processing/matchers, upgrade notes, and the AI agent skills that drive ConfIT.',
       },
-      items: ['failure-output', 'extending-confit', 'ai-skills'],
+      items: ['failure-output', 'troubleshooting', 'extending-confit', 'upgrading', 'ai-skills'],
     },
   ],
 };

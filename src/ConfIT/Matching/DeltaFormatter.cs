@@ -1,3 +1,4 @@
+using ConfIT.Reader;
 using ConfIT.Reporting;
 
 namespace ConfIT.Matching;
@@ -28,7 +29,7 @@ public static class DeltaFormatter
 
         foreach (var prop in obj.Properties())
         {
-            if (prop.Name == "_t") continue;
+            if (isArrayContext && prop.Name == "_t") continue;
 
             var childPath = BuildPath(path, prop.Name, isArrayContext);
 
@@ -83,8 +84,7 @@ public static class DeltaFormatter
             JTokenType.String => $"\"{value}\"",
             JTokenType.Date => $"\"{((JValue)value).Value<DateTime>():s}\"",
             JTokenType.Null => "null",
-            JTokenType.Boolean => value.Value<bool>().ToString().ToLower(),
-            _ => value.ToString()
+            _ => JsonText.ToInvariantString(value)
         };
     }
 }
