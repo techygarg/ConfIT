@@ -1,59 +1,66 @@
 .features {
   border-top: 1px solid var(--ifm-color-emphasis-300);
-  padding: 4.5rem 1.5rem 6.5rem;
+  padding: 1rem 1.5rem 2rem;
 }
 
-.grid {
+/* One row per idea: the sentence on the left, the real file that shows it on the right. */
+.row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 3rem;
+  align-items: start;
   max-width: 1180px;
   margin: 0 auto;
+  padding: 3.25rem 0;
+  border-bottom: 1px solid var(--ifm-color-emphasis-300);
 }
 
-.card {
+.row:last-child {
+  border-bottom: 0;
+}
+
+.copy {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  background: var(--confit-surface);
-  border: 1px solid var(--ifm-color-emphasis-300);
-  border-radius: 8px;
-  padding: 28px;
+  gap: 0.9rem;
+  align-items: flex-start;
 }
 
-.cardIndex {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.75rem;
-  color: var(--confit-accent);
-}
-
-.cardTitle {
+.title {
   font-family: var(--ifm-heading-font-family);
   font-weight: 800;
-  font-size: 1.25rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
   margin: 0;
 }
 
-.cardDescription {
-  font-size: 0.94rem;
-  line-height: 1.6;
+.text {
+  margin: 0;
+  max-width: 46ch;
+  line-height: 1.65;
   color: var(--confit-muted);
-  margin: 0;
 }
 
-.inlineCode {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.85em;
-  background: var(--ifm-background-color);
-  border: 1px solid var(--ifm-color-emphasis-300);
-  color: var(--ifm-color-primary);
-  padding: 1px 6px;
-  border-radius: 4px;
+.link {
+  font-weight: 600;
 }
 
-@media screen and (max-width: 900px) {
-  .grid {
-    grid-template-columns: 1fr;
-    gap: 2.5rem;
+.code {
+  min-width: 0;
+}
+
+.code > div {
+  margin-bottom: 1rem;
+}
+
+.code > div:last-child {
+  margin-bottom: 0;
+}
+
+@media screen and (max-width: 996px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 2.5rem 0;
   }
 }

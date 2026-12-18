@@ -56,6 +56,7 @@ const config = {
   },
 
   plugins: [
+    './plugins/example-source.js',
     [
       '@easyops-cn/docusaurus-search-local',
       /** @type {import('@easyops-cn/docusaurus-search-local').PluginOptions} */

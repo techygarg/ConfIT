@@ -3,47 +3,55 @@
  * and scoped locally.
  */
 
-.heroBanner {
-  display: flex;
-  flex-direction: column;
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 3.5rem;
   align-items: center;
-  text-align: center;
-  gap: 22px;
-  padding: 8rem 2rem 4.5rem;
+  max-width: calc(1180px + 3rem);
+  margin: 0 auto;
+  padding: 4.5rem 1.5rem 4.5rem;
 }
 
-.eyebrow {
-  font-family: var(--ifm-font-family-monospace);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ifm-color-primary);
+.heroCopy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+  min-width: 0;
 }
 
 .title {
   font-family: var(--ifm-heading-font-family);
   font-weight: 900;
-  font-size: clamp(2rem, 4.5vw, 3.4rem);
-  line-height: 1.08;
-  letter-spacing: -0.01em;
-  max-width: 780px;
+  font-size: clamp(2.2rem, 4.2vw, 3.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  max-width: 14ch;
   margin: 0;
   text-wrap: balance;
 }
 
 .subtitle {
-  font-size: 1.2rem;
-  line-height: 1.6;
+  font-size: 1.12rem;
+  line-height: 1.65;
   color: var(--confit-muted);
-  max-width: 640px;
+  max-width: 52ch;
+  margin: 0;
+}
+
+.install {
+  width: 100%;
+  max-width: 420px;
+}
+
+.install > div {
   margin: 0;
 }
 
 .buttons {
   display: flex;
   gap: 14px;
-  margin-top: 10px;
 }
 
 .primaryButton {
@@ -74,20 +82,24 @@
   text-decoration: none;
 }
 
-.heroDiagram {
-  margin-top: 28px;
-  max-width: 100%;
-  height: auto;
-  color: var(--ifm-font-color-base);
+@media screen and (max-width: 996px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+    padding: 3rem 1.25rem 3rem;
+  }
+  .title {
+    max-width: 20ch;
+  }
 }
 
-@media screen and (max-width: 736px) {
-  .heroBanner {
-    padding: 4rem 1.5rem 3rem;
-  }
+@media screen and (max-width: 520px) {
   .buttons {
     flex-direction: column;
     width: 100%;
-    max-width: 320px;
+  }
+  .primaryButton,
+  .secondaryButton {
+    text-align: center;
   }
 }

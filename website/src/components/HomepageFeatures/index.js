@@ -1,104 +1,124 @@
+import Link from '@docusaurus/Link';
+import CodeBlock from '@theme/CodeBlock';
 import Heading from '@theme/Heading';
+import mockVerification from '@example/User.ComponentTests/TestCase/15-mock-verification.yaml?raw';
+import assertions from '@example/User.ComponentTests/TestCase/11-assertions.yaml?raw';
+import retry from '@example/User.ComponentTests/TestCase/14-retry-and-timeout.yaml?raw';
+import componentConfig from '@example/User.ComponentTests/suite.config.yaml?raw';
+import integrationConfig from '@example/User.IntegrationTests/suite.config.yaml?raw';
+import {excerpt} from '@site/src/lib/excerpt';
 import styles from './styles.module.css';
 
-function DeclarativeFileIcon() {
-  return (
-    <svg width="52" height="52" viewBox="0 0 56 56" aria-hidden="true">
-      <rect x="10" y="8" width="36" height="40" rx="3" fill="var(--ifm-background-color)" stroke="var(--confit-muted)" strokeWidth="1.5" opacity="0.9" />
-      <path d="M22 16 C18 16 18 20 18 22 C18 24 16 24 16 26 C16 28 18 28 18 30 C18 32 18 36 22 36" fill="none" stroke="var(--ifm-color-primary)" strokeWidth="2" strokeLinecap="round" />
-      <path d="M34 16 C38 16 38 20 38 22 C38 24 40 24 40 26 C40 28 38 28 38 30 C38 32 38 36 34 36" fill="none" stroke="var(--ifm-color-primary)" strokeWidth="2" strokeLinecap="round" />
-      <line x1="24" y1="42" x2="32" y2="42" stroke="var(--confit-muted)" strokeWidth="1.5" opacity="0.6" />
-    </svg>
-  );
-}
-
-function TwoLevelsIcon() {
-  return (
-    <svg width="52" height="52" viewBox="0 0 56 56" aria-hidden="true">
-      <rect x="8" y="14" width="28" height="28" rx="4" fill="none" stroke="var(--confit-muted)" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.75" />
-      <rect x="20" y="14" width="28" height="28" rx="4" fill="none" stroke="var(--ifm-color-primary)" strokeWidth="2" />
-      <circle cx="28" cy="28" r="3" fill="var(--confit-accent)" />
-    </svg>
-  );
-}
-
-function MatchLoopIcon() {
-  return (
-    <svg width="52" height="52" viewBox="0 0 56 56" aria-hidden="true">
-      {/* Radius 16 loop, same construction as a feedback-loop arc: hand-rotated arrowhead
-          at the arc's own tangent (-70deg) rather than a path marker. */}
-      <path d="M 25.2,12.2 A 16,16 0 1 1 13,22.5" fill="none" stroke="var(--confit-accent)" strokeWidth="3" strokeLinecap="round" />
-      <polygon points="0,-3.5 7,0 0,3.5" fill="var(--confit-accent)" transform="translate(13,22.5) rotate(-70)" />
-      <path d="M20 30 L26 36 L38 22" fill="none" stroke="var(--ifm-color-primary)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CheckBreakIcon() {
-  return (
-    <svg width="52" height="52" viewBox="0 0 56 56" aria-hidden="true">
-      <rect x="6" y="20" width="16" height="16" rx="3" fill="none" stroke="var(--ifm-color-primary)" strokeWidth="2" />
-      <rect x="34" y="20" width="16" height="16" rx="3" fill="none" stroke="var(--confit-muted)" strokeWidth="1.5" strokeDasharray="4 3" opacity="0.8" />
-      <path d="M22 28 L27 28 L29 22 L32 34 L34 28" fill="none" stroke="var(--confit-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-const FeatureList = [
+// Every snippet below is read from the example suites CI runs, so it cannot describe a key that
+// no longer exists: a marker that moves makes the build fail (src/lib/excerpt.js).
+const ROWS = [
   {
-    title: 'Declarative DSL',
-    Icon: DeclarativeFileIcon,
-    description: (
+    id: 'one-file',
+    title: 'The same test file runs at both levels',
+    text: (
       <>
-        JSON or YAML test files replace hundreds of lines of C# that build a request, send it, and assert the
-        response the same way every time.
+        A component test starts your service in-process and answers its dependencies from mocks. An integration test
+        sends the same kind of file to a deployed service. Only the suite configuration changes.
       </>
     ),
+    to: '/docs/suite-setup',
+    link: 'Set up a suite',
+    snippets: [
+      {
+        title: 'component: User.ComponentTests/suite.config.yaml',
+        code: excerpt(componentConfig, {file: 'component suite.config.yaml', from: 'component:', lines: 8}),
+      },
+      {
+        title: 'integration: User.IntegrationTests/suite.config.yaml',
+        code: excerpt(integrationConfig, {file: 'integration suite.config.yaml', from: 'integration:', lines: 6}),
+      },
+    ],
   },
   {
-    title: 'One Format, Two Levels',
-    Icon: TwoLevelsIcon,
-    description: (
+    id: 'mocks',
+    title: 'Mocks that check how they were called',
+    text: (
       <>
-        The same test file runs as a component test (mocked via WireMock) and an integration test (real services) —
-        only the fixture configuration changes.
+        A stub can answer differently on each call and count how many times your service reached it. Here a
+        dependency fails once and recovers, and the test proves it was called twice.
       </>
     ),
+    to: '/docs/mock-interactions',
+    link: 'Mock interactions',
+    snippets: [
+      {
+        title: '15-mock-verification.yaml',
+        code: excerpt(mockVerification, {
+          file: '15-mock-verification.yaml',
+          after: 'CreateUser_DependencyFailsOnce:',
+          from: '- request:',
+          lines: 10,
+        }),
+      },
+    ],
   },
   {
-    title: 'Rich Matchers & Data Flow',
-    Icon: MatchLoopIcon,
-    description: (
+    id: 'assert',
+    title: 'Assert on what changes, match what does not',
+    text: (
       <>
-        <span className={styles.inlineCode}>ignore</span>, <span className={styles.inlineCode}>pattern</span>,{' '}
-        <span className={styles.inlineCode}>semantic</span> matchers and{' '}
-        <span className={styles.inlineCode}>assert</span> expressions handle dynamic fields declaratively;{' '}
-        <span className={styles.inlineCode}>extract</span>, <span className={styles.inlineCode}>{'{{inject}}'}</span>{' '}
-        and generated data pass values between tests and keep a suite re-runnable.
+        Ids, dates and headers are different on every run. Assert on them with a path and an operator, and let the
+        rest of the body match exactly.
       </>
     ),
+    to: '/docs/matchers-and-patterns',
+    link: 'Matchers and patterns',
+    snippets: [
+      {
+        title: '11-assertions.yaml',
+        code: excerpt(assertions, {
+          file: '11-assertions.yaml',
+          after: 'CreateUser_AssertLocationAndId:',
+          from: 'statusCode: 201',
+          untilBlank: true,
+        }),
+      },
+    ],
   },
   {
-    title: 'Mocks That Check and Break',
-    Icon: CheckBreakIcon,
-    description: (
+    id: 'retry',
+    title: 'Retry work that settles later',
+    text: (
       <>
-        Stubs verify how often the service called them, answer differently on each call, and run slow or drop the
-        connection; <span className={styles.inlineCode}>retry</span> and polling cover work that settles later.
+        Poll an endpoint until the job is done. Each attempt is sent again and checked again, and the test fails only
+        when the last attempt does.
       </>
     ),
+    to: '/docs/testing-asynchronous-work',
+    link: 'Testing asynchronous work',
+    snippets: [
+      {
+        title: '14-retry-and-timeout.yaml',
+        code: excerpt(retry, {file: '14-retry-and-timeout.yaml', after: 'PollJob_UntilDone:', from: 'api:', untilBlank: true}),
+      },
+    ],
   },
 ];
 
-function Feature({Icon, title, description, index}) {
+function Row({title, text, to, link, snippets}) {
   return (
-    <div className={styles.card}>
-      <div className={styles.cardIndex}>{String(index + 1).padStart(2, '0')} //</div>
-      <Icon />
-      <Heading as="h3" className={styles.cardTitle}>
-        {title}
-      </Heading>
-      <p className={styles.cardDescription}>{description}</p>
+    <div className={styles.row}>
+      <div className={styles.copy}>
+        <Heading as="h2" className={styles.title}>
+          {title}
+        </Heading>
+        <p className={styles.text}>{text}</p>
+        <Link className={styles.link} to={to}>
+          {link}
+        </Link>
+      </div>
+      <div className={styles.code}>
+        {snippets.map((s) => (
+          <CodeBlock key={s.title} language="yaml" title={s.title}>
+            {s.code}
+          </CodeBlock>
+        ))}
+      </div>
     </div>
   );
 }
@@ -106,11 +126,9 @@ function Feature({Icon, title, description, index}) {
 export default function HomepageFeatures() {
   return (
     <section className={styles.features}>
-      <div className={styles.grid}>
-        {FeatureList.map((props, idx) => (
-          <Feature key={idx} index={idx} {...props} />
-        ))}
-      </div>
+      {ROWS.map((row) => (
+        <Row key={row.id} {...row} />
+      ))}
     </section>
   );
 }

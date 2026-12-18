@@ -1,0 +1,32 @@
+
+.section {
+  border-top: 1px solid var(--ifm-color-emphasis-300);
+  padding: 4.5rem 1.5rem;
+}
+
+.inner {
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.heading {
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 800;
+  font-size: 1.6rem;
+  margin: 0 0 0.6rem;
+}
+
+.text {
+  max-width: 58ch;
+  color: var(--confit-muted);
+  margin: 0 0 2rem;
+  line-height: 1.6;
+}
+
+.diagram {
+  display: block;
+  width: 100%;
+  max-width: 900px;
+  height: auto;
+  color: var(--ifm-font-color-base);
+}

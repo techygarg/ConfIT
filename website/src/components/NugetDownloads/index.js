@@ -54,7 +54,7 @@ export default function NugetDownloads() {
       <span className={styles.icon}>
         <NugetLogo />
       </span>
-      {version !== null && <span className={styles.count}>v{version}</span>}
+      {version !== null && <span className={styles.version}>v{version}</span>}
       {version !== null && <span className={styles.label}>&middot;</span>}
       <span className={styles.count}>{downloads.toLocaleString()}</span>
       <span className={styles.label}>downloads on NuGet</span>

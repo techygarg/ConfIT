@@ -36,3 +36,10 @@
   font-size: 0.9rem;
   color: var(--confit-muted);
 }
+
+.version {
+  font-family: var(--ifm-font-family-monospace);
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--confit-muted);
+}

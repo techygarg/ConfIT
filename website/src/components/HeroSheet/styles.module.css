@@ -1,0 +1,77 @@
+.sheet {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Docusaurus' own code block, framed once so the YAML and its run read as one piece. */
+.sheet > div:first-child {
+  margin-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+.run {
+  background: #0d1014;
+  color: #cdd5dd;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0 0 8px 8px;
+  overflow: hidden;
+}
+
+.runBar {
+  padding: 7px 16px;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.78rem;
+  color: #8b95a1;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.runBody {
+  margin: 0;
+  padding: 14px 16px 16px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.line {
+  display: inline;
+}
+
+.title {
+  color: #e7ebef;
+  font-weight: 600;
+}
+
+.pass {
+  color: #5fdd8d;
+}
+
+.caption {
+  margin-top: 12px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--confit-muted);
+}
+
+/* The one moment of motion on the page: the run prints itself once, top to bottom. */
+@media (prefers-reduced-motion: no-preference) {
+  /* `backwards` holds the first keyframe during the delay only; if the animation never runs the
+     lines are simply visible. */
+  .line {
+    animation: print 0.01s linear backwards;
+    animation-delay: calc(0.5s + var(--i) * 0.11s);
+  }
+
+  @keyframes print {
+    from {
+      opacity: 0;
+    }
+  }
+}
