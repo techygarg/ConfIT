@@ -2,8 +2,9 @@
 # .github/workflows/dependabot-auto-merge.yml - change the two together.
 #
 #   /website            weekly, one PR for all patch + minor bumps, merges itself when CI is green; major is manual
-#   /src/ConfIT         shipped to consumers: patch merges itself, minor and major are manual
-#   /test, /example     weekly, one PR for all patch + minor bumps, merges itself; major is manual
+#   NuGet (src, test,   weekly, one PR for all patch bumps and one for all minor bumps, across the library,
+#   example)            its tests and the examples. Merges itself when it edits nothing under src/ConfIT, or
+#                       when it is patch-only; a minor PR that edits src/ConfIT and every major are manual
 #   github-actions      monthly, always manual (CI does not exercise the release or deploy workflows)
 #
 # Security updates are not grouped by `groups` below: Dependabot opens each one as its own PR and
@@ -22,20 +23,13 @@ updates:
       website-minor-patch:
         update-types: [minor, patch]
 
-  - package-ecosystem: nuget
-    directory: /src/ConfIT
-    schedule:
-      interval: weekly
-      day: monday
-    commit-message:
-      prefix: build(deps)
-    ignore:
-      # Framework-matched: TestHost and friends stay on the major of the target framework (net9.0 / net10.0).
-      - dependency-name: "Microsoft.*"
-        update-types: ["version-update:semver-major"]
-
+  # One NuGet entry for the library, its tests and the examples: they share packages (WireMock.Net,
+  # TestHost, ...), and a bump in only one place breaks the build (NU1605 package downgrade), so a
+  # package arrives in a single PR that edits every project that uses it. Patch and minor updates get
+  # their own PR so a patch-only PR can merge itself; majors stay one PR per package.
   - package-ecosystem: nuget
     directories:
+      - /src/ConfIT
       - /test/ConfIT.UnitTest
       - /test/PackCheck/Consumer
       - /example/*
@@ -45,9 +39,12 @@ updates:
     commit-message:
       prefix: build(deps)
     groups:
-      dotnet-minor-patch:
-        update-types: [minor, patch]
+      dotnet-patch:
+        update-types: [patch]
+      dotnet-minor:
+        update-types: [minor]
     ignore:
+      # Framework-matched: TestHost and friends stay on the major of the target framework (net9.0 / net10.0).
       - dependency-name: "Microsoft.*"
         update-types: ["version-update:semver-major"]
       # Held on 7.x on purpose: 8+ changed the licence.
