@@ -1,0 +1,67 @@
+name: Dependabot auto-merge
+
+# Turns on GitHub auto-merge for the Dependabot PRs the policy allows. GitHub then merges the PR
+# itself once every required check on main (CI, Website build) has passed - this workflow never
+# merges anything directly and never approves. The policy is written out in .github/dependabot.yml.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    name: Enable auto-merge
+    runs-on: ubuntu-latest
+    # The PR's author, not github.actor: a human commenting `@dependabot rebase` changes the actor.
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      - id: policy
+        env:
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+          DIRECTORY: ${{ steps.meta.outputs.directory }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          GROUP: ${{ steps.meta.outputs.dependency-group }}
+        run: |
+          eligible=false
+          reason="no rule for ${ECOSYSTEM:-?} in ${DIRECTORY:-?}"
+
+          # A grouped PR holds only the update types its group lists (patch + minor), so when the
+          # metadata gives no single update type for it, the group configuration is the guarantee.
+          if [ -z "$UPDATE_TYPE" ] && [ -n "$GROUP" ]; then
+            UPDATE_TYPE="version-update:semver-minor"
+          fi
+
+          if [ "$UPDATE_TYPE" = "version-update:semver-major" ] || [ -z "$UPDATE_TYPE" ]; then
+            reason="major or unknown update type (${UPDATE_TYPE:-none}): review by hand"
+          else
+            case "$ECOSYSTEM:$DIRECTORY" in
+              npm_and_yarn:/website)
+                eligible=true; reason="website, patch or minor" ;;
+              nuget:/test/*|nuget:/example/*)
+                eligible=true; reason="tests or examples, patch or minor" ;;
+              nuget:/src/*)
+                if [ "$UPDATE_TYPE" = "version-update:semver-patch" ]; then
+                  eligible=true; reason="library dependency, patch"
+                else
+                  reason="library dependency, $UPDATE_TYPE: minor changes what consumers get, review by hand"
+                fi ;;
+              github_actions:*)
+                reason="GitHub Actions: CI does not exercise the release or deploy workflows, review by hand" ;;
+            esac
+          fi
+
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+          echo "- auto-merge: **$eligible** - $reason" >> "$GITHUB_STEP_SUMMARY"
+
+      - if: steps.policy.outputs.eligible == 'true'
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"
