@@ -51,8 +51,9 @@ Mark every line DO or N/A in the footprint. N/A needs a reason from the last sec
 5. Examples that bite: component and integration for a response, matcher, variable or lifecycle feature; component and AppLauncher for a mock feature (integration has no mocks); the AppLauncher suite for a command-mode key; a suite for any other config key. A new value of an existing key gets one too.
 6. `make skills`: `tools/check-testcases.py` must accept the new key and reject a misuse; teach it when it does not.
 7. Shipped skills (`skills/**`): any reference line that says the capability does not exist or lists the old vocabulary.
-8. Documentation: the owner page, with a live example link; the entry points (README feature bullets and tables, NuGet readme capability bullets, sidebar for a new page, homepage cards when the capability list changes); each interacting capability's page.
-9. `CHANGELOG.md` (Added), `CLAUDE.md` DSL notes, the spec and the context doc.
+8. Documentation: the owner page, with a live example link; the entry points (README feature bullets and tables, NuGet readme capability bullets, sidebar for a new page); each interacting capability's page.
+9. The website (`confit-website`, scoped audit after the docs): homepage cards and hero when the capability list changes the pitch, category descriptions, then `make website.check`.
+10. `CHANGELOG.md` (Added), `CLAUDE.md` DSL notes, the spec and the context doc.
 
 **B. Behaviour change to an existing capability** (everything in A that applies, plus)
 1. An upgrade entry: a `Breaking`, `Behaviour change` or `Compatibility` note in the CHANGELOG and its entry in `doc/upgrading.md` (who is affected, what to do). The version number is not yours to choose.

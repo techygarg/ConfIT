@@ -61,7 +61,7 @@ A page is **not** justified by a single key (that is a section), by length alone
 
 ## Sidebar categories
 
-`website/sidebars.js` is curated by hand. Every category holds at least two docs (a one-item category renders a lopsided card). Today: Get Started, Writing Tests, Assertions & Data Flow, Startup & Auth, Operations & Extension. A first guide would need a second one before a **Guides** category exists; until then place a lone guide in the category of the concept it serves. The page id is the file name without `.md`.
+`website/sidebars.js` is curated by hand. Every category holds at least two docs (a one-item category renders a lopsided card). Today: Get Started, Writing Tests, Assertions & Data Flow, Guides, Startup & Auth, Operations & Extension. A category needs a second doc before it exists, so place a lone page in the category of the concept it serves. The page id is the file name without `.md`. You add or remove a page's id; the categories themselves are `confit-website`'s.
 
 ## Length and splitting
 

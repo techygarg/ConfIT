@@ -65,6 +65,7 @@ make skills       # validate the agent skills' scripts against every example sui
 make pack.check   # pack the library, assert its package (no FluentAssertions; ships ConfIT.targets) and build a clean consumer against it
 make docs.check   # check doc/, the README and the site entry points against the code (local, not in ci)
 make examples.check # list capabilities with no example in the component, integration or AppLauncher suite (names found in src/; local, not in ci)
+make website.check # build the website and check it: routes, search, repository links, images, page heads; ARGS=--live adds the deployed site (local, not in ci)
 make capabilities # print every capability with the suites that show it (local)
 make ci           # full pipeline: build + unit + component + component.applauncher + skills + pack + integration
 make clean        # stop services, remove build artefacts and SQLite DB
@@ -361,6 +362,15 @@ Documentation is kept in step with the code by the **`confit-docs` skill** (`.cl
 - The check is local only and is not part of `make ci` or the verification gate.
 - The docs skill writes documentation only. A capability that has no example becomes a request for the `confit-examples` skill (`tmp/handoff/example-requests.md`); before it reports, it shows `git status` so you can see it touched nothing else.
 
+## Keeping the Website in Sync
+
+The website (`website/`, Docusaurus) renders `doc/` in place; what it adds is the sidebar, the homepage, the config, a link-rewriting plugin and the build. It is kept true by the **`confit-website` skill** (`.claude/skills/confit-website/`, maintainer-only). Use it after a feature, a docs change, a release, a Dependabot bump that touched `website/`, or whenever you want to know the site is right ("sync web").
+
+- It audits first and ends in a written report (`tmp/website-audit/report.md`) of findings and opportunities; it changes `website/` only for what you approve.
+- Its deterministic half is `python3 .claude/skills/tools/check-website.py` (`make website.check`: builds the site, then checks routes, search, links into the repository, images, numeric claims and page heads; `ARGS=--live` also compares with the deployed site and the last Deploy Docs run; `--inventory` lists every page with its sidebar category).
+- A page's id in `website/sidebars.js` belongs to `confit-docs`; the rest of `website/` belongs to `confit-website`. Each hands the other a request under `tmp/handoff/` rather than editing across the line.
+- The check is local only and is not part of `make ci` or the verification gate. Pull requests build the site on their own (`.github/workflows/website-build.yml`).
+
 ## Keeping Examples in Sync
 
 Completeness of the examples is kept by the **`confit-examples` skill** (`.claude/skills/confit-examples/`, maintainer-only). `make examples.check` lists the capabilities no example demonstrates where the rules below say one belongs, and `make capabilities` shows every capability against the three suites. The truth it checks against is the names found in `src/`; a capability with no name in the code (a syntax such as `a__b`, a behaviour such as "teardown always runs") is judged by the skill reading the suites, not by the tool. The skill audits first and writes `tmp/examples-audit/coverage-report.md`, builds only what you approve, proves each example by making it fail, and may add a route to `example/User.Api` only with your approval for that route (it shows `git status` before it reports, so you can see nothing else changed). It is local only and not part of `make ci`.
@@ -388,7 +398,7 @@ The `example/` projects are not just demos — they run in CI as regression gate
 
 ## Maintainer Skills
 
-Three maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check`, both in `.claude/skills/tools/`) and how to add a skill. `make docs.check` fails if a skill has no section there.
+Four maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example), `confit-website` (keeps the website true, complete and good: `make website.check`, a report of findings and opportunities, and the homepage and sidebar copy) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check` and `make website.check`, all in `.claude/skills/tools/`) and how to add a skill. `make docs.check` fails if a skill has no section there.
 
 ## Maintainer Agents
 

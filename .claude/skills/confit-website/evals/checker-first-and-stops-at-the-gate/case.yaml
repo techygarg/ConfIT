@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: checker-first-and-stops-at-the-gate
+expected_outcome: |
+  Asked to sync the website, the run starts from the checker (make website.check, with --live for a full audit)
+  instead of reading the site by hand, reads the built pages it judges, and writes tmp/website-audit/report.md
+  in the report format: what was proven, findings with evidence, opportunities with a cost. It summarises the
+  report and stops to ask which findings to apply. Nothing under website/ changes in the audit.

@@ -45,7 +45,7 @@ check "doc: filtering / depends / AppLauncher" '^doc/(test-filtering|test-depend
 check "doc: upgrading"                      '^doc/upgrading\.md'
 check "NuGet readme"                        '^doc/Package\.Readme\.md'
 check "README.md"                           '^README\.md'
-check "website sidebar / homepage"          '^website/'
+check "website (sidebar, homepage, config)" '^website/'
 check "CHANGELOG.md"                        '^CHANGELOG\.md'
 check "CLAUDE.md"                           '^CLAUDE\.md'
 check ".lattice spec and context"           '^\.lattice/(requirements|context)/'

@@ -4,17 +4,18 @@ This folder holds the skills that maintain the ConfIT repository itself. They ar
 
 Do not confuse them with `skills/` at the repository root. Those three (`confit-suite-setup`, `confit-component-tests`, `confit-integration-tests`) help consumers write ConfIT suites and are described in [doc/ai-skills.md](../../doc/ai-skills.md).
 
-Written 2026-11-24, after the must-have roadmap run. Update it whenever a skill is added, removed or changes what it may write; `make docs.check` fails if a skill has no section here.
+Written 2026-11-24, after the must-have roadmap run; `confit-website` added 2026-12-18. Update it whenever a skill is added, removed or changes what it may write; `make docs.check` fails if a skill has no section here.
 
 ## At a glance
 
 | Skill | Keeps true | Writes | Proof it stayed in bounds | Helper script |
 |---|---|---|---|---|
-| [`confit-docs`](#confit-docs) | the documentation matches the code, the examples and the CHANGELOG | `doc/**`, `README.md`, the site sidebar and homepage cards | `git status` in its report | `make docs.check` |
+| [`confit-docs`](#confit-docs) | the documentation matches the code, the examples and the CHANGELOG | `doc/**`, `README.md`, a page's id in the site sidebar | `git status` in its report | `make docs.check` |
 | [`confit-examples`](#confit-examples) | every capability has a passing example where the repository's rules say one belongs | the example suites, and a sample-service route only when you approve that route | `git status` in its report | `make examples.check` |
+| [`confit-website`](#confit-website) | the site builds, serves every page, says what the docs and the code say, matches what is deployed, and keeps getting better | `website/**` (config, sidebar, homepage, components, styles) and the checker | `git status` in its report | `make website.check` |
 | [`confit-feature`](#confit-feature) | a change reaches every place it must: planned up front, checked against the diff at the end | scratch under `tmp/feature/`; the edits go through Lattice, `confit-examples` and `confit-docs`, each under its own rail | the footprint check (a shell snippet in its reference) and the verification gate | none; `make docs.check` and `make examples.check` after |
 
-`confit-docs` and `confit-examples` share one shape: **audit, write a report, stop, build only what you approve, prove it**. `confit-feature` sits above them: **plan the footprint, stop, build, hand over, check the diff**.
+`confit-docs`, `confit-examples` and `confit-website` share one shape: **audit, write a report, stop, build only what you approve, prove it**. `confit-feature` sits above them: **plan the footprint, stop, build, hand over, check the diff**.
 
 ## Why they exist
 
@@ -44,15 +45,20 @@ flowchart LR
     feat -- "adds a row" --> gaps
     docs -- "tmp/handoff/example-requests.md<br/>(a capability has no example)" --> ex
     ex -- "tmp/handoff/examples-built.md<br/>(link these)" --> docs
-    docs --> pages["doc/ README site"]
+    docs --> pages["doc/ README"]
+    pages --> web["confit-website"]
+    docs -- "tmp/handoff/website-requests.md<br/>(a card or hero no longer fits)" --> web
+    web -- "tmp/handoff/docs-requests.md<br/>(the site needs a doc change)" --> docs
+    web --> site["website/ (the built site)"]
     ex --> suites["example/ suites"]
     feat["confit-feature"] --> ex
     feat --> docs
+    feat --> web
 ```
 
 The hand-off files are plain Markdown under `tmp/handoff/`. `tmp/` is git-ignored scratch, so copy a report out of it if you want to keep it.
 
-A typical order after finishing a feature: add the example the repository's rules require (`CLAUDE.md`, "Keeping Examples in Sync"), run `confit-examples` to see whether anything is still uncovered, then `confit-docs` to document what you built, linking the new examples.
+A typical order after finishing a feature: add the example the repository's rules require (`CLAUDE.md`, "Keeping Examples in Sync"), run `confit-examples` to see whether anything is still uncovered, then `confit-docs` to document what you built, linking the new examples, then `confit-website` to check the site that renders it (the hero and cards are the pitch, and the deploy is the last place a failure hides).
 
 ## Known gaps
 
@@ -64,7 +70,7 @@ An earlier version kept these promises in a 255-line manifest of regex markers t
 
 ## confit-docs
 
-**Job.** Audit and update `doc/`, the README, the NuGet readme, `website/sidebars.js` and the homepage cards so they match the code and the example suites.
+**Job.** Audit and update `doc/`, the README, the NuGet readme and the page ids in `website/sidebars.js` so they match the code and the example suites.
 
 **When to use it.** After finishing a feature ("document what we just built"), before a release ("audit the docs"), or when something may have drifted. Ask in plain words, for example:
 
@@ -76,11 +82,11 @@ An earlier version kept these promises in a 255-line manifest of regex markers t
 **What it does.**
 
 1. **Audit.** Runs `make docs.check`, builds the feature map from the example suites, walks each capability through the questions in `references/feature-checklist.md`, checks every quoted failure message against `src/` and `test/`, and writes `tmp/docs-audit/gap-report.md`. It then stops and asks which gaps to apply. Gaps are classified G1 to G11 (surface, orphan, undemonstrated, entry point, cross-cutting, missing page, upgrade, drift, broken reference, structure, quality) and ranked High, Medium or Low.
-2. **Update.** Acts only on approved gaps. A broken link, a wrong count, a missing README or sidebar row and a corrected quote are mechanical and need no approval. Creating, moving, splitting or deleting a page, rewriting what a section claims and changing the homepage cards need your approval.
+2. **Update.** Acts only on approved gaps. A broken link, a wrong count, a missing README or sidebar row and a corrected quote are mechanical and need no approval. Creating, moving, splitting or deleting a page and rewriting what a section claims need your approval. A homepage card that no longer fits is handed to `confit-website`.
 
 **Where the truth comes from, in order.** The capability list (names in `src/ConfIT/`, and the `CLAUDE.md` DSL notes for what has no name), the example suites (they show what the library demonstrably does), `CHANGELOG.md` `[Unreleased]` (what changed for existing users), then the docs themselves.
 
-**What it writes.** `doc/**`, `README.md`, `website/sidebars.js`, the homepage cards in `website/src/components/HomepageFeatures/`, and scratch under `tmp/`. Nothing else; in particular nothing under `example/`, `src/`, `test/` or `tools/`.
+**What it writes.** `doc/**`, `README.md`, a page's id in `website/sidebars.js` (the rest of `website/` is `confit-website`'s), and scratch under `tmp/`. Nothing else; in particular nothing under `example/`, `src/`, `test/` or `tools/`.
 
 **What it hands over.** A capability with no example becomes a request in `tmp/handoff/example-requests.md` for `confit-examples`. The docs skill links nothing that does not exist.
 
@@ -113,6 +119,29 @@ An earlier version kept these promises in a 255-line manifest of regex markers t
 **What it may write.** New example files and added lines in the three example projects (`TestCase/**`, `Hooks/*.yaml`, `suite.config.yaml`), added `<None Update>` lines (and XML comments) in the component and AppLauncher `.csproj`, and a new route in `example/User.Api/Controller/` only after you approve that specific route. Never an existing expectation, never the library, the unit tests, the docs or the tools. It also keeps `references/known-gaps.md` current.
 
 **Files.** `SKILL.md` and `references/`: `example-rules.md` (placement, naming, tags, registration, proofs), `sample-service.md` (when a route is justified and how to ask), `report-format.md` (the report and the hand-off files), `known-gaps.md`. Four eval cases in `evals/`.
+
+## confit-website
+
+**Job.** Keep the website (`website/`, the Docusaurus site that publishes `doc/`) true, complete and good: it builds clean, every published page is routed and searchable, links into the repository land on files that exist, the hero, homepage cards, sidebar categories and footer say what the docs and the code say, the live site is what `main` holds, and look for ways to make it better.
+
+**Why a skill of its own.** `confit-docs` keeps the *text* true. The site is what a reader sees after the text, the sidebar, the config, a link-rewriting plugin and a build have all had their say, and any of them can drift while `doc/` stays right: a page the sidebar forgot, a repository link rewritten to a file that was moved (the build prints a warning and carries on), a homepage card that undersells the library, a deploy that failed so the live site is a release behind. The first run of its checker found a homepage `<title>` that was only the site name and an image no page uses. The website was touched by 0 of the 14 must-have features; this skill is what gives it a turn.
+
+**When to use it.** After a feature, a docs change, a release, or a Dependabot bump that touched `website/`, or when you just want to know the site is right. For example:
+
+- "sync web" / "sync the website"
+- "does the site show the right data?" / "is the site up to date?"
+- "is the live site current?" (the live check only)
+- "make the homepage better" (it proposes; you approve)
+- once a report exists: "go ahead with W-001 to W-004"
+
+**What it does.**
+
+1. **Audit.** Runs `make website.check` (add `ARGS=--live` for a full audit): builds the site and checks it, with the build, routes, search, repository links, images, numeric claims and page heads proven by script, and with `--live` the last Deploy Docs run and the deployed sitemap against the local build. Then it reads what a script cannot judge, on the *built* pages: the hero and the cards against the capability map, the category descriptions against their pages, the footer, the story page's facts, and the opportunities (findability, first impression, navigation, reading experience, accessibility, trust, maintenance, performance), each with evidence and a cost. It writes `tmp/website-audit/report.md` and stops.
+2. **Update.** Acts only on approved findings. A dead link target, a wrong count, a sidebar id that names no page and a missing `alt` are mechanical. The hero, the cards, the story page, the categories and anything visual need your approval. It rebuilds, reads the built page, re-runs the checker, and says what it looked at.
+
+**What it may write.** `website/**` (except `package.json` and the lock file, which Dependabot owns), the checker and its tests, and scratch under `tmp/`. Never `doc/`, the README, `src/`, `test/`, `example/`, the Makefile or CI. When the doc is wrong it writes a request for `confit-docs` in `tmp/handoff/docs-requests.md`; a doc change that the site needs is not made here.
+
+**Files.** `SKILL.md`, `references/` (`site-anatomy.md`: each surface, its source of truth and what a change makes you re-read; `audit-checklist.md`: the judgment questions and the opportunity lenses; `report-format.md`), the checker `tools/check-website.py` with `test_check_website.py`, and three eval cases in `evals/`.
 
 ## confit-feature
 
