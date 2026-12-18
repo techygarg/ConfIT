@@ -3,6 +3,8 @@ name: Dependabot auto-merge
 # Turns on GitHub auto-merge for the Dependabot PRs the policy allows. GitHub then merges the PR
 # itself once every required check on main (CI, Website build) has passed - this workflow never
 # merges anything directly and never approves. The policy is written out in .github/dependabot.yml.
+# Policy: no major update, and every changed file is a package manifest (website/package*.json,
+# *.csproj) or a workflow file; minor and patch merge on green CI.
 
 on:
   pull_request:
@@ -24,52 +26,33 @@ jobs:
 
       - id: policy
         env:
-          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
-          DIRECTORY: ${{ steps.meta.outputs.directory }}
-          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
-          GROUP: ${{ steps.meta.outputs.dependency-group }}
-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          DEPENDENCIES: ${{ steps.meta.outputs.updated-dependencies-json }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # fetch-metadata reports directory "/" for a NuGet PR that bumps several packages, so the
-          # NuGet rules read the directory from the branch Dependabot names after it
-          # (dependabot/nuget/<directory>/<dependency>). A branch that matches nothing stays manual.
-          if [ "$ECOSYSTEM" = "nuget" ]; then
-            DIRECTORY="/${HEAD_REF#dependabot/nuget/}"
-            # A grouped PR can reach into projects its branch name does not mention (one named after
-            # an example project has edited src/ConfIT too), so any file under src/ makes it a library PR.
-            if gh pr diff "$PR_URL" --name-only | grep -q '^src/'; then
-              DIRECTORY="/src/${HEAD_REF#dependabot/nuget/}"
-            fi
-          fi
-
+          # Dependabot opens one PR per fortnight for every ecosystem, and never proposes a major
+          # (see .github/dependabot.yml). This is the second lock: auto-merge needs every dependency
+          # in the PR to be a patch or minor, and every file the PR edits to be a package manifest
+          # or a workflow file. GitHub merges it only after the required checks pass.
           eligible=false
-          reason="no rule for ${ECOSYSTEM:-?} in ${DIRECTORY:-?}"
+          reason="no dependency metadata: review by hand"
 
-          # A grouped PR holds only the update types its group lists (patch + minor), so when the
-          # metadata gives no single update type for it, the group configuration is the guarantee.
-          if [ -z "$UPDATE_TYPE" ] && [ -n "$GROUP" ]; then
-            UPDATE_TYPE="version-update:semver-minor"
-          fi
-
-          if [ "$UPDATE_TYPE" = "version-update:semver-major" ] || [ -z "$UPDATE_TYPE" ]; then
-            reason="major or unknown update type (${UPDATE_TYPE:-none}): review by hand"
+          # A major anywhere (or an update type that is not patch or minor), or JSON that is empty or
+          # cannot be read, keeps the PR manual.
+          if ! count=$(printf '%s' "$DEPENDENCIES" | jq -e 'if type == "array" then length else 0 end' 2>/dev/null) || [ "$count" -eq 0 ]; then
+            reason="no readable dependency list: review by hand"
+          elif ! printf '%s' "$DEPENDENCIES" | jq -e 'all(.[]; .updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")' >/dev/null; then
+            reason="a dependency is a major update or has no update type: review by hand"
+          elif ! files=$(gh pr diff "$PR_URL" --name-only) || [ -z "$files" ]; then
+            reason="no changed files could be read: review by hand"
           else
-            case "$ECOSYSTEM:$DIRECTORY" in
-              npm_and_yarn:/website)
-                eligible=true; reason="website, patch or minor" ;;
-              nuget:/test/*|nuget:/example/*)
-                eligible=true; reason="tests or examples, patch or minor" ;;
-              nuget:/src/*)
-                if [ "$UPDATE_TYPE" = "version-update:semver-patch" ]; then
-                  eligible=true; reason="library dependency, patch"
-                else
-                  reason="library dependency, $UPDATE_TYPE: minor changes what consumers get, review by hand"
-                fi ;;
-              github_actions:*)
-                reason="GitHub Actions: CI does not exercise the release or deploy workflows, review by hand" ;;
-            esac
+            other=$(printf '%s\n' "$files" | grep -Ev '^(website/package\.json|website/package-lock\.json|(.*/)?[^/]+\.csproj|\.github/workflows/[^/]+\.yml)$' || true)
+            if [ -n "$other" ]; then
+              reason="edits files outside the allowlist ($(printf '%s' "$other" | head -n 1)): review by hand"
+            else
+              eligible=true
+              reason="$count dependencies, patch or minor only, edits only manifests and workflows"
+            fi
           fi
 
           echo "eligible=$eligible" >> "$GITHUB_OUTPUT"

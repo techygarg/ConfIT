@@ -1,62 +1,69 @@
 # Dependency update policy. The matching merge rules live in
 # .github/workflows/dependabot-auto-merge.yml - change the two together.
 #
-#   /website            weekly, one PR for all patch + minor bumps, merges itself when CI is green; major is manual
-#   NuGet (src, test,   weekly, one PR for all patch bumps and one for all minor bumps, across the library,
-#   example)            its tests and the examples. Merges itself when it edits nothing under src/ConfIT, or
-#                       when it is patch-only; a minor PR that edits src/ConfIT and every major are manual
-#   github-actions      monthly, always manual (CI does not exercise the release or deploy workflows)
+#   One pull request per fortnight. npm (/website), NuGet (the library, its tests, the PackCheck
+#   consumer and the examples) and GitHub Actions share one multi-ecosystem group that runs on the
+#   1st and 15th of each month, so every patch and minor bump of every ecosystem arrives together.
+#   The pull request merges itself once the required checks on main (CI, Website build) are green,
+#   as long as it edits only package manifests and workflow files (see the auto-merge workflow).
 #
-# Security updates are not grouped by `groups` below: Dependabot opens each one as its own PR and
-# the auto-merge workflow applies the same rules to it by directory and update type.
+#   Majors are never proposed. When you want them, do a deliberate upgrade pass by hand.
+#   WireMock.Net is pinned below until that deliberate upgrade.
+#
+# Security updates are not part of this schedule: Dependabot opens each one as its own PR, when the
+# advisory is published, and the auto-merge workflow applies the same rules to it.
 version: 2
+
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: cron
+      cronjob: "0 6 1,15 * *"
+    # One open version-update PR at a time (the default is 5).
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: build(deps)
 
 updates:
   - package-ecosystem: npm
     directory: /website
-    schedule:
-      interval: weekly
-      day: monday
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
     commit-message:
       prefix: build(deps)
-    groups:
-      website-minor-patch:
-        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # One NuGet entry for the library, its tests and the examples: they share packages (WireMock.Net,
   # TestHost, ...), and a bump in only one place breaks the build (NU1605 package downgrade), so a
-  # package arrives in a single PR that edits every project that uses it. Patch and minor updates get
-  # their own PR so a patch-only PR can merge itself; majors stay one PR per package.
+  # package arrives in a single PR that edits every project that uses it.
   - package-ecosystem: nuget
     directories:
       - /src/ConfIT
       - /test/ConfIT.UnitTest
       - /test/PackCheck/Consumer
       - /example/*
-    schedule:
-      interval: weekly
-      day: monday
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
     commit-message:
       prefix: build(deps)
-    groups:
-      dotnet-patch:
-        update-types: [patch]
-      dotnet-minor:
-        update-types: [minor]
     ignore:
-      # Framework-matched: TestHost and friends stay on the major of the target framework (net9.0 / net10.0).
-      - dependency-name: "Microsoft.*"
+      # No major update is proposed for anything (Microsoft.* stays on the major of the target
+      # framework, FluentAssertions on 7.x because 8+ changed the licence).
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      # Held on 7.x on purpose: 8+ changed the licence.
-      - dependency-name: FluentAssertions
-        update-types: ["version-update:semver-major"]
+      # Pinned: WireMock.Net 2.37.0 breaks the MockVerificationTests.*IsoDate* unit tests and the
+      # component tests (PR #63). Upgrade deliberately, then remove this ignore.
+      - dependency-name: WireMock.Net
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: monthly
+    multi-ecosystem-group: dependencies
+    patterns: ["*"]
     commit-message:
       prefix: build(deps)
-    groups:
-      github-actions:
-        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
