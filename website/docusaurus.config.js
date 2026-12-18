@@ -147,6 +147,14 @@ const config = {
                 label: 'Test File Format',
                 to: '/docs/test-file-format',
               },
+              {
+                label: 'Upgrading',
+                to: '/docs/upgrading',
+              },
+              {
+                label: 'Troubleshooting',
+                to: '/docs/troubleshooting',
+              },
             ],
           },
           {

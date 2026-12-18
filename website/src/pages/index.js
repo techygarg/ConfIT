@@ -62,8 +62,9 @@ function HomepageHeader() {
         {siteConfig.tagline}
       </Heading>
       <p className={styles.subtitle}>
-        Define tests in JSON or YAML — no boilerplate for the common case. ConfIT handles request execution, mock
-        setup, response matching, variable extraction, and test filtering; you write the test definitions.
+        Define tests in YAML or JSON — no boilerplate for the common case. ConfIT sends the request, sets up and
+        verifies the mocks, matches the response and asserts on it, passes values between tests, and retries work
+        that settles later; you write the test definitions.
       </p>
       <div className={styles.buttons}>
         <Link className={styles.primaryButton} to="/docs/suite-setup">
@@ -83,7 +84,7 @@ export default function Home() {
   const {siteConfig} = useDocusaurusContext();
   return (
     <Layout
-      title={siteConfig.title}
+      title={siteConfig.tagline}
       description="ConfIT is a .NET library for declarative API integration testing -- tests are defined in JSON or YAML and executed against real or mocked HTTP services.">
       <HomepageHeader />
       <main>

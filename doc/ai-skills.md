@@ -1,7 +1,7 @@
 # AI Agent Skills
 
-ConfIT ships three [Agent Skills](https://docs.claude.com/en/docs/claude-code/skills) that teach a
-coding agent how to use this library. They live in [`skills/`](../skills) at the repository root.
+ConfIT ships three Agent Skills that teach a coding agent how to use this library: wire a suite, write component tests and write integration tests.
+Read more in the [Agent Skills documentation](https://docs.claude.com/en/docs/claude-code/skills). They live in [`skills/`](../skills) at the repository root.
 
 | Skill | Who, and when | Works from |
 |---|---|---|

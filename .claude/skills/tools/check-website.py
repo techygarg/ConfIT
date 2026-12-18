@@ -24,7 +24,7 @@ WARNINGS — likely improvements, never fail the run:
   * a sidebar category with fewer than two docs (the sidebar's own rule: a lone card lays out lopsided)
   * a built page with no <title>, no meta description (or one that is a fragment: very short, ending in a colon, or holding a stripped `{}`), no h1 or more than one, or an image without alt
   * the homepage <title> is only the site name (nothing for a search result to say)
-  * a doc image no page uses
+  * a doc image no page and not the README uses
   * a build warning that is not the rewriter's
   * with --live: a page in the local build that the live site lacks (not deployed yet), or the reverse
 
@@ -244,9 +244,15 @@ def check_images(root):
                 gaps.append(Gap("images", "error", os.path.relpath(path, root), "image '%s' does not exist" % src, "fix the path or add the file"))
             elif not alt.strip():
                 gaps.append(Gap("images", "warning", os.path.relpath(path, root), "image '%s' has no alt text" % src, "describe it for a screen reader"))
+    # The README is the repository's front page and shows doc/ images too: an image it uses is not orphaned.
+    readme = os.path.join(root, "README.md")
+    if os.path.isfile(readme):
+        for src in re.findall(r"!\[[^\]]*\]\(([^)\s]+)", read(readme)):
+            if not re.match(r"[a-z]+:", src):
+                referenced.add(os.path.normpath(os.path.join(root, src.split("#")[0])))
     for image in sorted(glob.glob(os.path.join(root, "doc", "image", "*"))):
         if os.path.normpath(image) not in referenced:
-            gaps.append(Gap("images", "warning", os.path.relpath(image, root), "no page uses this image", "use it where it explains something, or delete it"))
+            gaps.append(Gap("images", "warning", os.path.relpath(image, root), "no page or README uses this image", "use it where it explains something, or delete it"))
     return gaps
 
 

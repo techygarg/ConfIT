@@ -1,6 +1,7 @@
 # Test Dependency Graph
 
-When one test fails, the tests that depend on its output often fail too — but for the wrong reason. A `GET /api/user/{{userId}}` test that fails because `{{userId}}` was never extracted doesn't tell you anything useful. What you actually want to know is that `CreateUser` failed.
+When one test fails, the tests that depend on its output often fail too — but for the wrong reason.
+A `GET /api/user/{{userId}}` test that fails because `{{userId}}` was never extracted doesn't tell you anything useful. What you actually want to know is that `CreateUser` failed.
 
 The `depends:` field makes this explicit. When a prerequisite doesn't pass, its dependents are **skipped** — not failed — and the suite summary tells you exactly why.
 
