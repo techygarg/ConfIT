@@ -8,7 +8,7 @@ Write `tmp/website-audit/report.md` (git-ignored; create the folder). Summarise 
 Date: <YYYY-MM-DD>   Base: <commit or tag the scope was measured from>   Scope: <full | the surfaces touched>
 
 ## What was proven
-- Checker: `make website.check --live` → <N error(s), M warning(s)>; build <ok | failed>; live <matches | differs: ...>
+- Checker: `make website.check ARGS=--live` → <N error(s), M warning(s)>; build <ok | failed>; live <matches | differs: ...>
 - Pages read on the built site: <list>   Not looked at: <list, with why>
 
 ## Findings

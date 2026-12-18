@@ -110,4 +110,4 @@ The example suites are both the docs' ground truth and CI's regression gate, so 
 | `references/page-ownership.md` | Choosing the page for a concept; deciding whether a new page is justified |
 | `references/page-templates.md` | Writing a reference section, a guide, an upgrade entry or a troubleshooting entry |
 | `references/writing-standards.md` | Voice, snippet language, live-example and link rules, length limits |
-| `references/entry-points.md` | Refreshing README, NuGet readme, sidebar, homepage cards and the strategy pointer |
+| `references/entry-points.md` | Refreshing README, NuGet readme, the sidebar ids and the strategy pointer (homepage cards go to `confit-website`) |

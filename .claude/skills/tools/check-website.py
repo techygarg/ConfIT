@@ -22,7 +22,7 @@ ERRORS (exit code 1) — provable problems:
 WARNINGS — likely improvements, never fail the run:
 
   * a sidebar category with fewer than two docs (the sidebar's own rule: a lone card lays out lopsided)
-  * a built page with no <title>, no meta description, no h1 or more than one, or an image without alt
+  * a built page with no <title>, no meta description (or one that is a fragment: very short, ending in a colon, or holding a stripped `{}`), no h1 or more than one, or an image without alt
   * the homepage <title> is only the site name (nothing for a search result to say)
   * a doc image no page uses
   * a build warning that is not the rewriter's
@@ -131,6 +131,15 @@ def built_pages(root):
 
 #region The checks
 
+def needs_install(site):
+    """True when node_modules is missing or older than package-lock.json (a Dependabot bump or a pull changed it)."""
+    marker = os.path.join(site, "node_modules", ".package-lock.json")
+    lock = os.path.join(site, "package-lock.json")
+    if not os.path.isfile(marker):
+        return True
+    return os.path.isfile(lock) and os.path.getmtime(lock) > os.path.getmtime(marker)
+
+
 def check_build(root, no_build):
     site = os.path.join(root, "website")
     if no_build or not os.path.isfile(os.path.join(site, "package.json")):
@@ -138,7 +147,7 @@ def check_build(root, no_build):
     if shutil.which("npm") is None:
         return [Gap("build", "error", "website", "npm is not installed, so the site cannot be built", "install Node 20+ or pass --no-build")]
     gaps = []
-    if not os.path.isdir(os.path.join(site, "node_modules")):
+    if needs_install(site):
         install = subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=site, capture_output=True, text=True)
         if install.returncode != 0:
             return [Gap("build", "error", "website", "npm ci failed: " + install.stderr.strip().split("\n")[-1], "fix package-lock.json or the registry access")]
@@ -271,6 +280,27 @@ def check_claims(root):
     return gaps
 
 
+def meta_description(html):
+    """The page's meta description, or None. Tolerates quoted and unquoted attributes in either order."""
+    for pattern in (r"<meta[^>]*\bname=\"?description\"?[^>]*\bcontent=(?:\"([^\"]*)\"|([^\s>]+))",
+                    r"<meta[^>]*\bcontent=(?:\"([^\"]*)\"|([^\s>]+))[^>]*\bname=\"?description\"?"):
+        match = re.search(pattern, html)
+        if match:
+            return (match.group(1) if match.group(1) is not None else match.group(2)).strip()
+    return None
+
+
+def description_defect(text):
+    """Why a meta description is a fragment rather than a summary, or None."""
+    if len(text) < 60:
+        return "only %d characters: %r" % (len(text), text)
+    if text.rstrip().endswith(":"):
+        return "ends with a colon, so it is a lead-in to a list: %r" % text[-60:]
+    if "{}" in text or "{{" in text:
+        return "contains an empty placeholder where inline code was stripped: %r" % text[:100]
+    return None
+
+
 def check_heads(root):
     gaps = []
     pages = built_pages(root)
@@ -285,8 +315,14 @@ def check_heads(root):
         elif route == "/" and title_of_site and title.group(1).strip() == title_of_site.group(1):
             gaps.append(Gap("heads", "warning", route, "the homepage <title> is only '%s'" % title.group(1).strip(),
                             "pass a title or tagline to <Layout> so a search result says what the site is"))
-        if not re.search(r"<meta[^>]*\bname=\"?description\"?[^>]*content=", html) and not re.search(r"<meta[^>]*content=[^>]*\bname=\"?description", html):
+        description = meta_description(html)
+        if description is None:
             gaps.append(Gap("heads", "warning", route, "page has no meta description", "front matter `description:` or a clear first paragraph"))
+        else:
+            defect = description_defect(description)
+            if defect:
+                gaps.append(Gap("heads", "warning", route, "the meta description is a fragment: " + defect,
+                                "give the doc a `description:` in its front matter (a confit-docs change), or open with a plain summary sentence"))
         h1 = len(re.findall(r"<h1[\s>]", html))
         if h1 != 1:
             gaps.append(Gap("heads", "warning", route, "page has %d h1 headings" % h1, "one h1 per page"))

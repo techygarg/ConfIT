@@ -27,7 +27,7 @@ const sidebars = { tutorialSidebar: [
   { type: 'category', label: 'More', link: {type: 'generated-index', description: 'Further.'}, items: ['three', 'four'] },
 ] };
 """
-PAGE = '<html><head><title>%s | ConfIT</title><meta data-rh=true name=description content="About %s"></head><body><h1>%s</h1></body></html>'
+PAGE = '<html><head><title>%s | ConfIT</title><meta data-rh=true name=description content="A page about %s, with enough words to read as a real summary sentence."></head><body><h1>%s</h1></body></html>'
 
 
 def write(root, rel, text=""):
@@ -46,7 +46,7 @@ def repo(**overrides):
         write(root, "doc/%s.md" % name, "# Page %s\n\nText.\n" % name)
         write(root, "website/build/docs/%s/index.html" % name, PAGE % (name, name, name))
     write(root, "doc/doc-strategy.md", "# internal\n")
-    write(root, "website/build/index.html", "<html><head><title>ConfIT | Declarative testing</title><meta name=description content=x></head><body><h1>Hi</h1></body></html>")
+    write(root, "website/build/index.html", "<html><head><title>ConfIT | Declarative testing</title><meta name=description content=\"Declarative API testing for .NET, with enough words to read as a real summary.\"></head><body><h1>Hi</h1></body></html>")
     documents = [{"i": i, "t": n, "u": "/ConfIT/docs/" + n} for i, n in enumerate(("one", "two", "three", "four"))]
     write(root, "website/build/search-index.json", json.dumps([{"documents": documents, "index": {}}]))
     write(root, "skills/a/SKILL.md", "---\nname: a\n---\n")
@@ -66,6 +66,28 @@ class CleanRepository(unittest.TestCase):
         gaps = cw.run(repo(), set(), no_build=True, live=False)
 
         self.assertEqual([], gaps, gaps)
+
+
+class Install(unittest.TestCase):
+    def site(self, modules, lock):
+        site = os.path.join(tempfile.mkdtemp(), "website")
+        os.makedirs(site)
+        if lock is not None:
+            write(site, "package-lock.json", "{}")
+            os.utime(os.path.join(site, "package-lock.json"), (lock, lock))
+        if modules is not None:
+            write(site, "node_modules/.package-lock.json", "{}")
+            os.utime(os.path.join(site, "node_modules", ".package-lock.json"), (modules, modules))
+        return site
+
+    def test_NeedsInstall_NoNodeModules_IsTrue(self):
+        self.assertTrue(cw.needs_install(self.site(None, 100)))
+
+    def test_NeedsInstall_LockFileNewerThanTheInstall_IsTrue(self):
+        self.assertTrue(cw.needs_install(self.site(100, 200)))
+
+    def test_NeedsInstall_InstallNewerThanTheLockFile_IsFalse(self):
+        self.assertFalse(cw.needs_install(self.site(200, 100)))
 
 
 class Routes(unittest.TestCase):
@@ -211,7 +233,7 @@ class Claims(unittest.TestCase):
 
 class Heads(unittest.TestCase):
     def test_CheckHeads_HomepageTitleIsOnlyTheSiteName_IsAWarning(self):
-        root = repo(**{"website/build/index.html": "<title>ConfIT</title><meta name=description content=x><h1>Hi</h1>"})
+        root = repo(**{"website/build/index.html": "<title>ConfIT</title><meta name=description content=\"Declarative API testing for .NET, with enough words to read as a real summary.\"><h1>Hi</h1>"})
 
         gaps = cw.check_heads(root)
 
@@ -223,6 +245,29 @@ class Heads(unittest.TestCase):
         messages = sorted(g.message for g in cw.check_heads(root))
 
         self.assertEqual(["page has 2 h1 headings", "page has no meta description"], messages)
+
+    def test_CheckHeads_DescriptionCutOffMidSentence_IsAWarning(self):
+        page = '<title>One | ConfIT</title><meta data-rh=true name=description content="ConfIT ships three Agent Skills that teach a"><h1>a</h1>'
+        root = repo(**{"website/build/docs/one/index.html": page})
+
+        gaps = cw.check_heads(root)
+
+        self.assertEqual(["the meta description is a fragment: only 44 characters: 'ConfIT ships three Agent Skills that teach a'"], [g.message for g in gaps])
+
+    def test_CheckHeads_DescriptionEndingInAColon_IsAWarning(self):
+        text = "There are three ways to wire a ConfIT test suite, ordered from least to most code:"
+        root = repo(**{"website/build/docs/one/index.html": '<title>One | ConfIT</title><meta name="description" content="%s"><h1>a</h1>' % text})
+
+        self.assertIn("colon", cw.check_heads(root)[0].message)
+
+    def test_CheckHeads_DescriptionWithAStrippedPlaceholder_IsAWarning(self):
+        text = "The same request pipeline (matchers, extract, {}, mocking) applies afterward exactly as it does for any other test."
+        root = repo(**{"website/build/docs/one/index.html": '<title>One | ConfIT</title><meta name="description" content="%s"><h1>a</h1>' % text})
+
+        self.assertIn("placeholder", cw.check_heads(root)[0].message)
+
+    def test_MetaDescription_ContentBeforeName_IsRead(self):
+        self.assertEqual("hello there", cw.meta_description('<meta content="hello there" name="description">'))
 
     def test_CheckHeads_ImageWithoutAlt_IsAWarning(self):
         root = repo(**{"website/build/docs/one/index.html": PAGE % ("one", "one", "one") + '<img src="x.png">'})

@@ -20,7 +20,7 @@ For each one, open the named page and read the section. A matching word is not a
 | 10 | **How does it meet AppLauncher (command mode)?** | `app-launcher.md` | anything that differs when the service is a real process, such as hooks and readiness |
 | 11 | **Can I extend or override it?** | `extending-confit.md` | overridable members (`Execute`, `Verify`, `SaveApiResponse`, `Log`), interfaces, and what an override must keep doing |
 | 12 | **Does it change anything for people who already use ConfIT?** | `upgrading.md`; `CHANGELOG.md` | an entry for every `Compatibility`, `Behaviour change` or `Breaking` note: what changed, who is affected, what to do |
-| 13 | **Can a reader reach it from the front door?** | `README.md`, `doc/Package.Readme.md`, `website/sidebars.js`, the homepage cards | the page's row lists it; a headline capability appears in the NuGet readme and, if it changes the pitch, a homepage card |
+| 13 | **Can a reader reach it from the front door?** | `README.md`, `doc/Package.Readme.md`, `website/sidebars.js` | the page's row lists it; a headline capability appears in the NuGet readme and, if it changes the pitch, a request to `confit-website` for a homepage card |
 | 14 | **Is it in the agent skills' view of the world?** | `skills/*/references/*.md` | the skills say "no retry" or "no teardown" only if that is still true (report stale limitation lines; they are not edited here) |
 
 ## How to use it

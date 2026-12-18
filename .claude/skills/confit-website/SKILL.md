@@ -38,6 +38,7 @@ Never judge the site from memory of the site. In order:
 
 ```bash
 make website.check                                               # builds the site, then every check; errors fail, warnings are opportunities
+make website.check ARGS=--live                                   # the same, plus the deployed site (make would take a bare --live as its own option)
 python3 .claude/skills/tools/check-website.py --no-build        # reuse website/build (fast, after a build)
 python3 .claude/skills/tools/check-website.py --live            # also compare with the deployed site and the last Deploy Docs run
 python3 .claude/skills/tools/check-website.py --inventory       # every published page: sidebar category, lines, title, searchable
@@ -57,7 +58,7 @@ A request that mixes them ("sync it and fix everything") still runs the audit an
 
 ## Phase 1: Audit
 
-1. **Run the checker** (`make website.check`, add `--live` for a full audit) and keep the output in `tmp/website-audit/checker.txt`. If the build fails, that is the first finding; stop auditing the rest from stale output.
+1. **Run the checker** (`make website.check ARGS=--live` for a full audit; plain `make website.check` skips the network) and keep the output in `tmp/website-audit/checker.txt`. If the build fails, that is the first finding; stop auditing the rest from stale output.
 2. **Set the scope.** For a scoped audit, find what changed from git (`git log --oneline <base>..HEAD`, `git diff --stat <base>..HEAD -- doc src/ConfIT CHANGELOG.md skills`; the base is the user's, else the last tag, else `main`) and map it to the surfaces that read it, using the table in `references/site-anatomy.md`.
 3. **Walk each surface in scope** with the questions in `references/audit-checklist.md`: read the source of the surface, then the source of its truth, then the *built* page. A grep hit is not a read.
 4. **Look for opportunities** with the lenses in `references/audit-checklist.md` (findability, first impression, navigation, reading experience, accessibility, trust, maintenance). An opportunity is a proposal with the evidence for it and a cost, never an edit.
