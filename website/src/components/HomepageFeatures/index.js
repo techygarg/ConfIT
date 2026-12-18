@@ -129,6 +129,13 @@ export default function HomepageFeatures() {
       {ROWS.map((row) => (
         <Row key={row.id} {...row} />
       ))}
+      <p className={styles.examples}>
+        Every snippet above comes from the example suites, which CI runs. Each capability has a test there, so they are
+        the quickest way to see ConfIT in use: read{' '}
+        <Link to="https://github.com/techygarg/ConfIT/tree/main/example/User.ComponentTests/TestCase">the component tests</Link>{' '}
+        and{' '}
+        <Link to="https://github.com/techygarg/ConfIT/tree/main/example/User.IntegrationTests/TestCase">the integration tests</Link>.
+      </p>
     </section>
   );
 }

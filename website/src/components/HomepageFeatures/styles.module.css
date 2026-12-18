@@ -64,3 +64,12 @@
     padding: 2.5rem 0;
   }
 }
+
+.examples {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2rem 0 1.5rem;
+  border-top: 1px solid var(--ifm-color-emphasis-300);
+  color: var(--confit-muted);
+  line-height: 1.65;
+}

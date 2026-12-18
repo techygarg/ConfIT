@@ -9,6 +9,8 @@ There are three ways to wire a ConfIT test suite, ordered from least to most cod
 
 All three paths produce the same objects and work identically at runtime.
 
+> **Learn from the examples.** Every capability in these docs is demonstrated by a test in [`example/User.ComponentTests`](../example/User.ComponentTests) and [`example/User.IntegrationTests`](../example/User.IntegrationTests), and CI runs all of them. They are the quickest way to see a feature in use, and a passing example is proof that the library does what it shows.
+
 ---
 
 ## `suite.config.yaml`

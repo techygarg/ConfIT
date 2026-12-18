@@ -97,6 +97,8 @@ Codex has its own manifest; more agents are added over time. The skills read the
 
 ## Example Projects
 
+**The best way to understand ConfIT is to read its examples.** Every capability is demonstrated by a test in the component and integration suites, and `make ci` runs all of them. An example therefore does two jobs: it shows how a feature is used, and it proves the library does what it shows. When a page here is unclear, open the matching file in [`example/User.ComponentTests/TestCase/`](example/User.ComponentTests/TestCase) or [`example/User.IntegrationTests/TestCase/`](example/User.IntegrationTests/TestCase).
+
 The `example/` directory contains working reference implementations of all three startup modes — see [`example/README.md`](example/README.md) for the mode-to-project map and what is demo-specific:
 
 | Project | Role |
