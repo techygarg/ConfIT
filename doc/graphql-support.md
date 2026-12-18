@@ -1,6 +1,7 @@
 # GraphQL Support
 
-A `graphql` block lets a test send a GraphQL query or mutation without hand-building the request envelope. Declare the query and variables; ConfIT composes the `{ query, variables, operationName }` JSON body, and sets the HTTP method — the same request pipeline (matchers, `extract`, `{{inject}}`, mocking) applies afterward exactly as it does for any other test.
+A graphql block lets a test send a GraphQL query or mutation without hand-building the request envelope.
+Declare the query and variables; ConfIT composes the `{ query, variables, operationName }` JSON body, and sets the HTTP method — the same request pipeline (matchers, `extract`, `{{inject}}`, mocking) applies afterward exactly as it does for any other test.
 
 `graphql` is sugar over the existing `body` / `method` / `headers` fields — it is resolved once, at load time, into the same request a hand-written test would produce. It works in both `api.request` and `mock.interactions[].request`.
 

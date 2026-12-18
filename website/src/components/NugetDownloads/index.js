@@ -18,6 +18,7 @@ function NugetLogo() {
 
 export default function NugetDownloads() {
   const [downloads, setDownloads] = useState(null);
+  const [version, setVersion] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,9 +26,14 @@ export default function NugetDownloads() {
     fetch(NUGET_SEARCH_URL)
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        const total = json?.data?.[0]?.totalDownloads;
+        const entry = json?.data?.[0];
+        const total = entry?.totalDownloads;
         if (!cancelled && typeof total === 'number' && total > 0) {
           setDownloads(total);
+          // The latest release, from the same response; shown only when the API returns one.
+          if (typeof entry?.version === 'string' && entry.version !== '') {
+            setVersion(entry.version);
+          }
         }
       })
       .catch(() => {
@@ -48,6 +54,8 @@ export default function NugetDownloads() {
       <span className={styles.icon}>
         <NugetLogo />
       </span>
+      {version !== null && <span className={styles.count}>v{version}</span>}
+      {version !== null && <span className={styles.label}>&middot;</span>}
       <span className={styles.count}>{downloads.toLocaleString()}</span>
       <span className={styles.label}>downloads on NuGet</span>
     </Link>

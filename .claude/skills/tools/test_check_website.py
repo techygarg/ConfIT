@@ -205,6 +205,11 @@ class Images(unittest.TestCase):
 
         self.assertEqual([], cw.check_images(root))
 
+    def test_CheckImages_ImageUsedOnlyByTheReadme_IsFine(self):
+        root = repo(**{"doc/image/flow.png": "x", "README.md": "![the flow](./doc/image/flow.png)\n"})
+
+        self.assertEqual([], cw.check_images(root))
+
     def test_CheckImages_EmptyAlt_IsAWarning(self):
         root = repo(**{"doc/image/flow.png": "x", "doc/one.md": "![](image/flow.png)\n"})
 

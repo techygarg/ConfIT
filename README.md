@@ -3,7 +3,7 @@
 [![Build, Test & Checks](https://github.com/techygarg/ConfIT/actions/workflows/build.yml/badge.svg)](https://github.com/techygarg/ConfIT/actions/workflows/build.yml)
 [![NuGet version (ConfIT)](https://img.shields.io/nuget/v/ConfIT?color=green&logo=nuget&logoColor=green)](https://www.nuget.org/packages/ConfIT/)
 
-ConfIT is a .NET library for declarative API integration testing. Define tests in JSON or YAML — no boilerplate for the common case. ConfIT handles request execution, mock setup, response matching, variable extraction, and test filtering; you write the test definitions.
+ConfIT is a .NET library for declarative API integration testing. Define tests in YAML or JSON — no boilerplate for the common case. ConfIT sends the request, sets up and verifies the mocks, matches the response and asserts on it, passes values between tests, and retries work that settles later; you write the test definitions.
 
 It works at two levels: **component tests** (service runs in-process, external dependencies mocked via WireMock) and **integration tests** (full environment, real services). Both levels use the same DSL and the same xUnit setup pattern.
 

@@ -1,6 +1,7 @@
 # Suite Setup
 
-There are three ways to wire a ConfIT test suite, ordered from least to most code:
+There are three ways to wire a ConfIT test suite, ordered from least to most code: the bootstrapper, the adapter chain and manual wiring.
+
 
 - **Bootstrapped (recommended)** — `SuiteBootstrapper` reads `suite.config.yaml` and returns a fully-wired, disposable suite in one call. Fixtures are 5–10 lines.
 - **Adapter chain** — call `SuiteConfiguration.Load*` and run the `.ToSuiteConfig()`, `.ToTestFilter()`, `.ToAuthTokenProvider()` adapters manually. Use when you need control the bootstrapper doesn't expose.
