@@ -80,6 +80,22 @@ public class SemanticMatcherTests
         result.Should().NotBeNull().And.Contain("email").And.Contain("isEmail");
     }
 
+    [Theory]
+    [InlineData("id",        "isUuid",       "a1b2c3d4-e5f6-7890-abcd-ef1234567890")]
+    [InlineData("email",     "isEmail",      "user@example.com")]
+    [InlineData("createdAt", "isIsoDateTime", "2026-05-31T10:30:00Z")]
+    public void Apply_FormatMatcherWithTrailingNewline_ReturnsFailure(string field, string matcher, string valid)
+    {
+        // Given — a valid value followed by a line break: `$` alone would accept it, `\z` does not
+        var actual = new JObject { [field] = valid + "\n" };
+
+        // When
+        var result = Apply(actual, new JObject(), field, matcher);
+
+        // Then
+        result.Should().NotBeNull().And.Contain(field).And.Contain(matcher);
+    }
+
     #endregion
 
     #region Null matchers

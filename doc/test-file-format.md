@@ -136,6 +136,8 @@ response:
 
 `bodyFromFile` loads a JSON file from the configured folder and sets it as the body. `override` deep-merges on top — use it to share a base fixture across tests while changing a field or two per test. Two merge rules to know: a `null` in `override` leaves the file's value as it is (it cannot remove or null a field), and an array in `override` is **appended** to the file's array, not swapped for it. To change a list or clear a field, use a separate fixture file or write the body in full.
 
+The file name is looked up inside its folder (`RequestBodyFolder` for a request, `ResponseBodyFolder` for an expected or stub response); it may name a subfolder (`users/create.json`), but a name that leaves the folder (`../shared/user.json`) fails the test with an error naming the key. The same holds for `graphql.queryFromFile`. Symbolic links inside the folder are followed.
+
 ```json
 "request": {
   "method": "POST",

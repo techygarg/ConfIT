@@ -231,6 +231,23 @@ public class HttpMockServerTests
     }
 
     [Fact]
+    public void Dispose_ThenANewServerOnTheSameUrl_StartsEveryTime()
+    {
+        // Given — a suite's first test builds its mock server right after the setup hook's server was disposed
+        var url = $"http://localhost:{TestPort.GetFree()}";
+
+        // When
+        var act = () =>
+        {
+            for (var round = 0; round < 25; round++)
+                new HttpMockServer(url, false).Dispose();
+        };
+
+        // Then — the port is free again the moment Dispose returns
+        act.Should().NotThrow();
+    }
+
+    [Fact]
     public void Initialize_StubWithNoPath_FailsNamingTheInteraction()
     {
         // Given

@@ -7,27 +7,30 @@ namespace ConfIT.Reader;
 
 public static class TestCaseResolver
 {
+    private const string RequestFolderKey  = "folders.requestBody";
+    private const string ResponseFolderKey = "folders.responseBody";
+
     public static TestCase Resolve(TestCase raw, string? requestFolder, string? responseFolder)
     {
         var json  = JsonConvert.SerializeObject(raw);
         var clone = JsonText.Deserialize<TestCase>(json);
 
-        HydratePayload(clone.Api.Request,  requestFolder);
-        HydratePayload(clone.Api.Response, responseFolder);
+        HydratePayload(clone.Api.Request,  requestFolder,  RequestFolderKey);
+        HydratePayload(clone.Api.Response, responseFolder, ResponseFolderKey);
         HydrateGraphql(clone.Api.Request, requestFolder);
 
         clone.Mock?.Interactions?.ForEach(interaction =>
         {
-            HydratePayload(interaction.Request,  requestFolder);
-            HydratePayload(interaction.Response, responseFolder);
-            interaction.Responses?.ForEach(entry => HydratePayload(entry, responseFolder));
+            HydratePayload(interaction.Request,  requestFolder,  RequestFolderKey);
+            HydratePayload(interaction.Response, responseFolder, ResponseFolderKey);
+            interaction.Responses?.ForEach(entry => HydratePayload(entry, responseFolder, ResponseFolderKey));
             HydrateGraphql(interaction.Request, requestFolder);
         });
 
         return clone;
     }
 
-    private static void HydratePayload(HttpPayload payload, string? folder)
+    private static void HydratePayload(HttpPayload payload, string? folder, string folderKey)
     {
         if (string.IsNullOrWhiteSpace(payload?.BodyFromFile)) return;
 
@@ -36,7 +39,7 @@ public static class TestCaseResolver
                 $"bodyFromFile '{payload.BodyFromFile}' needs a folder to read it from: set folders.requestBody (for a " +
                 "request body) or folders.responseBody (for an expected or stub response) in suite.config.yaml.");
 
-        var filePath = GetFullPath($"{folder}/{payload.BodyFromFile}");
+        var filePath = PathInside(folder, payload.BodyFromFile, "bodyFromFile", folderKey);
         var content  = ReadJsonFile(filePath, $"bodyFromFile '{payload.BodyFromFile}'", folder);
         ApplyOverride(content, payload.Override);
         payload.Body = content;
@@ -74,12 +77,29 @@ public static class TestCaseResolver
                 $"graphql.queryFromFile '{graphql.QueryFromFile}' needs a folder to read it from: set " +
                 "folders.requestBody in suite.config.yaml.");
 
-        var filePath = GetFullPath($"{requestFolder}/{graphql.QueryFromFile}");
+        var filePath = PathInside(requestFolder, graphql.QueryFromFile, "graphql.queryFromFile", RequestFolderKey);
         if (!File.Exists(filePath))
             throw new FileNotFoundException(
                 $"graphql.queryFromFile '{graphql.QueryFromFile}' was not found in folders.requestBody '{requestFolder}' " +
                 $"(looked for {filePath})", filePath);
         return File.ReadAllText(filePath);
+    }
+
+    // A body or query file is looked up in its folder, so a name such as `../../appsettings.json` is a mistake (or a
+    // test file that reads what it should not) and fails here, naming the key. The check is on the path as written,
+    // after `.` and `..` are resolved; it does not follow symbolic links.
+    private static string PathInside(string folder, string relativePath, string key, string folderKey)
+    {
+        var root = GetFullPath(folder);
+        var full = GetFullPath($"{root}/{relativePath}");       // concatenated, as before: a leading "/" still means "inside the folder"
+        var up   = GetRelativePath(root, full);
+
+        if (IsPathRooted(up) || up == ".." || up.StartsWith(".." + DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new InvalidDataException(
+                $"{key} '{relativePath}' leaves the folder it is read from ({folderKey} '{folder}'); " +
+                "name a file inside that folder, in a subfolder if you like");
+
+        return full;
     }
 
     // A body file: missing, or not JSON, each named with the key that refers to it and the folder it was looked for in.

@@ -194,7 +194,7 @@ public static class SemanticMatcher
         if (value.Type != JTokenType.String)
             return $"expected a string but got {value.Type}";
         var s = value.Value<string>()!;
-        return Regex.IsMatch(s, @"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+        return Regex.IsMatch(s, @"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z")
             ? null
             : $"expected UUID format (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx) but got '{s}'";
     }
@@ -226,10 +226,11 @@ public static class SemanticMatcher
         return $"expected ISO date (yyyy-MM-dd) but got '{s}'";
     }
 
+    // `\z`, not `$`: `$` also matches before a final line break, so "…Z\n" would pass.
     // yyyy-MM-ddTHH:mm, optional seconds and fraction, optional Z or offset (RFC 3339 also allows a lower-case t and z). DateTimeOffset.TryParse alone also takes
     // RFC 1123 ("Sun, 31 May 2026 10:00:00 GMT") and free forms, which are not ISO 8601.
     private static readonly Regex IsoDateTimeShape =
-        new(@"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}(:?\d{2})?)?$", RegexOptions.Compiled);
+        new(@"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}(:?\d{2})?)?\z", RegexOptions.Compiled);
 
     private static string? CheckIsIsoDateTime(JToken value)
     {
@@ -292,7 +293,7 @@ public static class SemanticMatcher
         if (value.Type != JTokenType.String)
             return $"expected a string but got {value.Type}";
         var s = value.Value<string>()!;
-        return Regex.IsMatch(s, @"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+        return Regex.IsMatch(s, @"^[^@\s]+@[^@\s]+\.[^@\s]+\z")
             ? null
             : $"expected email format but got '{s}'";
     }

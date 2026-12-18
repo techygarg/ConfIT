@@ -13,7 +13,10 @@ namespace ConfIT.Runner.Mock;
 
 public class HttpMockServer : IDisposable
 {
+    private static readonly TimeSpan PortReleaseWait = TimeSpan.FromMilliseconds(500);
+
     private readonly WireMockServer _server;
+    private readonly int? _port;
     private IReadOnlyList<MockStub> _stubs = new List<MockStub>();
     private bool _strict;
     private bool _disposed;
@@ -29,7 +32,8 @@ public class HttpMockServer : IDisposable
             settings.Logger = new WireMockConsoleLogger();
 
         // WireMock reports a port in use only after its 10 s start timeout; a quick check on the loopback port says so at once.
-        if (PortOf(url) is { } port && !LoopbackPortIsFree(port))
+        _port = PortOf(url);
+        if (_port is { } port && !LoopbackPortIsFree(port))
             throw PortInUse(url, null);
 
         try
@@ -93,6 +97,20 @@ public class HttpMockServer : IDisposable
         if (_disposed) return;
         _disposed = true;
         _server.Dispose();
+        WaitForPortRelease();
+    }
+
+    // Stopping the server returns about a millisecond before the operating system closes its listening socket, so a
+    // server built straight afterwards (the first test of a suite, right after the setup hook's server) found the
+    // port taken. Waiting here makes "disposed" mean "the port is free", as AppLauncher.Dispose does for its port.
+    // A port another server took over in that moment is not waited for beyond the limit.
+    private void WaitForPortRelease()
+    {
+        if (_port is not { } port) return;
+
+        var deadline = DateTime.UtcNow + PortReleaseWait;
+        while (!LoopbackPortIsFree(port) && DateTime.UtcNow < deadline)
+            System.Threading.Thread.Sleep(2);
     }
 
     /// <summary>

@@ -80,16 +80,33 @@ public abstract class BaseTest : IDisposable
     /// <exception cref="InvalidDataException">the test has no <c>api</c> block, or no <c>api.request</c> or <c>api.response</c></exception>
     protected virtual async Task Execute(string testName, JToken test, string? sourceFile = null)
     {
+        TestCase testCase;
+        try
+        {
+            testCase = ResolveDefinition(testName, test);
+        }
+        catch (Exception)
+        {
+            // A test that cannot be read never reaches RunTest, so it is recorded as failed here: it gets a row in the
+            // summary and a test that depends on it is skipped for that reason.
+            RecordStatus(testName, TestRunStatus.Failed, sourceFile: sourceFile);
+            throw;
+        }
+
+        await Execute(testName, testCase, sourceFile);
+    }
+
+    private TestCase ResolveDefinition(string testName, JToken test)
+    {
         if (test is not JObject { } definition || definition["api"] is not JObject api)
             throw new InvalidDataException($"Test '{testName}' needs an 'api' block with its request and expected response");
         foreach (var part in new[] { "request", "response" })
             if (api[part] is not JObject)
                 throw new InvalidDataException($"Test '{testName}' has no api.{part}; a test needs both a request and an expected response");
 
-        TestCase testCase;
         try
         {
-            testCase = test.ToTestCase(_config.RequestBodyFolder, _config.ResponseBodyFolder);
+            return test.ToTestCase(_config.RequestBodyFolder, _config.ResponseBodyFolder);
         }
         catch (Newtonsoft.Json.JsonException exception) when (Reader.JsonText.KeyOf(exception) is { } key)
         {
@@ -97,7 +114,6 @@ public abstract class BaseTest : IDisposable
             var reason = exception.Message.Split(" Path '")[0];
             throw new InvalidDataException($"Test '{testName}': {key} has the wrong type — {reason}", exception);
         }
-        await Execute(testName, testCase, sourceFile);
     }
 
     protected virtual async Task Execute(string testName, TestCase testCase, string? sourceFile = null)
@@ -121,7 +137,18 @@ public abstract class BaseTest : IDisposable
 
     private bool TrySkipForDependency(string testName, TestCase testCase, string? sourceFile)
     {
-        var blocked = TestDependencyStore.Instance.CheckPrerequisites(testCase.Depends);
+        (string Name, TestRunStatus Status)? blocked;
+        try
+        {
+            blocked = TestDependencyStore.Instance.CheckPrerequisites(testCase.Depends);
+        }
+        catch (InvalidOperationException)
+        {
+            // A prerequisite that has not run makes this test fail; recording it keeps the tests after it from blaming "has not run" too.
+            RecordStatus(testName, TestRunStatus.Failed, sourceFile: sourceFile);
+            throw;
+        }
+
         if (blocked is null) return false;
 
         var reason = blocked.Value.Status == TestRunStatus.Failed

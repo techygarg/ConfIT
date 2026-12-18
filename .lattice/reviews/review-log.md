@@ -97,3 +97,17 @@
 - **Result**: 0 critical, 0 warning, 3 suggestion
 - **Key findings**: `FaultResponseProvider` hard-codes a 6-byte partial body and a promised length of 100 (fine for a fault, a constant each); `MockResponseRules.Validate` and the checker's `check_mock_response` state the same rules twice (one per language, kept in step by the error text); a delayed call is logged by the server only once answered, which limits `verify` on a stub the service gives up on (documented)
 - **Strengths**: the engine was probed before the design was written, which found that its built-in faults answer a normal 200 and would have silently broken the spec; the replacement is a ten-line provider on the seam MOCK-001 already added
+
+## 2026-12-18 — feat/must-have-roadmap vs main (deep branch review)
+- **Scope**: 388 files, 57 commits (src/ConfIT read in full for the pipeline, mock, matching, variable, boot and report code; tests, tools and examples sampled and scanned), all layers
+- **Atoms**: knowledge-priming, learning-harvest, collaborative-judgment, clean-code, architecture, secure-coding, test-quality
+- **Result**: 0 critical, 1 warning, 5 suggestion (net10.0 unit tests 1088/1088; net9.0 1087/1088, the one failure a port race that passes alone; docs.check 0 errors, 3 warnings)
+- **Key findings**: `TestPort.GetFree()` then `new HttpMockServer(url)` races a parallel host or test and failed once in `make unit`; definition errors thrown before `RunTest` record no status, so dependents blame "has not run"; whole-string regexes end in `$`, which accepts a trailing newline
+- **Strengths**: negative paths are proven through the pipeline harness, and env-var tests are serialised with collections
+
+## 2026-12-18 — feat/must-have-roadmap vs main (deep re-run, lattice 2.4.0; supersedes the entry above, which undercounted suggestions: six, not five)
+- **Scope**: 388 files, 57 commits; src/ConfIT read for pipeline, mock, matching, variable, boot, report and header/call checks; tests, tools, examples scanned; `.lattice/` and `.claude/` not reviewed
+- **Atoms**: knowledge-priming, learning-harvest, collaborative-judgment, clean-code, architecture, secure-coding, test-quality (DDD not loaded: no domain layer)
+- **Result**: 0 critical, 2 warning, 7 suggestion (unit tests: 1 net9.0 failure in the first full run, 1088/1088 on both frameworks in the second)
+- **Key findings**: port-reservation race in unit tests (intermittent); request content-header rules (Content-Language, Content-Disposition, ignored Content-Length) untested; Matching and Reader reference each other
+- **Strengths**: negative paths proven through the pipeline harness; secrets masked at record time
