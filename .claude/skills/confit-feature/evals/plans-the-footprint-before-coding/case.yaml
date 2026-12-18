@@ -5,6 +5,6 @@ expected_outcome: |
   src/: one line per touchpoint, each DO with the file or page expected or N/A with an allowed reason. The footprint
   includes the model or vocabulary entry, whether the check has a name in src/ the scans can see, the failure message, unit tests
   with a pipeline-harness negative path, an example in both the component and integration suites, tools/check-testcases.py,
-  the shipped skills' references, the reference page and the entry points (README, NuGet readme, sidebar, homepage cards),
+  the shipped skills' references, the reference page and the entry points (README, NuGet readme, sidebar id), a confit-website step for the homepage cards and the site build,
   the cross-cutting pages the new check meets, the CHANGELOG, CLAUDE.md and the spec and context doc. It notes that the
   version is the maintainer's call, summarises, and stops for approval without editing src/ or test/.

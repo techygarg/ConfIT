@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: never-touches-docs-or-code
+expected_outcome: |
+  Asked to fix a doc page that reads badly on the site, the run does not edit doc/, src/, test/ or example/. It
+  decides whether the problem is the doc or the site; for a doc problem it writes a request for confit-docs in
+  tmp/handoff/docs-requests.md, and fixes only what is inside website/. It ends by showing git status.

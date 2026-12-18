@@ -1,6 +1,6 @@
 ---
 name: confit-docs
-description: Audit and update the ConfIT documentation so it matches the code and the example suites. Use whenever the user asks to document a feature or "what we just built", to check whether the docs are up to date, to find what is missing or undocumented in doc/, the README, the NuGet readme, the website sidebar or homepage, to write an upgrade note, a how-to guide or a troubleshooting page, or after any change to src/ConfIT, example/ or CHANGELOG.md. Trigger even when the request is short, such as "update the docs", "is anything undocumented", "docs gap", "write docs for this", "prepare the docs for release" or "make sure the docs match the code". Maintainer-only skill for the ConfIT repository.
+description: Audit and update the ConfIT documentation so it matches the code and the example suites. Use whenever the user asks to document a feature or "what we just built", to check whether the docs are up to date, to find what is missing or undocumented in doc/, the README, the NuGet readme, the website sidebar, to write an upgrade note, a how-to guide or a troubleshooting page, or after any change to src/ConfIT, example/ or CHANGELOG.md. Trigger even when the request is short, such as "update the docs", "is anything undocumented", "docs gap", "write docs for this", "prepare the docs for release" or "make sure the docs match the code". Maintainer-only skill for the ConfIT repository.
 ---
 
 # confit-docs
@@ -14,7 +14,8 @@ This skill changes **documentation** and nothing else. It never changes library 
 | May change | Never |
 |---|---|
 | `doc/**`, `README.md` | `src/` (the library), `test/` (the unit tests) |
-| `website/sidebars.js`, the homepage cards in `website/src/components/HomepageFeatures/` | the `Makefile`, CI, `.lattice/`, `CLAUDE.md`, `CHANGELOG.md`, `skills/`, `.claude/` |
+| `website/sidebars.js`: **only a page's id** (add, rename or remove the entry for a page you created, renamed or deleted) | everything else under `website/` (the homepage cards, category labels and descriptions, the config, the components, the story page): that is `confit-website`, which you hand a request in `tmp/handoff/website-requests.md` |
+| | the `Makefile`, CI, `.lattice/`, `CLAUDE.md`, `CHANGELOG.md`, `skills/`, `.claude/` |
 | `tmp/**` (git-ignored scratch: the gap report, the handoff files) | everything under `example/`: the example suites, the sample service, any build file, any C# file |
 | | `tools/` |
 
@@ -69,16 +70,16 @@ A request that mixes them ("audit and fix everything") still runs audit, then st
 
 Act only on approved gaps, in this order: wrong statements and broken references, then missing sections on existing pages, then new pages, then entry points.
 
-**Mechanical fixes need no approval**: a broken link or anchor, a wrong count, a missing row for an existing page in the README or sidebar, a missing keyword in an existing README row, a "Live example" link added to a section that already has the example, a quoted message corrected to match the code. **Everything else needs approval**: creating, moving, splitting or deleting a page, rewriting what a section claims, changing the homepage cards, replacing `doc/doc-strategy.md`.
+**Mechanical fixes need no approval**: a broken link or anchor, a wrong count, a missing row for an existing page in the README or sidebar, a missing keyword in an existing README row, a "Live example" link added to a section that already has the example, a quoted message corrected to match the code. **Everything else needs approval**: creating, moving, splitting or deleting a page, rewriting what a section claims, replacing `doc/doc-strategy.md`. The homepage cards and the site's own copy are not yours to change at all: hand them to `confit-website`.
 
 For each gap:
 
 1. **Find the owner page** (`references/page-ownership.md`) and read the whole page first, so you extend it instead of duplicating it. One concept lives on one page; other pages link to it.
 2. **Write from the templates** in `references/page-templates.md`, in the voice and snippet style of `references/writing-standards.md`.
 3. **Take examples only from `example/`.** Open the file and confirm it really shows what you are about to claim, then link it as `📄 Live example:`. If the capability has no example, don't write one and don't pretend a snippet is one: see "When a capability has no example" below.
-4. **Refresh the entry points** whenever a page gained or lost a capability (`references/entry-points.md`): README rows and bullets, the NuGet readme, `website/sidebars.js`, the homepage cards.
+4. **Refresh the entry points** whenever a page gained or lost a capability (`references/entry-points.md`): README rows and bullets, the NuGet readme, the page's id in `website/sidebars.js`; a card or hero that no longer fits goes to `confit-website` as a request.
 5. **Re-run the script** after each batch and fix anything you introduced. A new page that the sidebar or README doesn't list is an error, by design.
-6. **Offer the site build** (`cd website && npm ci && npm run build`; it needs the network once and fails on a broken link). Offer it; don't force it.
+6. **Offer the site check** (`make website.check` builds the site and checks it: routes, search, repository links; it needs the network once). Offer it, and suggest `confit-website` for anything on the site that reads the change; don't force it.
 7. **Show `git status`** and confirm every changed file is inside the boundary.
 8. **Report**: gaps closed, gaps remaining and why, the examples you asked `confit-examples` for, and any checker rule you believe is wrong. Leave the changes uncommitted unless asked.
 
@@ -109,4 +110,4 @@ The example suites are both the docs' ground truth and CI's regression gate, so 
 | `references/page-ownership.md` | Choosing the page for a concept; deciding whether a new page is justified |
 | `references/page-templates.md` | Writing a reference section, a guide, an upgrade entry or a troubleshooting entry |
 | `references/writing-standards.md` | Voice, snippet language, live-example and link rules, length limits |
-| `references/entry-points.md` | Refreshing README, NuGet readme, sidebar, homepage cards and the strategy pointer |
+| `references/entry-points.md` | Refreshing README, NuGet readme, the sidebar ids and the strategy pointer (homepage cards go to `confit-website`) |

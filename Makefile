@@ -10,7 +10,7 @@ DB        := example/User.Api/User.db
 # The maintainer skills' checkers (docs, example coverage). tools/ holds only what users and CI run.
 MAINTAINER_TOOLS := .claude/skills/tools
 
-.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills docs.check examples.check capabilities pack.check ci clean
+.PHONY: default help build unit component component.applauncher test integration services-start services-stop skills docs.check examples.check capabilities website.check pack.check ci clean
 
 default: build test
 
@@ -81,6 +81,13 @@ docs.check: ## Check the docs against the code and the example suites (local; no
 examples.check: ## Report capabilities with no example in the component, integration or AppLauncher suites (local; not part of ci)
 	@python3 $(MAINTAINER_TOOLS)/test_example_coverage.py > /dev/null 2>&1 || { echo "the coverage tool's tests failed"; python3 $(MAINTAINER_TOOLS)/test_example_coverage.py; exit 1; }
 	@python3 $(MAINTAINER_TOOLS)/example-coverage.py
+
+# Local only: not part of `ci`. Builds the site (npm ci once, then npm run build; needs the network the first time),
+# then checks it. The confit-website skill (.claude/skills/confit-website) runs this first; add `ARGS=--live` to also
+# compare with the deployed site.
+website.check: ## Build the website and check it: routes, search, links, images, page heads (local; ARGS=--live adds the deployed site)
+	@python3 $(MAINTAINER_TOOLS)/test_check_website.py > /dev/null 2>&1 || { echo "the website checker's tests failed"; python3 $(MAINTAINER_TOOLS)/test_check_website.py; exit 1; }
+	@python3 $(MAINTAINER_TOOLS)/check-website.py $(ARGS)
 
 # Local only. The whole picture: every capability found in src/ and the suites that show it.
 capabilities: ## List every capability with the example suites that demonstrate it (local)

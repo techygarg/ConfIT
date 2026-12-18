@@ -18,11 +18,15 @@ This is the first thing a package consumer reads, and it cannot rely on relative
 
 ## website/sidebars.js
 
+You own a page's **id** in this file; `confit-website` owns the rest of it (categories, labels, descriptions, order) and everything else under `website/`.
+
 - Hand-curated, one category per concern (see `page-ownership.md`). Every published page is listed by id (the file name without `.md`); `doc-strategy.md` and `Package.Readme.md` are excluded from the build.
 - Every category holds at least two docs.
 - Adding a page: put its id in the category whose concern it serves, in reading order. The site is built with `onBrokenLinks: 'throw'`, so an unlisted or broken page shows up when the site is built.
 
 ## Homepage cards (website/src/components/HomepageFeatures/index.js)
+
+**Owned by `confit-website`.** Do not edit the cards: when a page gained a capability that changes the pitch, write the request (the capability, the card it would earn, why) in `tmp/handoff/website-requests.md`. The text below is the standard `confit-website` applies.
 
 - The cards are the pitch, not the feature list: three or four of them, each a title and one or two sentences. They change only when the *pitch* changes (for example, "Rich Matchers & Data Flow" lists `ignore`, `pattern` and `semantic` today; assertion expressions, header checks and mock verification would make it undersell the library).
 - Changing the cards needs approval (it is the public face). When you propose a change, give the old and the new text side by side and say which capability earned it.

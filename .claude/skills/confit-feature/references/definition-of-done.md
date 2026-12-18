@@ -10,7 +10,7 @@
 | 4 | Examples (`confit-examples`) | `make component`, `make component.applauncher` and `make integration` counts only grew; a red proof for each new example; `make examples.check` lists no gap for this capability |
 | 5 | The code-reading checks | `make skills` ok on all three suites |
 | 6 | Shipped skills' references | the lines that stated a limitation, changed |
-| 7 | Documentation (`confit-docs`, scoped to the capability) | `make docs.check` 0 errors; its gap list for the capability empty; the site builds if a page, sidebar entry or homepage card changed |
+| 7 | Documentation (`confit-docs`, scoped to the capability) | `make docs.check` 0 errors; its gap list for the capability empty; `make website.check` 0 errors if a page or sidebar entry changed (a homepage card is `confit-website`'s step, below) |
 | 8 | `CHANGELOG.md` and `CLAUDE.md` | the notes; an upgrade entry when the change breaks, changes behaviour or needs action |
 | 9 | Footprint check | the output below: every DO touched, every N/A still true |
 | 10 | The gate and a review | `bash .lattice/scripts/run-verification.sh .lattice/verification.yaml` all stages passed; a review with its findings handled |
@@ -45,7 +45,7 @@ check "doc: filtering / depends / AppLauncher" '^doc/(test-filtering|test-depend
 check "doc: upgrading"                      '^doc/upgrading\.md'
 check "NuGet readme"                        '^doc/Package\.Readme\.md'
 check "README.md"                           '^README\.md'
-check "website sidebar / homepage"          '^website/'
+check "website (sidebar, homepage, config)" '^website/'
 check "CHANGELOG.md"                        '^CHANGELOG\.md'
 check "CLAUDE.md"                           '^CLAUDE\.md'
 check ".lattice spec and context"           '^\.lattice/(requirements|context)/'
