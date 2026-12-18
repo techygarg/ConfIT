@@ -29,12 +29,19 @@ jobs:
           UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
           GROUP: ${{ steps.meta.outputs.dependency-group }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # fetch-metadata reports directory "/" for a NuGet PR that bumps several packages, so the
           # NuGet rules read the directory from the branch Dependabot names after it
           # (dependabot/nuget/<directory>/<dependency>). A branch that matches nothing stays manual.
           if [ "$ECOSYSTEM" = "nuget" ]; then
             DIRECTORY="/${HEAD_REF#dependabot/nuget/}"
+            # A grouped PR can reach into projects its branch name does not mention (one named after
+            # an example project has edited src/ConfIT too), so any file under src/ makes it a library PR.
+            if gh pr diff "$PR_URL" --name-only | grep -q '^src/'; then
+              DIRECTORY="/src/${HEAD_REF#dependabot/nuget/}"
+            fi
           fi
 
           eligible=false
