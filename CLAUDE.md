@@ -12,110 +12,18 @@ Two test modes:
 
 ---
 
-## Repository Layout
-
-```
-src/ConfIT/              # Core library
-  BaseTest.cs, TestFilter.cs, TestSuiteContext.cs, TestDependencyStore.cs,
-  TestRunStatus.cs, SuiteBootstrapper.cs, BootstrappedSuite.cs   # root-level orchestration types
-  Config/                # Suite configuration (YAML + manual), auth providers (AuthProvider/)
-  Contract/              # Public interfaces (extension points)
-  Extension/             # Extension methods
-  Matching/              # Response validation (ResultMatcher, SemanticMatcher, MatchResult)
-  Model/                 # Test definition data model (TestCase, TestApi, HttpPayload, Matcher, ...), plus the
-                         # internal response-body annotation types (ResponseBodyInfo, ResponseBodyKind)
-  Reader/                # Test file loading/parsing (TestReader, TestCaseResolver, YamlConverter)
-  Reporting/             # Test result collection/output (TestResultCollector, ITestReporter)
-  Runner/
-    Http/                # HTTP client, in-process server initializer, response body reader
-    Mock/                # WireMock.Net integration
-    Boot/                # Out-of-process service launcher (AppLauncher, readiness probes)
-  Variable/              # Cross-test variable store/inject/extract
-  build/ConfIT.targets   # MSBuild targets packed to build/ + buildTransitive/: copy TestCase/** and suite.config.yaml to the output
-
-test/PackCheck/Consumer/ # Clean consumer project built by `make pack.check` (outside both solutions)
-test/ConfIT.UnitTest/    # Unit tests for the library itself
-  Pipeline/              # Harness H: PipelineHarness runs a test definition (YAML/JSON text) through the real
-                         # BaseTest pipeline against a stub HTTP handler — where negative paths are proven
-
-example/
-  User.Api/              # Sample ASP.NET Core service (net10.0)
-  JustAnotherService/    # Sample dependency service (net10.0)
-  User.ComponentTests/   # Component test suite, service in-process (net10.0)
-  User.ComponentTests.AppLauncher/  # Component test suite, command mode: User.Api as a real process (net10.0)
-  User.IntegrationTests/ # Integration test suite (net10.0)
-```
-
----
-
 ## Build and Test Commands
 
 **Always use `make` targets for building and testing — do not use `dotnet build` / `dotnet test` directly.**
-The Makefile handles multi-target builds, service lifecycle, and DB resets correctly. Direct `dotnet` commands below are for reference only.
+The Makefile handles multi-target builds, service lifecycle and DB resets; `make help` lists every target. `make ci` is the full pipeline (build, unit, component, component.applauncher, skills, pack, integration); `docs.check`, `examples.check`, `website.check` and `capabilities` are local only and not part of it.
 
-**Makefile — primary local workflow:**
-```bash
-make              # build + unit + component tests (default)
-make test         # unit + component tests only
-make unit         # unit tests only
-make component    # component tests only (service in-process)
-make component.applauncher  # component tests with User.Api started as a real process
-make integration  # wipe DB, start services, run integration tests, run the `rerunnable` tests again, stop services
-make skills       # validate the agent skills' scripts against every example suite
-make pack.check   # pack the library, assert its package (no FluentAssertions; ships ConfIT.targets) and build a clean consumer against it
-make docs.check   # check doc/, the README and the site entry points against the code (local, not in ci)
-make examples.check # list capabilities with no example in the component, integration or AppLauncher suite (names found in src/; local, not in ci)
-make website.check # build the website and check it: routes, search, repository links, images, page heads; ARGS=--live adds the deployed site (local, not in ci)
-make capabilities # print every capability with the suites that show it (local)
-make ci           # full pipeline: build + unit + component + component.applauncher + skills + pack + integration
-make clean        # stop services, remove build artefacts and SQLite DB
-make services-stop# kill running User.Api / JustAnotherService processes
-make help         # list all targets with descriptions
-```
-
-**Core library (uses modern `.slnx` format):**
-```bash
-dotnet build './src/ConfIT.slnx' --configuration Release
-dotnet test './test/ConfIT.UnitTest/ConfIT.UnitTest.csproj' --configuration Release
-dotnet pack './src/ConfIT' --configuration Release
-```
-
-**Example projects:**
-```bash
-dotnet build './example/User.sln' --configuration Release
-
-# Component tests (in-process, no external services needed)
-cd example/User.ComponentTests && dotnet test
-
-# Integration tests — use make integration; it handles service lifecycle and DB reset automatically
-```
-
-**Filter test runs at runtime:**
-```bash
-export TEST_NAMES="CreateUser,GetUserById"  # by name (strategy: tests)
-export TEST_TAGS="lifecycle,user"           # by tag (strategy: tags)
-```
-The variable names are not library constants: each suite sets them with `filter.envVariable` in `suite.config.yaml`. The examples use `TEST_TAGS`.
-
----
-
-## Target Frameworks
-
-- **ConfIT library**: net10.0, net9.0
-- **Unit tests**: net10.0, net9.0
-- **Example projects**: net10.0
+Test runs are filtered by the environment variable a suite names in `filter.envVariable` (`suite.config.yaml`); the names are not library constants. The examples use `TEST_TAGS`.
 
 ---
 
 ## Key Dependencies
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| FluentAssertions | 7.2.2 | Assertions in unit tests only (Apache-2.0; the library itself references no assertion library) |
-| JsonDiffPatch.Net | 2.5.0 | JSON structural diff in ResultMatcher |
-| Newtonsoft.Json | 13.0.4 | JSON parsing throughout |
-| WireMock.Net | 2.8.0 | HTTP mock server for component tests |
-| Microsoft.AspNetCore.TestHost | framework-matched | In-process server for component tests |
+FluentAssertions stays on 7.x (Apache-2.0) and is used by the unit tests only: the library itself references no assertion library, and `make pack.check` fails if the package lists one.
 
 ---
 
@@ -134,38 +42,10 @@ Abstract base class. Orchestrates test execution via template method pattern:
 7. Verification (`Verify`): `ResponseVerifier` checks the status code, the listed response headers and the body and returns every failure; any failure throws one `ConfITAssertionException` listing them all. In a retried test, an attempt that is not the last and throws anything (this, the send or the read) waits `intervalMs` and repeats; the last attempt's failure is the test's — a `ConfITAssertionException` led by `Failed after N attempts`, any other exception unchanged
 8. After the attempt loop, mock verification (`SendVerifyAndCheckMocks`: `verify` counts and `mock.strict`), merged into the one failure list; then variable extraction (`VariableExtractor.Extract`), and the response body is saved (`SaveApiResponse`; nothing is written for an empty body), once; `delayAfterMs` runs in `RunTest`'s `finally`, after the result is recorded and the output printed
 
-**`SuiteConfig` (`src/ConfIT/Config/SuiteConfig.cs`)**  
-Configuration bag carried by `TestSuiteContext.Config` and passed to `BaseTest`:
-- `MockServerUrl` — WireMock base URL (omit to disable mocking)
-- `EnableMockServerLogs` — toggle WireMock request logs
-- `ApiServerUrl` — base URL of service under test
-- `ApiResponseFolder` — where actual responses are persisted (for dynamic linking)
-- `RequestBodyFolder` — folder for external request body JSON files
-- `ResponseBodyFolder` — folder for external expected response JSON files
-- `CustomMatchers` — consumer-registered `matcher.semantic` functions (see DSL notes below)
-
-**`TestSuiteContext` (`src/ConfIT/TestSuiteContext.cs`)**  
-Record bundling everything `BaseTest` needs: `HttpClient`, `Config`, `ProcessorFactory`, `Filter`, `ResultCollector`. Passed to `BaseTest`'s primary constructor. A legacy 6-parameter constructor (`TestHttpClient, SuiteConfig, ITestProcessorFactory?, ITestOutputLogger?, TestFilter?, TestResultCollector?`) is kept on `BaseTest` for backward compatibility and forwards into the same context internally.
-
-**`TestFilter` (`src/ConfIT/TestFilter.cs`)**  
-Controls which tests run. Factory methods:
-- `TestFilter.CreateForTests(string names)` / `CreateForTestsFromEnvVariable(string key)`
-- `TestFilter.CreateForTags(string tags)` / `CreateForTagsFromEnvVariable(string key)`
-
-**`TestHttpClient` (`src/ConfIT/Runner/Http/TestHttpClient.cs`)**  
-Executes HTTP calls. Static factory: `TestHttpClient.Create(serverUrl, IAuthTokenProvider)`.  
-Supports GET, POST, PUT, PATCH, DELETE. Injects auth header if provider returns a value.  
-Sends `api.request.params` as a percent-encoded query string appended to `path` (a private URI builder in `Execute`): joined with `&` to any query already in `path`, and a key present in both is sent once with the `params` value.
+`BaseTest`'s legacy 6-parameter constructor is kept for backward compatibility with existing fixtures; it forwards into a `TestSuiteContext`. Do not remove it.
 
 **`ResponseBodyReader` (`src/ConfIT/Runner/Http/ResponseBodyReader.cs`, internal)**  
-Turns a response into the `JToken` the pipeline passes to `After`, `Log`, `Verify`, `Extract` and `SaveApiResponse`, annotated with a `ResponseBodyInfo` (`src/ConfIT/Model/`): its `Kind` (`Empty`, `Json`, `NotJson`), `Content-Type` and raw text. An empty body is a null token marked `Empty`, which stays distinguishable from the JSON literal `null`; a non-JSON body is a string token marked `NotJson`; a `charset` .NET does not know is read as UTF-8 instead of throwing. Read the annotation with `ResponseBodyInfo.Of(token)` — a cloned token loses it. Every JSON text the library reads (responses, test files, fixtures, saved responses, the test-case round trips) goes through `Reader/JsonText.cs`, which leaves ISO-date-looking strings as strings; a new parse site must use it too, or a Date token on one side of a comparison will not equal the string on the other. `JsonText.ToInvariantString` is how a value becomes text (`matches`, `pattern`, `oneOf`, `{{variable}}` in a string).
-
-**`TestSuiteInitializer<TStartup>` (`src/ConfIT/Runner/Http/TestSuiteInitializer.cs`)**  
-Bootstraps an in-process `TestServer` from a `Startup` class. Use for component tests.  
-Exposes `TestServer` and `TestHttpClient` after construction.
-
-**`HttpMockServer` (`src/ConfIT/Runner/Mock/HttpMockServer.cs`)**  
-Wraps WireMock.Net. Called by `BaseTest` to register mock interactions before each test.
+Turns a response into the `JToken` the pipeline passes to `After`, `Log`, `Verify`, `Extract` and `SaveApiResponse`, annotated with a `ResponseBodyInfo` (`src/ConfIT/Model/`): its `Kind` (`Empty`, `Json`, `Text`, `Xml`, `NotJson`), `Content-Type` and raw text. An empty body is a null token marked `Empty`, which stays distinguishable from the JSON literal `null`; a non-JSON body is a string token marked `NotJson`; a `charset` .NET does not know is read as UTF-8 instead of throwing. Read the annotation with `ResponseBodyInfo.Of(token)` — a cloned token loses it. Every JSON text the library reads (responses, test files, fixtures, saved responses, the test-case round trips) goes through `Reader/JsonText.cs`, which leaves ISO-date-looking strings as strings; a new parse site must use it too, or a Date token on one side of a comparison will not equal the string on the other. `JsonText.ToInvariantString` is how a value becomes text (`matches`, `pattern`, `oneOf`, `{{variable}}` in a string).
 
 **`ResultMatcher` (`src/ConfIT/Matching/ResultMatcher.cs`)**  
 Static response validation. `MatchResponseBody(actual, expected, matcher, customMatchers)` returns a `MatchResult` record (`bool Passed`, `string? Description`) rather than asserting directly:
@@ -179,90 +59,13 @@ Static response validation. `MatchResponseBody(actual, expected, matcher, custom
 All of this works on copies: neither the actual nor the expected body is changed. `MatchResult.Failures` lists each failure in that order and `Description` is them joined.
 
 **`ResponseVerifier` (`src/ConfIT/Matching/ResponseVerifier.cs`, internal)**  
-The single verification path: the status code first, then `ResultMatcher.MatchResponseBody`, none of them stopping the others, returning every failure as text. `BaseTest.Verify` (a `protected virtual` consumers may override) calls it and throws one `ConfITAssertionException` (root namespace, derives from `Exception` — the library references no test framework). One failure is the message on its own; several get an `N verification failures:` header and numbered entries. Later checks (headers, assertions, call verification) are added in `ResponseVerifier`.
-
-**`TestReader` (`src/ConfIT/Reader/TestReader.cs`)**  
-Reads test definitions from JSON or YAML (`.yaml`/`.yml`, via `YamlConverter`). Returns `IEnumerable<object[]>` of `(testName, JToken, sourceFileName)` for xUnit `[MemberData]`:
-- `GetTestsForAFile(folder, filename)`
-- `GetTestsForAFolder(folder)` — all `.json`/`.yaml`/`.yml` files in a folder, sorted alphabetically for deterministic ordering across platforms
+The single verification path for the response. In report order: the status code, the listed headers (`HeaderVerifier`), `matcher.assert` (`AssertionEvaluator`), `bodyText`, then the body (`ResultMatcher.MatchResponseBody`); none stops the others, and every failure is returned as text. `BaseTest.Verify` (a `protected virtual` consumers may override) calls it and throws one `ConfITAssertionException` (root namespace, derives from `Exception` — the library references no test framework). One failure is the message on its own; several get an `N verification failures:` header and numbered entries. Mock call verification (`verify`, `mock.strict`) is not here: `BaseTest.SendVerifyAndCheckMocks` runs it after the attempt loop and merges its failures into the same exception.
 
 ---
 
-## Extension Points (Interfaces)
+## Test Definition DSL
 
-All in `src/ConfIT/Contract/`:
-
-| Interface | Purpose | Key Method |
-|-----------|---------|-----------|
-| `IAuthTokenProvider` | Inject auth into every request | `Token() → string` |
-| `ITestOutputLogger` | Redirect test logs | `Log(string msg)` |
-| `ITestProcessor` | Hook into test lifecycle | `Before(TestApi)`, `After(TestApi, JToken)` |
-| `ITestProcessorFactory` | Resolve processor per test | `GetTestProcessor(string testName) → ITestProcessor` |
-
-`ITestProcessor.Before` can mutate the `TestApi` (e.g., inject IDs from a previous test).  
-`ITestProcessor.After` receives the actual response for data extraction / state storage.
-
----
-
-## Test Definition DSL (JSON)
-
-Full structure reference:
-
-```json
-{
-  "TestName": {
-    "tags": ["tag1", "tag2"],
-
-    "mock": {
-      "interactions": [
-        {
-          "request": {
-            "method": "GET",
-            "path": "/some/path",
-            "params": { "queryParam": "value" },
-            "headers": { "X-Header": "value" },
-            "body": {},
-            "bodyFromFile": "filename.json"
-          },
-          "response": {
-            "statusCode": 200,
-            "body": {},
-            "bodyFromFile": "filename.json",
-            "override": { "field": "merged-value" },
-            "headers": { "Content-Type": "application/json" }
-          }
-        }
-      ]
-    },
-
-    "api": {
-      "request": {
-        "method": "POST",
-        "path": "/api/endpoint",
-        "params": { "queryParam": "value" },
-        "headers": { "X-Custom": "value" },
-        "body": { "field": "value" },
-        "bodyFromFile": "request-body.json",
-        "override": { "field": "overrides-file-field" }
-      },
-      "response": {
-        "statusCode": 201,
-        "body": { "field": "expected-value" },
-        "bodyFromFile": "expected-response.json",
-        "override": { "field": "overrides-file-field" },
-        "headers": {},
-        "matcher": {
-          "ignore": ["id", "createdAt", "nested__child__field"],
-          "pattern": {
-            "id": "^[0-9a-f-]{36}$",
-            "nested__field": "\\d+"
-          }
-        }
-      }
-    }
-  }
-}
-```
+The full structure is in `doc/test-file-format.md` and `src/ConfIT/Model/`. The notes below record the behaviour and code location behind each key.
 
 ### DSL Field Notes
 
@@ -287,53 +90,7 @@ Full structure reference:
 
 ---
 
-## xUnit Integration Pattern
-
-```csharp
-public class UserTests : BaseTest, IClassFixture<TestSuiteFixture>
-{
-    public UserTests(TestSuiteFixture fixture, ITestOutputHelper output)
-        : base(fixture.Context, new TestOutputLogger(output))
-    {
-    }
-
-    public static IEnumerable<object[]> TestCases =>
-        TestReader.GetTestsForAFolder("TestCase");
-
-    [Theory]
-    [MemberData(nameof(TestCases))]
-    public async Task ExecuteTest(string testName, JToken test, string sourceFile)
-        => await Execute(testName, test, sourceFile);
-}
-```
-
-`fixture.Context` is a `TestSuiteContext` (typically produced by `SuiteBootstrapper.ForComponent<TStartup>(...)` / `ForIntegration(...)`, exposed as `BootstrappedSuite.Context`). Request/response folders live on `SuiteConfig` inside that context — `Execute(testName, test, sourceFile)` resolves them internally, so call sites no longer need to call `test.ToTestCase(...)` manually. The legacy 6-parameter `BaseTest` constructor still works for fixtures that construct `TestHttpClient`/`SuiteConfig`/etc. individually rather than via a `TestSuiteContext`.
-
----
-
-## Design Patterns in Codebase
-
-| Pattern | Where |
-|---------|-------|
-| Template Method | `BaseTest.Execute` orchestrates the test workflow |
-| Strategy | `ITestProcessor` — swap pre/post logic per test |
-| Factory | `ITestProcessorFactory`, `TestHttpClient.Create`, `TestSuiteInitializer` |
-| Fluent Builder | `BuilderExtension` wrapping WireMock DSL |
-| Adapter | `TestOutputLogger` wraps xUnit's `ITestOutputHelper` |
-
----
-
-## Active Development Direction
-
-Recently shipped along this direction:
-- **YAML test definition support** — `.yaml`/`.yml` files are read alongside JSON via `YamlConverter`
-- **Semantic response matchers** — `matcher.semantic` resolves built-in named matchers (`isUuid`, `isIsoDate`, `isEmail`, ...) plus consumer-registered matchers via `SuiteConfig.CustomMatchers`, alongside `ignore` and `pattern`
-- **Array-wildcard matcher segments** — a literal `*` segment in `ignore`/`pattern` paths (e.g. `errors__*__path`) matches across every element of an array regardless of length; see `Matching/ResultMatcher.cs`
-- **Generated data and test variables** — `{{$uuid}}`/`{{$randomEmail}}`/... generators and a test-level `vars:` block (`Variable/ValueGenerators.cs`, `Variable/VariableInjector.cs`), so a suite can run twice against an environment that keeps its data; `make integration` runs the `rerunnable`-tagged tests a second time to prove it
-- **GraphQL request support** — a `graphql` block (`query`/`queryFromFile`/`variables`/`operationName`) on `api.request` or a mock interaction's `request` compiles to the standard `{ query, variables, operationName }` body at hydration time (`Reader/TestCaseResolver.cs`), not execution time; see `doc/graphql-support.md`
-
-Still ahead:
-- Broader declarative capabilities to reduce the C# glue code consumers need to write
+## Where to Change Things
 
 When adding matchers: `Matching/ResultMatcher.cs` (and `Matching/SemanticMatcher.cs` for named matchers) is the point of change for matching logic. When adding format support: `Reader/TestReader.cs` handles deserialization entry points.
 
@@ -353,102 +110,40 @@ When adding matchers: `Matching/ResultMatcher.cs` (and `Matching/SemanticMatcher
 - Shared test helpers (builders, port allocation, file helpers) extracted to file-level static helpers — never duplicated across classes in the same file
 - Prove negative paths (failure messages, error handling) with the pipeline harness in `test/ConfIT.UnitTest/Pipeline/`, not in the example suites — those must pass. `new PipelineHarness(new StubResponse(...))` runs a YAML/JSON test definition through the real `BaseTest.Execute` and `Run` returns an outcome holding the exception, so a test asserts on the message. It renames each run with a GUID (the variable and dependency stores are process-wide singletons), so give extracted variables names no other test uses
 
-## Keeping the Docs in Sync
+## Maintainer Skills and Agents
 
-Documentation is kept in step with the code by the **`confit-docs` skill** (`.claude/skills/confit-docs/`, maintainer-only; it is not part of the shipped plugin). It is the single source of truth for what "documented" means, which page owns a concept, the page templates and the writing standards. Use it after finishing a feature ("document what we just built"), before a release ("audit the docs"), or whenever the docs may have drifted.
-
-- It audits first and ends in a written gap report (`tmp/docs-audit/gap-report.md`); it changes pages only for gaps you approve.
-- Its deterministic half is `python3 .claude/skills/tools/check-docs.py` (`make docs.check`; `--map` prints the feature map built from the example suites, `--format json` for tools). The example suites are the feature map, `src/ConfIT/` is the completeness check, `CHANGELOG.md` `[Unreleased]` drives `doc/upgrading.md`.
-- The check is local only and is not part of `make ci` or the verification gate.
-- The docs skill writes documentation only. A capability that has no example becomes a request for the `confit-examples` skill (`tmp/handoff/example-requests.md`); before it reports, it shows `git status` so you can see it touched nothing else.
-
-## Keeping the Website in Sync
-
-The website (`website/`, Docusaurus) renders `doc/` in place; what it adds is the sidebar, the homepage, the config, a link-rewriting plugin and the build. It is kept true by the **`confit-website` skill** (`.claude/skills/confit-website/`, maintainer-only). Use it after a feature, a docs change, a release, a Dependabot bump that touched `website/`, or whenever you want to know the site is right ("sync web").
-
-- It audits first and ends in a written report (`tmp/website-audit/report.md`) of findings and opportunities; it changes `website/` only for what you approve.
-- Its deterministic half is `python3 .claude/skills/tools/check-website.py` (`make website.check`: builds the site, then checks routes, search, links into the repository, images, numeric claims and page heads; `ARGS=--live` also compares with the deployed site and the last Deploy Docs run; `--inventory` lists every page with its sidebar category).
-- A page's id in `website/sidebars.js` belongs to `confit-docs`; the rest of `website/` belongs to `confit-website`. Each hands the other a request under `tmp/handoff/` rather than editing across the line.
-- The check is local only and is not part of `make ci` or the verification gate. Pull requests build the site on their own (`.github/workflows/website-build.yml`).
+The maintainer-only skills in `.claude/skills/` (`confit-feature`, `confit-docs`, `confit-examples`, `confit-website`) and subagents in `.claude/agents/` are not shipped; their references are [.claude/skills/README.md](.claude/skills/README.md) and [.claude/agents/README.md](.claude/agents/README.md). `make docs.check` fails if a skill has no section in the skills README. Their checks (`docs.check`, `examples.check`, `website.check`) are local only, not part of `make ci`.
 
 ## Keeping Examples in Sync
 
-Completeness of the examples is kept by the **`confit-examples` skill** (`.claude/skills/confit-examples/`, maintainer-only). `make examples.check` lists the capabilities no example demonstrates where the rules below say one belongs, and `make capabilities` shows every capability against the three suites. The truth it checks against is the names found in `src/`; a capability with no name in the code (a syntax such as `a__b`, a behaviour such as "teardown always runs") is judged by the skill reading the suites, not by the tool. The skill audits first and writes `tmp/examples-audit/coverage-report.md`, builds only what you approve, proves each example by making it fail, and may add a route to `example/User.Api` only with your approval for that route (it shows `git status` before it reports, so you can see nothing else changed). It is local only and not part of `make ci`.
+`make examples.check` lists capabilities with no example where the rules below say one belongs; the `confit-examples` skill builds and proves the missing ones.
 
 The `example/` projects are not just demos — they run in CI as regression gates for the library at the component and integration level. When making any library change, the examples must stay current:
 
 **When adding a new DSL feature** (new JSON/YAML fields, new matcher types, extraction, etc.):
-- Add test cases in **both** `example/User.IntegrationTests/TestCase/` and `example/User.ComponentTests/TestCase/`. Component + integration coverage together is the primary confidence gate beyond unit tests — not optional.
+- A response, matcher, variable or lifecycle capability: add test cases in **both** `example/User.ComponentTests/TestCase/` and `example/User.IntegrationTests/TestCase/` — not optional.
+- A mock capability (stubs, `verify`, `strict`, faults, `responses`): the component **and** the AppLauncher suite (`example/User.ComponentTests.AppLauncher/`). The integration suite has no mocks by design.
+- A command-mode startup key (`command`, `env`, `readiness`, ...): the AppLauncher suite. Any other `suite.config.yaml` key: at least one suite.
 - **New test definition files must be written in YAML (`.yaml`), not JSON.** JSON remains supported for existing files and backward compatibility; all new example test files use YAML.
 - New YAML/JSON files in `User.ComponentTests/TestCase/` must be registered in `User.ComponentTests.csproj` under `<None Update>` with `<CopyToOutputDirectory>Always</CopyToOutputDirectory>` or they will not be discovered at runtime. (`User.IntegrationTests` is the exception: it imports `src/ConfIT/build/ConfIT.targets`, which copies `TestCase/**` and `suite.config.yaml`, so a new file there needs no entry — the component suites keep explicit entries as the manual pattern.)
-- Component tests run JSON files alphabetically via `GetTestCasesForFolder`. Tests that depend on prior state (e.g., a created user) must live in the same file as their prerequisite — not a separate file.
+- Each suite reads its test files (YAML and JSON) in alphabetical order (`TestReader.GetTestsForAFolder`). Tests that depend on prior state (e.g., a created user) must live in the same file as their prerequisite — not a separate file.
 
 **When changing existing behaviour** (response matching, request execution, filter logic):
 - Review existing example test cases — update any that relied on the old behaviour
 - Run `make component` to validate component-level behaviour
 
 **When removing or deprecating an extension point** (interfaces, config fields):
-- Check both example projects for usages and update or remove them before the library change ships
+- Check every example project for usages and update or remove them before the library change ships
 
 **Filters in fixtures**: Test filters in example fixtures (`TestFilter.CreateForTagsFromEnvVariable`) should not be hardcoded with `Environment.SetEnvironmentVariable` — that hides tests in CI. Let env vars be set externally; unset means all tests run.
 
-**CI coverage**: The CI pipeline builds and tests both `User.ComponentTests` and `User.IntegrationTests` (integration requires running services). A library change that breaks example compilation or component tests must be fixed before merge.
-
----
-
-## Maintainer Skills
-
-Four maintainer-only skills live in `.claude/skills/` and are not shipped: `confit-docs` (keeps the documentation true to the code), `confit-examples` (keeps every capability demonstrated by a passing example), `confit-website` (keeps the website true, complete and good: `make website.check`, a report of findings and opportunities, and the homepage and sidebar copy) and `confit-feature` (carries a change from idea to done: the footprint of everything it must touch is written first and checked against the diff at the end). [.claude/skills/README.md](.claude/skills/README.md) is their reference: what each does, how to use it, why it exists, the shared tools (`make docs.check`, `make examples.check` and `make website.check`, all in `.claude/skills/tools/`) and how to add a skill. `make docs.check` fails if a skill has no section there.
-
-## Maintainer Agents
-
-Three subagents in `.claude/agents/` take the repeated parts of review-and-fix work out of the main session: `finding-fixer` (one finding: failing test, smallest fix, `make unit`, a short report), `change-auditor` (read-only review of a change set from one angle) and `release-notes-keeper` (keeps `CHANGELOG.md` and `doc/upgrading.md` true to the code). The main session orchestrates and owns every decision; the shared memory of a review is `tmp/review-ledger.md` (git-ignored). [.claude/agents/README.md](.claude/agents/README.md) says what each is for and how they fit together.
+**CI coverage**: `make ci` runs all three example suites — component, AppLauncher and integration (integration requires running services). A library change that breaks example compilation or component tests must be fixed before merge.
 
 ## Agent Skills
 
-Three agent skills live in `skills/` at the repository root and are documented in
-[doc/ai-skills.md](doc/ai-skills.md):
+The agent skills in `skills/` (documented in [doc/ai-skills.md](doc/ai-skills.md)) ship as agent plugins, never in the NuGet package; the repository root doubles as the plugin root (`.claude-plugin/`, `.codex-plugin/`). Work on them with `claude --plugin-dir .`.
 
-- **`confit-suite-setup`** — wiring a suite: startup mode, `suite.config.yaml`, fixture, test class, auth, filters
-- **`confit-component-tests`** — developer, mid-implementation: works from the controller plus the mocks behind it
-- **`confit-integration-tests`** — QA, post-deployment: black box, works from a spec/collection, assumes no source
-
-Authoring is split by **persona**, not by feature. The two produce nearly the same artifact but are
-different jobs — different input, state model, matcher instinct and achievable test matrix. Do not
-merge them back.
-
-The skills are **not** shipped in the NuGet package — they are distributed as agent plugins
-only. The repository root doubles as a plugin root (`.claude-plugin/`, `.codex-plugin/`; further
-agents get one manifest directory each). Installing a plugin clones the whole repository, which is
-what lets the skills read `example/` and `doc/` directly.
-
-`skills/` must stay at the repository root: the manifests name `./skills/`, and
-`skills/confit-suite-setup/scripts/reference-path.sh` resolves the reference by finding a
-directory holding `example/`, `doc/` and `skills/` as siblings. Work on the skills locally with
-`claude --plugin-dir .` rather than copying them anywhere.
-
-**`confit-suite-setup` must not gain template files again.** It was rebuilt to read the live
-`example/` suites precisely because embedded copies of the fixture, config and `.csproj` went
-stale — `example/` took 21 commits in twelve months. New setup patterns go into `example/`, where
-CI runs them, and `example/README.md` records what is structural versus demo-specific.
-
-`tools/` holds only what users and CI run: `tools/check-testcases.py` (test definitions) and
-`tools/verify-suite.sh` (project wiring: references, config, fixture, and whether every test and
-fixture file reaches the output directory), which the shipped skills call, and `tools/pack-check.sh`
-(packs a unique prerelease, asserts the package lists no FluentAssertions and ships ConfIT.targets,
-builds the clean consumer in three variants and purges the version; run by `make pack.check`,
-`PACK_CHECK_SDK` pins a second SDK). The two skill scripts must report zero errors against every
-suite in `example/` — `make skills` enforces this and runs as part of `make ci`. Each reads ground
-truth from `src/ConfIT/` (supported frameworks, built-in matcher names) rather than hardcoding it,
-so they do not drift. The maintainer skills' checkers live with those skills, in `.claude/skills/tools/`.
-
----
-
-## Curated References
-
-- [.NET API docs](https://learn.microsoft.com/en-us/dotnet/api/) — official Microsoft reference
-- [WireMock.Net docs](https://github.com/WireMock-Net/WireMock.Net/wiki) — mock server configuration
-- [Newtonsoft.Json docs](https://www.newtonsoft.com/json/help/html/Introduction.htm) — JSON serialization
-- [FluentAssertions docs](https://fluentassertions.com/introduction) — assertion patterns
-- [xUnit docs](https://xunit.net/docs/getting-started/v3/cmdline) — test framework integration
-- [NuGet packaging docs](https://learn.microsoft.com/en-us/nuget/create-packages/creating-a-package-dotnet-cli) — library publishing
+- **Do not merge `confit-component-tests` and `confit-integration-tests`.** Authoring is split by persona (developer from the controller and its mocks; QA black-box from a spec), not by feature: different input, state model, matcher instinct and test matrix.
+- **`skills/` must stay at the repository root**: the manifests name `./skills/`, and `skills/confit-suite-setup/scripts/reference-path.sh` finds the reference as a directory holding `example/`, `doc/` and `skills/` as siblings.
+- **`confit-suite-setup` must not gain template files again.** It reads the live `example/` suites because embedded copies went stale; new setup patterns go into `example/` (`example/README.md` says what is structural versus demo-specific).
+- **`tools/` holds only what users and CI run** (`check-testcases.py`, `verify-suite.sh`, `pack-check.sh`). The two skill scripts must report zero errors against every suite in `example/` (`make skills`, part of `make ci`) and read ground truth from `src/ConfIT/` rather than hardcoding it. The maintainer skills' checkers live in `.claude/skills/tools/`.
