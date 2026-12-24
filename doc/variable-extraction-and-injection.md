@@ -61,6 +61,7 @@ Examples:
 - `$.body.items[0].id` — first element of an array
 - `$.headers['x-request-id']` — response header (all header names are lowercased)
 - `$.statusCode` — e.g. `201`
+- `$.bodyText` — the raw response text of any body kind (what `api.response.bodyText` compares)
 
 A response with no body — a `204`, or a `201` that answers only with a `Location` header — still has a status code and headers, so `$.statusCode` and `$.headers[...]` extract normally. A `$.body...` path matches nothing there and fails the extraction. See [Empty responses](./test-file-format.md#empty-responses).
 
@@ -95,9 +96,11 @@ Reference a stored variable anywhere in a test using `{{varName}}`:
 | Request body | `"body": { "id": "{{userId}}" }` |
 | Request headers | `"headers": { "X-User-Id": "{{userId}}" }` |
 | Query params | `"params": { "filter": "{{userEmail}}" }` — on `api.request` the value is URL-encoded when the request is sent; a mock interaction's `params` is matched, not sent, and is not encoded |
-| Mock response bodies | `"body": { "ownerId": "{{userId}}" }` |
-| Expected response body | `"body": { "email": "{{userEmail}}" }` |
-| Matchers | `semantic: { greeting: "contains({{name}})" }`, `pattern: { code: "^{{prefix}}-\\d+$" }`, `matcher.headers`, and `assert` operands — the field paths and header names stay as written |
+| Expected response | `body`, `bodyText` and `headers` values: `"body": { "email": "{{userEmail}}" }` |
+| Mock request | `path`, `params`, `headers` and `body` of the call the stub matches |
+| Mock response | `body`, `bodyText`, `headers` and `contentType`, in `response` and in each `responses` entry: `"body": { "ownerId": "{{userId}}" }` |
+| Mock `verify` | `body` and `headers` |
+| Matchers | `semantic: { greeting: "contains({{name}})" }`, `pattern: { code: "^{{prefix}}-\\d+$" }`, `matcher.headers`, and the `path` and operands of `assert` entries — the field paths of `semantic` and `pattern` and the header names stay as written |
 
 ### Type preservation
 
@@ -176,6 +179,9 @@ CreateUser:
     response:
       statusCode: 201
       body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)       # the create call answers { id }
 ```
 
 The same `email` reaches the mock, the request and, if the response echoes it, the expected response — that is what a generator on its own cannot do.
@@ -196,7 +202,7 @@ Use `${VAR_NAME}` (dollar-brace syntax) to inject static values from the process
 ```
 
 `${...}` and `{{...}}` are distinct namespaces and resolve at different times:
-- `${VAR}` — resolved from environment at suite start (static)
+- `${VAR}` — read from the process environment when the test runs, wherever a `{{...}}` may stand in a test file. A variable that is not set fails that test with `Environment variable '${VAR}' is not set.` (a teardown step is skipped instead). In `suite.config.yaml` it is resolved when the file is loaded — see [Suite setup](./suite-setup.md#env_var-interpolation)
 - `{{varName}}` and `{{Test.var}}` — resolved from extracted values and the test's `vars` at execution time (dynamic)
 - `{{$generator}}` — computed at execution time, once per occurrence
 
@@ -210,7 +216,7 @@ Use `${VAR_NAME}` (dollar-brace syntax) to inject static values from the process
 
 1. **`CreateUser`** — creates a user, extracts `userId` from the `201` response body.
 2. **`GetUserById`** — injects `{{userId}}` into the path; declares `depends: [CreateUser]` so it skips cleanly when the create fails rather than erroring on the missing variable.
-3. **`GetUserByEmail`** — independent GET by email; no injection needed.
+3. **`GetUserByEmail`** — a GET by a fixed email; it declares `depends: [CreateUser]` too (the user it reads is the one `CreateUser` made) but injects nothing.
 
 ```yaml
 CreateUser:
@@ -246,7 +252,7 @@ GetUserById:
 
 ### Integration tests
 
-`example/User.IntegrationTests/TestCase/01-user-lifecycle.yaml` uses the same pattern against a real running service. `GetUserById` and `GetUserByEmail` both declare `depends: [CreateUser]` and inject `{{userId}}`, without any C# processor code.
+`example/User.IntegrationTests/TestCase/01-user-lifecycle.yaml` uses the same pattern against a real running service. `GetUserById` and `GetUserByEmail` both declare `depends: [CreateUser]`; only `GetUserById` injects `{{userId}}`, without any C# processor code.
 
 📄 Live example: [`User.IntegrationTests/TestCase/01-user-lifecycle.yaml`](../example/User.IntegrationTests/TestCase/01-user-lifecycle.yaml)
 
@@ -256,9 +262,9 @@ GetUserById:
 
 | Situation | Error raised |
 |-----------|-------------|
-| `{{userId}}` referenced but no test has extracted it yet | `UndefinedVariableException` — points to the likely source test |
+| `{{userId}}` referenced but no test has extracted it yet | `UndefinedVariableException` — says the test that extracts it must run before, and lists the variable names that do exist (`Known variables: ...`) |
 | Same short name extracted by two different tests and used without a prefix | `AmbiguousVariableException` — suggests `{{TestName.userId}}` |
-| Same test tries to extract the same variable name twice | `VariableCollisionException` — variable names per test must be unique |
+| A test name that runs twice in one run (a second test class, or a second file with the same name) extracts a variable it already stored | `VariableCollisionException` — give the tests distinct names. A name written twice inside one `extract` is not detected: the last entry replaces the first |
 | The same name in both `vars` and `extract` of one test | `VariableCollisionException` |
 | `{{$uuidd}}` — a `$name` that is not a generator | `InvalidGeneratorException` — names the generator and lists the supported ones; the request is not sent |
 | A generator argument that cannot be used: `{{$randomInt(5,1)}}`, `{{$randomString(0)}}`, `{{$now(1d)}}` | `InvalidGeneratorException` — names the generator and states the problem |

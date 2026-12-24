@@ -79,7 +79,8 @@ The core of every test: what request to send and what response to expect.
 | `statusCode` | ✅ | Expected HTTP status code |
 | `body` | — | Inline expected response body. Omit it (or write `body: ~`) to expect an **empty** body — see [Empty responses](#empty-responses) |
 | `bodyFromFile` | — | Load expected body from a file in `ResponseBodyFolder` |
-| `override` | — | Deep-merge on top of `bodyFromFile` |
+| `override` | — | Deep-merge on top of `bodyFromFile` (without `bodyFromFile` it does nothing) |
+| `bodyText` | — | The exact raw text of a text or XML response — see [Non-JSON responses](#non-json-responses) |
 | `headers` | — | Expected response headers, **compared with the response** — see [Response headers](#response-headers) |
 | `matcher` | — | Dynamic field handling — see [Matchers and Patterns](./matchers-and-patterns.md) |
 | `extract` | — | Capture values for use in later tests — see [Variable Extraction + Injection](./variable-extraction-and-injection.md) |
@@ -134,7 +135,7 @@ response:
 
 ### `bodyFromFile` and `override`
 
-`bodyFromFile` loads a JSON file from the configured folder and sets it as the body. `override` deep-merges on top — use it to share a base fixture across tests while changing a field or two per test. Two merge rules to know: a `null` in `override` leaves the file's value as it is (it cannot remove or null a field), and an array in `override` is **appended** to the file's array, not swapped for it. To change a list or clear a field, use a separate fixture file or write the body in full.
+`bodyFromFile` loads a JSON file from the configured folder and sets it as the body. `override` deep-merges on top — use it to share a base fixture across tests while changing a field or two per test. Two merge rules to know: a `null` in `override` leaves the file's value as it is (it cannot remove or null a field), and an array in `override` is **appended** to the file's array, not swapped for it. To change a list or clear a field, use a separate fixture file or write the body in full. An `override` written without a `bodyFromFile` does nothing: the inline `body` is used as written.
 
 The file name is looked up inside its folder (`RequestBodyFolder` for a request, `ResponseBodyFolder` for an expected or stub response); it may name a subfolder (`users/create.json`), but a name that leaves the folder (`../shared/user.json`) fails the test with an error naming the key. The same holds for `graphql.queryFromFile`. Symbolic links inside the folder are followed.
 
@@ -221,7 +222,12 @@ response:
 - `ITestProcessor.After`, the console log and `Verify` receive a JSON token: a string for text, the converted object for XML. `ApiResponseFolder` saves `.txt` for text and `.xml` (the raw XML) for XML, `.json` as before.
 - **JSON served as `text/*`** keeps working: an object or array is read as JSON, as many services label JSON `text/plain` or `text/html`. A scalar such as `42` or `true` under `text/*` is text, so `body: "42"` compares text with text.
 
-**XML conversion rule.** The root element is the only key of the object; an element with children is an object; a leaf is its text and **always a string** (`<id>7</id>` is `"7"`); attributes are `@name`; an element that repeats under one parent is an **array**, a single occurrence is an **object** (so assert a collection that may have one element with care, or use `count`/`each` on a path you know repeats); a DOCTYPE is rejected, and the failure says so.
+**XML conversion rule.** The root element is the only key of the object; an element with children is an object; a leaf is its text and **always a string** (`<id>7</id>` is `"7"`); attributes are `@name`; an element that repeats under one parent is an **array**, a single occurrence is an **object** (so assert a collection that may have one element with care, or use `count`/`each` on a path you know repeats); a DOCTYPE is rejected, and the failure says so. An empty element (`<note/>`) is `null`; an element with an attribute and text keeps the text under `#text`:
+
+```xml
+<user id="7"><name lang="en">Alice</name><note/></user>
+                                                  →  { "user": { "@id": "7", "name": { "@lang": "en", "#text": "Alice" }, "note": null } }
+```
 
 ```xml
 <user><id>7</id><name>Alice</name></user>        →  { "user": { "id": "7", "name": "Alice" } }
@@ -371,6 +377,10 @@ CreateUser:
         email: "{{email}}"
     response:
       statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)       # the create call answers { id }
 
 GetUser:
   depends:
@@ -428,6 +438,7 @@ teardown:
         response: { statusCode: 204 }
   ```
 - **`teardown` is reserved:** a test cannot be named `teardown`, and loading fails naming the file if one is.
+- **A step needs an `api` block and a name no test of the file has** (a step and a test share one namespace); loading fails naming the file and the step otherwise.
 - The steps come back from `TestReader` as ordinary 3-column rows after the file's tests, so an existing `[MemberData]` test class runs them with no change.
 - For suite-wide setup and teardown see [suite hooks](./suite-setup.md#suite-hooks).
 
@@ -485,7 +496,8 @@ Standard JSON. Test files must be valid JSON — no comments, no trailing commas
         "body": {
           "error": {
             "status": 404,
-            "code": "NotFound"
+            "code": "NotFound",
+            "description": "User doesn't exist with email : notexist@test.com"
           }
         }
       }
@@ -494,7 +506,7 @@ Standard JSON. Test files must be valid JSON — no comments, no trailing commas
 }
 ```
 
-📄 Live example: [`User.ComponentTests/TestCase/02-user-errors.yaml` — `GetUser_NotFoundByEmail`](../example/User.ComponentTests/TestCase/02-user-errors.yaml)
+📄 Live example: [`User.ComponentTests/TestCase/json-format-reference.json`](../example/User.ComponentTests/TestCase/json-format-reference.json)
 
 ---
 
@@ -515,7 +527,14 @@ ShouldReturnNotFound:
       path: /api/user/notexist@test.com
     response:
       statusCode: 404
+      body:
+        error:
+          status: 404
+          code: NotFound
+          description: "User doesn't exist with email : notexist@test.com"
 ```
+
+📄 Live example: [`User.ComponentTests/TestCase/02-user-errors.yaml` — `GetUser_NotFoundByEmail`](../example/User.ComponentTests/TestCase/02-user-errors.yaml)
 
 **Anchors and aliases** — define a block once, reference it many times. Use this to avoid repeating identical mock responses across interactions.
 
@@ -556,9 +575,22 @@ ShouldCreateUser:
           id: greaterThan(0)
 ```
 
+The merge key `<<: *name` is not supported: it is read as an ordinary key named `<<`, not merged. Alias a whole value instead.
+
 **Important:** Anchors must be defined within a test case, not at the top level. Top-level keys are treated as test names — a bare anchor entry at the top level would be yielded as a (broken) test case.
 
-YAML scalars map to the same JSON types the DSL expects: unquoted integers become numbers, `true`/`false` become booleans, `~` becomes null, everything else stays a string.
+YAML scalars map to the same JSON types the DSL expects, and only an **unquoted** scalar is converted:
+
+| You write | You get |
+|---|---|
+| `30`, `+5`, `007` | the number `30`, `5`, `7` (a leading zero is lost) |
+| `1.10`, `1e3` | the number `1.1`, `1000.0` (trailing zeros and the spelling are lost) |
+| `true`, `True`, `TRUE` (and the `false` spellings) | a boolean; `yes` and `on` stay strings |
+| `~`, `null` or nothing after the colon | null |
+| `NaN`, `Infinity` | the file does not load (`YAML parse error in '<file>'`) |
+| anything else, such as `0x1F` | a string |
+
+Quote a version, a zip code or an id with a leading zero (`"1.10"`, `"007"`) to keep it as written.
 
 📄 Live example: [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)
 
@@ -566,7 +598,7 @@ YAML scalars map to the same JSON types the DSL expects: unquoted integers becom
 
 ## Multi-File Suites
 
-When using `TestReader.GetTestsForAFolder`, all `.json`, `.yaml`, and `.yml` files in the folder are loaded in **alphabetical order**. Use numeric filename prefixes to make execution order explicit and readable:
+When using `TestReader.GetTestsForAFolder`, all `.json`, `.yaml`, and `.yml` files directly in the folder are loaded in **alphabetical order** (a subfolder is not read). Use numeric filename prefixes to make execution order explicit and readable:
 
 ```
 TestCase/
@@ -580,3 +612,5 @@ TestCase/
 **`depends:` is file-scoped.** The `depends:` field only references tests within the same file. Use alphabetical/numeric ordering to express cross-file sequencing. See [Test Dependency Graph](./test-dependency-graph.md) for the full `depends:` reference.
 
 Tests that form a dependency chain belong in the same file.
+
+**Give every test its own name.** Inside one file a repeated test name is not an error: the last one silently replaces the earlier ones. Two files that use the same name both run, and they share one entry in the variable store.

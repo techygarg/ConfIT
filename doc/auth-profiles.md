@@ -133,7 +133,9 @@ All auth errors surface at suite startup — before the first test runs:
 |---|---|
 | `${ENV_VAR}` in the auth block is not set | `InvalidDataException` naming the variable and the config field |
 | `tokenUrl` is not a valid absolute URL | `InvalidOperationException` naming the URL |
-| OAuth2 token endpoint returns non-2xx | `InvalidOperationException` naming the endpoint URL and HTTP status |
+| OAuth2 token endpoint is unreachable | the .NET `HttpRequestException`, unchanged |
+| OAuth2 token endpoint returns non-2xx | `InvalidOperationException` naming the endpoint URL, the status and the first 200 characters of the endpoint's own answer |
+| OAuth2 token endpoint answers `200` with something that is not JSON | `InvalidOperationException` naming the URL, the content type and the length of the body (the body itself is not quoted, as it could hold a token) |
 | OAuth2 response has no `access_token` field | `InvalidOperationException` naming the endpoint URL |
 | Unknown `type` value | `InvalidDataException` listing the allowed types |
 | Required field missing (e.g. `token` for bearer) | `InvalidDataException` naming the field and config file path |
@@ -322,11 +324,11 @@ Add the matching `auth:` block to `suite.config.yaml` for the environment your p
 
 The declarative types cover the most common cases. For anything they can't express, implement `IAuthTokenProvider` directly:
 
-- **Request signing** — HMAC-SHA256, AWS Signature V4, or any per-request computed value
-- **Rotating tokens** — tokens that expire mid-run and require background refresh
+- **A value that changes over time** — `Token()` is called for every request, so a provider can compute a timestamped value or refresh a token that expires mid-run (the declarative OAuth2 provider never refreshes)
 - **OAuth2 flows requiring a browser** — authorization code, device code flow
-- **Conditional auth** — different credentials per test or per endpoint
 - **Token introspection** — fetching a token and storing metadata from the response alongside it
+
+Two things a provider cannot do: `Token()` takes no argument, so it never sees the request, and a signature over the method, path or body belongs in [`ITestProcessor.Before`](./extending-confit.md#imperative-hooks-around-each-test--itestprocessor-and-itestprocessorfactory), which receives the request and may set its headers. A test that needs other credentials than the suite's writes the header in its own `api.request.headers`; a provider's header is not added when the test sets it.
 
 ### Interface
 
@@ -377,10 +379,16 @@ public class HmacAuthProvider : IAuthTokenProvider
 
 ### Wiring in fixture setup
 
-Pass the provider to `TestHttpClient.Create`:
+No `SuiteBootstrapper` method takes a provider. A custom one is passed where the client is built by hand, in the [adapter chain](./suite-setup.md#adapter-chain-custom-wiring). For a command or integration suite, to `TestHttpClient.Create`:
 
 ```csharp
 TestHttpClient = TestHttpClient.Create(cfg.Api.Url!, new AuthTokenProvider());
+```
+
+For an in-process component suite, to `TestSuiteInitializer`:
+
+```csharp
+var initializer = new TestSuiteInitializer<Startup>(cfg.Startup.Settings!, authTokenProvider: new AuthTokenProvider());
 ```
 
 Pass `null` when no auth is required:
@@ -389,7 +397,7 @@ Pass `null` when no auth is required:
 TestHttpClient = TestHttpClient.Create(cfg.Api.Url!, null);
 ```
 
-When using `suite.config.yaml`, the two approaches are interchangeable at the call site — `cfg.ToAuthTokenProvider()` returns an `IAuthTokenProvider?` that you can swap for a custom implementation without touching anything else:
+With `suite.config.yaml` loaded by hand, the two approaches are interchangeable at the call site — `cfg.ToAuthTokenProvider()` returns an `IAuthTokenProvider?` that you can swap for a custom implementation without touching anything else:
 
 ```csharp
 // Declarative — reads auth: block from suite.config.yaml

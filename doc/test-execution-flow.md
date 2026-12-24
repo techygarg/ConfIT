@@ -26,7 +26,7 @@ The service boots inside the test process. No network ports, no external process
               │  For each test case in TestCase/ folder:    │
               │                                             │
               │  Load test file (JSON or YAML)              │
-              │    └── TestReader discovers .json / .yaml   │
+              │    └── TestReader discovers .json/.yaml/.yml│
               │                                             │
               │  Filter check                               │
               │    └── Skip if tag / name filter active     │
@@ -85,10 +85,13 @@ The service runs as a real external process started by the test fixture. Works w
                         │
               ┌─────────▼─────────────────┐
               │  xUnit disposes fixture    │
-              │  AppLauncher.Dispose()     │
-              │    kills process + port    │
+              │  hooks.teardown runs       │
+              │    (if set)                │
               │  TestResultCollector       │
               │    prints suite summary    │
+              │  AppLauncher.Dispose()     │
+              │    stopCommand or kill,    │
+              │    then waits for the port │
               └────────────────────────────┘
 ```
 
@@ -137,7 +140,8 @@ test case (name + body)
         ▼
    Dependency check ── prereq failed/skipped ──→ ⏭ Skip (reason recorded in summary)
    TestDependencyStore.CheckPrerequisites()
-   skips if any entry in depends: did not pass
+   skips if any entry in depends: failed or was skipped
+   (an entry with no result at all fails the test instead)
         │
         ▼
    Filter check ──── filtered out ──→ ⏭ Skip (logged, not failed)

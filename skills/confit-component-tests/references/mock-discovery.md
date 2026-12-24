@@ -112,8 +112,10 @@ mock:
       response: { statusCode: 200, body: *valid }
 ```
 
-Body matching is structural and ignores key order, but it is whole: the stub's `body` must equal
-everything the service sends, so list every field or leave `body` out to accept any. `Content-Type: application/json` is added to every mock response automatically.
+A stub's `body` is compared exactly: it must equal everything the service sends, so list every field
+or leave `body` out to accept any. Text is compared as written, and names and values are case-sensitive;
+only key order does not matter, and two spellings of one instant are the same. A mock response is sent
+as `application/json` unless the stub sets `contentType` or its own `Content-Type` header.
 
 ---
 

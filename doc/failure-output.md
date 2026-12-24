@@ -110,6 +110,7 @@ curl:
   curl -X 'POST' 'http://localhost:5170/api/user?source=import' -H 'Authorization: ***' -H 'Content-Type: application/json; charset=utf-8' --data-raw '{ "name": "alice", "email": "alice@example.com" }'
 ```
 
+- **A JSON body is printed as sent, indented over several lines**, and so is the text after `--data-raw`; the samples on this page are shortened to one line.
 - **It is the request as sent**: variables injected, `params` encoded into the URL, the base address resolved to an absolute URL, and the headers that actually went out (including content headers and the client's defaults).
 - **After a transport failure there is no response**: the block says `none — the request failed after N ms`, and the exception that reaches the test runner is the original one (`HttpRequestException`, `TaskCanceledException`, ...).
 - **A failure before any request is sent** (an undefined `{{variable}}`, an unknown matcher) prints no block, and neither do passing or skipped tests.
@@ -131,7 +132,7 @@ curl:
 
 ## Several failures in one run
 
-A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each [assertion](./matchers-and-patterns.md#assertions-assert), each `semantic` matcher, each `pattern`, then the body diff.
+A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each [assertion](./matchers-and-patterns.md#assertions-assert), `bodyText`, each `semantic` matcher, each `pattern`, the array failures, then the body diff; the [mock checks](#mock-checks-verify-and-strict) come last.
 
 ```
 4 verification failures:
@@ -378,7 +379,7 @@ At the end of a suite run, `TestResultCollector` prints a grouped summary:
 ──────────────────────────────────────────────────────
 ```
 
-The table prints once when the suite finishes, grouped by the source file each test came from. Failed test names are highlighted. This lets you see at a glance which file has failures without scrolling through all the per-test output.
+The table prints once when the suite finishes, grouped by the source file each test came from. `dotnet test` shows it only from `--logger "console;verbosity=normal"` up; with the default `minimal` logger it is not printed. Failed test names are highlighted. This lets you see at a glance which file has failures without scrolling through all the per-test output.
 
 See [suite-setup.md](suite-setup.md) for how to wire up `TestResultCollector` in your fixture.
 
@@ -396,7 +397,7 @@ Expected: {"name": "alice", "status": "active"}
 
 These are printed before any matcher processing, so they reflect what the API actually returned and what your test definition says. Check here first before digging into individual field failures.
 
-**Enable mock server logs for component tests.** If a component test fails and the error looks like an unexpected response rather than a field mismatch, the mock may not have matched the incoming request. Set `EnableMockServerLogs = true` in `SuiteConfig` to see WireMock's incoming request log. This shows exactly what request arrived and why the mock responded the way it did.
+**Enable mock server logs for component tests.** If a component test fails and the error looks like an unexpected response rather than a field mismatch, the mock may not have matched the incoming request. Set `enableLogs: true` under `component.mock` in `suite.config.yaml` (the `EnableMockServerLogs` property of `SuiteConfig`, when you wire it by hand) to see WireMock's incoming request log. With `strict: true` on the test's `mock:` block an unmatched call fails the test and names the closest stub. This shows exactly what request arrived and why the mock responded the way it did.
 
 **`<missing>` usually means the API is not returning a field.** Verify the API response schema. Check the "Actual:" body above the failure to confirm the field is absent.
 

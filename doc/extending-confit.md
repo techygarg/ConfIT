@@ -14,7 +14,7 @@ See **[Auth Profiles](./auth-profiles.md)** for the complete auth reference: bea
 
 ## Routing ConfIT logs to xUnit output — `ITestOutputLogger`
 
-ConfIT emits diagnostic messages (skip notices, matcher details) during test execution. By default these go to `Console`. To route them to xUnit's `ITestOutputHelper` — so they appear in your IDE's test output pane — implement the adapter and pass it to `BaseTest`.
+ConfIT prints each test's block (bodies, matchers, a failed request) to the console. An `ITestOutputLogger` receives the skip notices, and whatever your subclass passes to `Log(string)`. Without one, a skipped test is visible only in the suite summary. To route them to xUnit's `ITestOutputHelper` — so they appear in your IDE's test output pane — implement the adapter and pass it to `BaseTest`.
 
 **Interface:**
 
@@ -90,6 +90,7 @@ public class SignedRequestProcessor : ITestProcessor
     {
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         var signature = ComputeSignature(testApi.Request.Body, timestamp);
+        testApi.Request.Headers ??= new Dictionary<string, string>();
         testApi.Request.Headers["X-Timestamp"] = timestamp;
         testApi.Request.Headers["X-Signature"] = signature;
     }
@@ -173,7 +174,7 @@ Your test class derives from `BaseTest`, so it can change how a test runs by ove
 | `Execute(string testName, TestCase testCase, string? sourceFile)` | once per test, after its files are loaded | skips the test (cleanup of a file that did not run, an unmet `depends:`, the filter), otherwise runs the pipeline | add a skip rule, or inspect the resolved `TestCase` |
 | `Verify(HttpResponseMessage response, JToken actual, JToken expected, TestApi testApi)` — `expected` is null when the test omits `body` | once per attempt: once for a normal test, up to `attempts` times with `api.retry` | checks the status, the listed headers, the assertions and the body, and throws one `ConfITAssertionException` listing every failure | add a check ConfIT can't express, or replace the verdict |
 | `SaveApiResponse(string folder, string testName, JToken response)` | once, after a test passed | writes `<testname>.json`, `.txt` or `.xml` under the configured response folder; nothing for an empty body or when no folder is set | redirect or redact the saved responses |
-| `Dispose()` | when the fixture is disposed | disposes the mock server | release your own resources (call `base.Dispose()`) |
+| `Dispose()` | after every test, when xUnit disposes the test class instance; release shared resources in the fixture instead | disposes the mock server | release your own resources (call `base.Dispose()`) |
 
 ```csharp
 public class UserTests : BaseTest, IClassFixture<TestSuiteFixture>

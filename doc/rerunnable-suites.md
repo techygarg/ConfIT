@@ -64,6 +64,9 @@ CreateUser_ForTeardown:
       body: {}
       extract:
         teardownUserId: $.body.id
+      matcher:
+        semantic:
+          id: greaterThan(0)
 
 teardown:
   DeleteUser_Cleanup:
@@ -126,6 +129,9 @@ CreateSuiteUser:
       body: {}
       extract:
         suiteUserId: $.body.id         # tests, and the teardown hook, use {{suiteUserId}}
+      matcher:
+        semantic:
+          id: greaterThan(0)             # `extract` does not take the field out of the comparison
 ```
 
 - **A failed setup step stops the suite from starting** and names the step; a failed teardown step is reported and the rest still run.

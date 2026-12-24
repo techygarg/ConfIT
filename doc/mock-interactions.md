@@ -16,7 +16,7 @@ If a component test's service makes no outbound HTTP calls, you can omit `mock` 
 
 ## Structure
 
-The `mock` key sits at the top level of a test, alongside `api`. It contains a single key, `interactions`, which is an array. Each entry in the array declares one stubbed exchange: a **request** to match and a **response** to return.
+The `mock` key sits at the top level of a test, alongside `api`. It holds the array `interactions` and, optionally, `strict` (see [`mock.strict`](#strict--fail-on-a-call-no-stub-matched)). Each entry in the array declares one stubbed exchange: a **request** to match and a **response** to return.
 
 ```json
 {
@@ -49,18 +49,20 @@ The order of interactions in the array does not matter — WireMock matches each
 
 ## Request matching
 
-The `request` object inside each interaction describes the inbound call that WireMock should match. All fields are optional except `method` and `path`.
+The `request` object inside each interaction describes the inbound call that WireMock should match. All fields are optional except `method` (unless `graphql` is given, which sets `POST`) and `path`.
 
 | Field | Type | Description |
 |---|---|---|
 | `method` | string | HTTP method — `GET`, `POST`, `PUT`, `PATCH`, or `DELETE` |
-| `path` | string | URL path, matched exactly. A query written here (`/api/demo?email=a@b.c`) is matched as `params` (a key in both takes the `params` value; a repeated key is an error) |
-| `params` | object | Query string parameters — key/value pairs, all matched exactly |
-| `headers` | object | Request headers — key/value pairs, all matched exactly |
+| `graphql` | object | A GraphQL query written the way [`api.request` takes it](./graphql-support.md#mocking-a-graphql-dependency); it becomes the matched `body` and sets the method to `POST` when none is given |
+| `override` | object | Deep-merge on top of a request `bodyFromFile` |
+| `path` | string | URL path, case-sensitive. A `*` in it is a wildcard and also matches across `/`. A query written here (`/api/demo?email=a@b.c`) is matched as `params` (a key in both takes the `params` value; a repeated key is an error) |
+| `params` | object | Query string parameters — key/value pairs; names and values are matched exactly, case-sensitive, with no wildcard. A call may carry other parameters too |
+| `headers` | object | Request headers — key/value pairs; values are matched exactly and case-sensitive, with no wildcard. A call may carry other headers too. Write a header **name** as the service sends it: a stub's header name is case-sensitive (a `verify.headers` name is not) |
 | `body` | object | Request body — the call's whole body must equal it (key order aside): a field the call has and the stub lacks, a name or value in different case, or a number written as text, is no match; two spellings of one instant are the same. Omit `body` to accept any |
 | `bodyFromFile` | string | Load the match body from a file — see [test-file-format.md](./test-file-format.md) |
 
-**`method` and `path` are always required.** All other fields narrow the match further — WireMock only fires the stub when every declared field matches the incoming request.
+**`method` and `path` are required** (a `graphql` request gets `POST` when it has no `method`); an interaction without them fails the test before the request. All other fields narrow the match further — WireMock only fires the stub when every declared field matches the incoming request.
 
 **Example — match on path and query parameter:**
 
@@ -104,7 +106,7 @@ The `response` object declares what WireMock returns when the request matches.
 
 | Field | Type | Description |
 |---|---|---|
-| `statusCode` | integer | HTTP status code to return |
+| `statusCode` | integer | HTTP status code to return. Required unless `fault` is set; the library does not check it, and a stub without one has no usable status |
 | `body` | object | Response body as inline JSON |
 | `bodyFromFile` | string | Load the response body from a file — see [test-file-format.md](./test-file-format.md) |
 | `override` | object | Deep-merge on top of `bodyFromFile` — see [test-file-format.md](./test-file-format.md) |
@@ -158,7 +160,7 @@ A dependency that never fails or slows down is not the dependency you have. Two 
 - **What the client sees:** both faults abort the connection from the server side, so the call fails, but which failure the client reports depends on timing and on the client (for .NET an `HttpRequestException`, or an `IOException` while the body is read). A connection reset can reach the client before the start of the response does, so `malformedChunk` may fail while the headers are read rather than the body. There is no separate fault that guarantees a TCP reset or a particular exception; write the service's test against the *outcome* (a 502, a fallback), not the exception. WireMock.Net 2.8's own fault types were not used: they answer a normal `200` (an empty body, or garbage bytes), so a service would handle them as responses; ConfIT aborts the connection itself.
 - A faulted or delayed call is still counted by [`verify`](#checking-what-the-service-called--verify) and by `strict` mode, except that the server records a *delayed* call only once it has answered, so a test that gives up before then should not `verify` that stub.
 - Both work inside `responses`: a sequence can be slow and then fast, or faulty and then healthy, which is how a dependency that fails once and recovers is written.
-- `delayMs` below 0, an unsupported `fault` (the error names the supported ones), `fault` with a body, and `body` together with `bodyText` fail the test before any request, naming the interaction. They belong to mock responses only: on `api.response` they fail the test with an error naming the field.
+- `delayMs` below 0, an unsupported `fault` (the error names the supported ones), `fault` with a body, and `body` together with `bodyText` fail the test before any request, naming the interaction. `delayMs`, `fault` and `contentType` belong to mock responses only: on `api.response` they fail the test with an error naming the field (`bodyText` is valid there; it states the text the service must send).
 
 📄 Live example: [`User.ComponentTests/TestCase/16-mock-faults.yaml`](../example/User.ComponentTests/TestCase/16-mock-faults.yaml) — `CreateUser_DependencyTooSlow`, `CreateUser_DependencyKeepsDroppingTheConnection` and `CreateUser_DependencyDropsOnceThenRecovers`
 
@@ -364,6 +366,8 @@ ShouldCreateUser_InYamlFormat:
 
 The anchor name (`valid_body`) is local to the file — it never appears in the parsed test data. Any value can be anchored: a response body, a full `response` block, or an entire `interaction` entry.
 
+The merge key `<<: *name` is not supported: it is read as an ordinary key named `<<` and not merged, so repeat the fields that differ or alias a whole value.
+
 This is the primary reason to prefer YAML when a test has several interactions sharing a common response.
 
 📄 Live example (YAML with anchor reuse): [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)
@@ -372,7 +376,7 @@ This is the primary reason to prefer YAML when a test has several interactions s
 
 ## What happens when no mock matches
 
-If the service makes an outbound call that does not match any declared interaction, WireMock returns a `404` response with no body. The service will handle that response however it is coded — but in most cases the test will fail on the `api.response` assertion, reporting an unexpected status code or body. To make an undeclared call fail the test directly, with the call named, set [`mock.strict`](#strict--fail-on-a-call-no-stub-matched).
+If the service makes an outbound call that does not match any declared interaction, WireMock returns a `404` response whose body is `{"Status":"No matching mapping found"}`. The service will handle that response however it is coded — but in most cases the test will fail on the `api.response` assertion, reporting an unexpected status code or body. To make an undeclared call fail the test directly, with the call named, set [`mock.strict`](#strict--fail-on-a-call-no-stub-matched).
 
 This is the intended behaviour: an unmatched call surfaces immediately as a test failure rather than silently passing or hanging. To diagnose it, set `enableLogs` on the `mock:` block — WireMock will print each incoming request and whether it matched a stub.
 

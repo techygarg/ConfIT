@@ -56,9 +56,11 @@ The probe checks on each interval whether the process already exited, and report
 
 A previous run's process survived: the service on 5170, the mock server on 8888, a token stub on 8887. Add a `stopCommand` that kills by port ([Stopping the Process](./app-launcher.md#stopping-the-process)), or free the port by hand: `lsof -nP -iTCP:8888 -sTCP:LISTEN` shows the owner. In the example project `make services-stop` does it. `AppLauncher` verifies its port is free before starting, so this surfaces at startup rather than mid-run, as `Port 5170 is already in use. Free it before starting the app.`
 
+`mock.url … is in use` is a different cause: usually two test classes share the `mock.url` and run in parallel. Put them in one xUnit collection, and call `base.Dispose()` in any `Dispose` override ([Several test classes in one run](./suite-setup.md#several-test-classes-in-one-run)).
+
 ### The suite summary never prints
 
-The fixture is not disposing `BootstrappedSuite`. `Dispose()` runs the teardown hook, prints the summary and then shuts the infrastructure down; a fixture that swallows it loses all three.
+The fixture is not disposing `BootstrappedSuite`. `Dispose()` runs the teardown hook, prints the summary and then shuts the infrastructure down; a fixture that swallows it loses all three. Or the logger hides it: `dotnet test` shows a test project's console output only from `--logger "console;verbosity=normal"` up, so run `dotnet test --logger "console;verbosity=detailed"`.
 
 ---
 
@@ -83,7 +85,7 @@ The unmatched `404`s made the service take its dependency-failure path, which ma
 
 ### Mock interactions are ignored entirely
 
-`mock.url` is missing from `suite.config.yaml`, so no mock server was created. In an integration suite this is by design: remove the `mock:` blocks from the test definitions.
+`mock.url` is missing from `suite.config.yaml`, so no mock server was created and the stubs are ignored. In an integration suite this is by design: remove the `mock:` blocks from the test definitions. A test with `verify` or `mock.strict` is not ignored: it fails, saying the suite has no mock server.
 
 ### `Mock call count for …` says `got 0` although the service called the stub
 

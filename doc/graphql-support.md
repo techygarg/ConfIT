@@ -3,7 +3,7 @@
 A graphql block lets a test send a GraphQL query or mutation without hand-building the request envelope.
 Declare the query and variables; ConfIT composes the `{ query, variables, operationName }` JSON body, and sets the HTTP method — the same request pipeline (matchers, `extract`, `{{inject}}`, mocking) applies afterward exactly as it does for any other test.
 
-`graphql` is sugar over the existing `body` / `method` / `headers` fields — it is resolved once, at load time, into the same request a hand-written test would produce. It works in both `api.request` and `mock.interactions[].request`.
+`graphql` is sugar over the existing `body` and `method` fields — it is resolved when the test runs into the same request a hand-written test would produce, and it replaces a `body` written beside it. It works in both `api.request` and `mock.interactions[].request`.
 
 ---
 
@@ -39,7 +39,7 @@ Only the named operation runs, so a response carries that operation's fields and
 
 📄 Live example: [`User.ComponentTests/TestCase/05-graphql.yaml` — `GetUserById_OperationName`](../example/User.ComponentTests/TestCase/05-graphql.yaml)
 
-Exactly one of `query` / `queryFromFile` must be set — a test with neither fails to load with `Test case's 'graphql' block must set either 'query' or 'queryFromFile'.`
+Exactly one of `query` / `queryFromFile` must be set — a test with neither fails before its request is sent with an `InvalidOperationException`: `Test case's 'graphql' block must set either 'query' or 'queryFromFile'.`
 
 ---
 
@@ -187,7 +187,7 @@ GetUserById_MultipleErrors:
 
 ## Mocking a GraphQL dependency
 
-`mock.interactions[].request` accepts `graphql` the same way `api.request` does — useful when the service under test itself calls a downstream GraphQL API. WireMock still matches on the composed `body`, so overlapping stubs on the same path are disambiguated by query/variables content exactly as they are for REST mocks — see [Mock Interactions](./mock-interactions.md).
+`mock.interactions[].request` accepts `graphql` the same way `api.request` does — useful when the service under test itself calls a downstream GraphQL API. WireMock still matches on the composed `body`, so overlapping stubs on the same path are disambiguated by query/variables content exactly as they are for REST mocks — see [Mock Interactions](./mock-interactions.md). The composed body is compared exactly like any stub body: the query text as written, names and values case-sensitive, key order aside (the `{ query, variables }` of the service's call must equal the stub's).
 
 ---
 
