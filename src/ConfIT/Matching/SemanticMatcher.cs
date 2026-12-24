@@ -60,11 +60,11 @@ public static class SemanticMatcher
     // A semantic path addresses one value: no `*` segment (ignore and pattern take that), and valid JSONPath syntax.
     private static void ValidatePath(string fieldPath)
     {
-        if (fieldPath.Split("__").Contains("*"))
+        if (FieldPath.HasWildcard(fieldPath))
             throw new ArgumentException(
                 $"matcher.semantic path '{fieldPath}' has a '*' segment; a semantic matcher judges one value (address an " +
                 "element as items[0]). '*' works in ignore and pattern.");
-        if (JsonText.PathProblem(fieldPath.Replace("__", ".")) is { } problem)
+        if (JsonText.PathProblem(FieldPath.ToJsonPath(fieldPath)) is { } problem)
             throw new ArgumentException($"matcher.semantic path '{fieldPath}' is not a valid path ({problem})");
     }
 
@@ -105,7 +105,7 @@ public static class SemanticMatcher
             var (name, param) = ParseSpec(matcherSpec, fieldPath);
             var matcher       = Lookup(name, fieldPath, customMatchers);
 
-            var jPath       = fieldPath.Replace("__", ".");
+            var jPath       = FieldPath.ToJsonPath(fieldPath);
             var actualField = actual.SelectToken(jPath);
 
             if (actualField is null)

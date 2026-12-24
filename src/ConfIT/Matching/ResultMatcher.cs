@@ -7,8 +7,6 @@ namespace ConfIT.Matching;
 
 public static class ResultMatcher
 {
-    private const string Wildcard = "*";
-
     // Simple: JsonDiffPatch's default diffs a string of 50 characters or more as a text patch, which the delta
     // formatter cannot show as an expected and an actual value.
     private static readonly Options DiffOptions = new() { TextDiff = TextDiffMode.Simple };
@@ -105,8 +103,7 @@ public static class ResultMatcher
 
         foreach (var (keyWithParent, regex) in patterns)
         {
-            var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-            foreach (var property in FindProperties(actual, key, parents).ToList())
+            foreach (var property in FieldPath.FindIn(actual, keyWithParent))
             {
                 var text = JsonText.ToInvariantString(property.Value);
                 if (!string.IsNullOrWhiteSpace(regex) && !Regex.IsMatch(text, regex))
@@ -138,49 +135,7 @@ public static class ResultMatcher
         if (token is null || ignore is not { Count: > 0 }) return;
 
         foreach (var keyWithParent in ignore)
-        {
-            var (key, parents) = ExtractKeyAndParentPath(keyWithParent);
-            foreach (var property in FindProperties(token, key, parents).ToList())
+            foreach (var property in FieldPath.FindIn(token, keyWithParent))
                 property.Remove();
-        }
-    }
-
-    private static IEnumerable<JProperty> FindProperties(JToken token, string key, IReadOnlyList<string> parents)
-    {
-        if (token is not JContainer container) yield break;
-
-        foreach (var child in container.Children())
-        {
-            if (child is JProperty property && key.Equals(property.Name) && IsParentMatching(property, parents))
-                yield return property;
-
-            foreach (var nested in FindProperties(child, key, parents))
-                yield return nested;
-        }
-    }
-
-    // The names above the field, from the root down, compared name by name with the spec's: a `*` stands for an array
-    // element. Comparing names (not JToken.Path strings, which bracket a name with a space or a dot) finds
-    // `user profile__id` too. No parents means any depth.
-    private static bool IsParentMatching(JProperty prop, IReadOnlyList<string> parents) =>
-        parents.Count == 0 || AncestorNames(prop.Parent!).SequenceEqual(parents);
-
-    private static List<string> AncestorNames(JToken token)
-    {
-        var names = new List<string>();
-        for (JToken? current = token; current?.Parent is { } parent; current = parent)
-            if (parent is JProperty property) names.Add(property.Name);
-            else if (parent is JArray) names.Add(Wildcard);
-
-        names.Reverse();
-        return names;
-    }
-
-    private static (string key, IReadOnlyList<string> parents) ExtractKeyAndParentPath(string keyWithParents)
-    {
-        var parts = keyWithParents.Split("__").ToList();
-        var key   = parts.Last();
-        parts.RemoveAt(parts.Count - 1);
-        return (key, parts);
     }
 }
