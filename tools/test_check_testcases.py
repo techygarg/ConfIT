@@ -636,6 +636,33 @@ class YamlReadingTests(CheckerCase):
              {"config": "component:\n  api:\n    url: http://x\n  startup:\n    settings: |2\n       text\n"}),
         ])
 
+    def test_a_text_only_pyyaml_refuses_is_read_by_the_small_reader(self):
+        # PyYAML refuses each of these and ConfIT's reader (YamlDotNet) reads them: no finding, in either mode
+        def test_with(request, response="    response: { statusCode: 200, body: {} }"):
+            return "Get_User:\n  tags: [smoke]\n  api:\n%s\n%s\n" % (request, response)
+
+        question_mark = test_with("    request: { method: GET, path: /x?page=2 }")
+        tab_before_comment = test_with("    request: { method: GET, path: /x }\t# comment")
+        tab_after_colon = test_with("    request: { method: GET, path: /x }", "    response:\t{ statusCode: 200, body: {} }")
+        both_a_tab_and_a_bad_escape = test_with('    request: { method: GET, path: "\\d" }', "    response:\t{ statusCode: 200, body: {} }")
+        not_readable_by_either = test_with("    request: { method: GET, path: /x }",
+                                           "    response:\t{ statusCode: 200, body: {} }\n  note: |2\n     text")
+        self.run_table([
+            ("a ? in a flow mapping", {"Other_Test": valid_test()}, [], {"files": {"TestCase/raw.yaml": question_mark}}),
+            ("a tab before a comment", {"Other_Test": valid_test()}, [], {"files": {"TestCase/raw.yaml": tab_before_comment}}),
+            ("a tab after a colon", {"Other_Test": valid_test()}, [], {"files": {"TestCase/raw.yaml": tab_after_colon}}),
+            ("a ? in suite.config.yaml", {"Get_User": valid_test()}, [],
+             {"config": "component:\n  api: { url: http://localhost:5000/x?a=1 }\n"}),
+            ("a tab in suite.config.yaml", {"Get_User": valid_test()}, [],
+             {"config": "component:\n  api:\t{ url: http://localhost:5000 }\n"}),
+            ("a real error beside a tab is still an error", {"Other_Test": valid_test()},
+             [("ERROR", "could not parse this file")], {"files": {"TestCase/raw.yaml": both_a_tab_and_a_bad_escape}}),
+            ("neither reader can read it, and PyYAML's complaint is a tab", {"Other_Test": valid_test()},
+             {BUNDLED: [("WARN", "the built-in YAML reader could not read this file")],
+              PYYAML: [("WARN", "this file could not be read (PyYAML and the built-in reader cannot read it")]},
+             {"files": {"TestCase/raw.yaml": not_readable_by_either}}),
+        ])
+
 
 # --------------------------------------------------------------------------- what the library reads, and how
 

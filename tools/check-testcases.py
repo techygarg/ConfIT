@@ -63,11 +63,21 @@ import sys
 
 class YamlError(Exception):
     """A YAML text that could not be read. `invalid` is True when ConfIT rejects the text too, so the file is wrong;
-    False when only this small reader cannot read it, which says nothing about the file."""
+    False when only this small reader cannot read it, which says nothing about the file. `uncertain` is True when
+    PyYAML also refuses the text, but for a reason ConfIT's own reader is known not to share (see PYYAML_ONLY)."""
 
-    def __init__(self, message, invalid=False):
+    def __init__(self, message, invalid=False, uncertain=False):
         super().__init__(message)
         self.invalid = invalid
+        self.uncertain = uncertain
+
+
+def is_error(exc, path=""):
+    """Whether a file that could not be read is a mistake in the file (an ERROR) or only a limit of the readers (a
+    WARNING): JSON that does not parse, a text ConfIT rejects, or one PyYAML refuses for a reason it does not share
+    with ConfIT's reader is not a limit; one only the small reader cannot read, without PyYAML to say so, is."""
+    return (path.lower().endswith(".json") or getattr(exc, "invalid", False)
+            or (has_pyyaml() and not getattr(exc, "uncertain", False)))
 
 
 INT64_MIN, INT64_MAX = -(2 ** 63), 2 ** 63 - 1
@@ -480,27 +490,52 @@ def _pyyaml_loader(yaml):
     return ConfitLoader
 
 
+# What PyYAML refuses and YamlDotNet reads, both in ordinary test files: a `?` in an unquoted text inside { } or [ ]
+# (`path: /x?page=2`), and a tab before a comment or after a colon. When PyYAML refuses a text, the small reader is
+# asked; only if it cannot read it either do these complaints decide between a warning and an error.
+PYYAML_ONLY = re.compile(r"found character '\\t' that cannot start any token|expected ',' or '[}\]]', but got '\?'")
+
+
+def _bundled_reader(text):
+    # A leading document marker (---), after any blank or comment lines, is not part of the mapping.
+    lines = text.splitlines()
+    first = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
+    if first is not None and lines[first].strip() == "---":
+        del lines[first]
+    reader = _Block("\n".join(lines))
+    return reader.parse(), reader.repeated
+
+
+def _read_what_pyyaml_refuses(text, complaint):
+    """PyYAML's own reading failed: what the small reader makes of the text. Its value when it reads it, its verdict
+    when ConfIT rejects it, else PyYAML's complaint, as a warning when it is one of the two kinds above."""
+    try:
+        return _bundled_reader(text)
+    except YamlError as error:
+        if error.invalid:
+            raise
+    if PYYAML_ONLY.search(str(complaint)):
+        raise YamlError("PyYAML and the built-in reader cannot read it; ConfIT's own reader may (PyYAML: %s)"
+                        % str(complaint).replace("\n", " ").strip(), uncertain=True)
+    raise complaint
+
+
 def load_yaml(text, notes=None):
     """The YAML text as ConfIT reads it; `notes` collects what ConfIT accepts silently and a test author may not
     mean (a key written twice in one mapping)."""
     try:
         import yaml
     except ImportError:
-        # A leading document marker (---), after any blank or comment lines, is not part of the mapping.
-        lines = text.splitlines()
-        first = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
-        if first is not None and lines[first].strip() == "---":
-            del lines[first]
-        reader = _Block("\n".join(lines))
-        data = reader.parse()
-        repeated = reader.repeated
+        data, repeated = _bundled_reader(text)
     else:
         loader = _pyyaml_loader(yaml)(text)
         try:
             data = loader.get_single_data()
+            repeated = loader.repeated
+        except yaml.YAMLError as complaint:
+            data, repeated = _read_what_pyyaml_refuses(text, complaint)
         finally:
             loader.dispose()
-        repeated = loader.repeated
     if notes is not None:
         notes.extend(_repeated_key_note(key, line) for key, line in repeated)
     return data
@@ -606,11 +641,14 @@ def read_suite(root, report):
         if not isinstance(cfg, dict):
             raise YamlError("it is not a mapping of sections (component: / integration:)", invalid=True)
     except Exception as exc:                                          # noqa: BLE001
-        if has_pyyaml() or getattr(exc, "invalid", False):
+        if is_error(exc):
             report.error(path, "", "suite.config.yaml could not be read: %s" % exc)
         else:
-            report.warn(path, "", "the built-in YAML reader could not read suite.config.yaml (%s); the suite-level "
-                                  "checks are left out — `pip install pyyaml` for a full check" % exc)
+            if has_pyyaml():
+                report.warn(path, "", "suite.config.yaml could not be read (%s); the suite-level checks are left out" % exc)
+            else:
+                report.warn(path, "", "the built-in YAML reader could not read suite.config.yaml (%s); the suite-level "
+                                      "checks are left out — `pip install pyyaml` for a full check" % exc)
         return None, None, {}, None, path
     for note in notes:
         report.warn(path, "", note)
@@ -733,11 +771,14 @@ def discover(root, report):
                 text = read_text(path, errors="replace")
                 if re.search(r"(?:^|[{,])\s*[\"']?api[\"']?\s*:", text, re.M):
                     # ConfIT rejects broken JSON, and YAML it rejects too; a YAML text only this reader cannot read is a note.
-                    if has_pyyaml() or path.lower().endswith(".json") or getattr(exc, "invalid", False):
+                    if is_error(exc, path):
                         report.error(path, "", "could not parse this file: %s" % exc)
                     else:
-                        report.warn(path, "", "the built-in YAML reader could not read this file (%s); it is not "
-                                              "checked — `pip install pyyaml` for a full check" % exc)
+                        if has_pyyaml():
+                            report.warn(path, "", "this file could not be read (%s); it is not checked" % exc)
+                        else:
+                            report.warn(path, "", "the built-in YAML reader could not read this file (%s); it is not "
+                                                  "checked — `pip install pyyaml` for a full check" % exc)
                         report.unreadable = getattr(report, "unreadable", 0) + 1
                 continue
             for note in notes:
