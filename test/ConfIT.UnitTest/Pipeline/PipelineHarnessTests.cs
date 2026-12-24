@@ -190,7 +190,7 @@ public class PipelineHarnessTests
     public async Task Run_MockStubWithNoMethod_FailsNamingTheInteraction()
     {
         // Given
-        using var harness = new PipelineHarness(new StubResponse(), config => config.MockServerUrl = $"http://localhost:{ConfIT.UnitTest.Server.Http.TestPort.GetFree()}");
+        using var harness = new PipelineHarness(new StubResponse(), config => config.MockServerUrl = $"http://localhost:{ConfIT.UnitTest.Runner.Boot.TestPort.GetFree()}");
 
         // When
         var outcome = await harness.Run("""

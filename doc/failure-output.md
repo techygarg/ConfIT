@@ -248,7 +248,7 @@ The request did not complete within 500 ms (api.request.timeoutMs)
 
 The exception is a `TimeoutException`. With `retry`, a timed-out attempt counts as an attempt and is tried again while attempts remain. Without `timeoutMs`, the HTTP client's own timeout applies and surfaces as the `TaskCanceledException` it raises.
 
-📄 Pinned by: [`ConfIT.UnitTest/Server/Http/TestHttpClientTimeoutTests.cs`](../test/ConfIT.UnitTest/Server/Http/TestHttpClientTimeoutTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/Runner/Http/TestHttpClientTimeoutTests.cs`](../test/ConfIT.UnitTest/Runner/Http/TestHttpClientTimeoutTests.cs)
 
 ---
 
@@ -275,7 +275,7 @@ The tail is `closest stub: <the stub>`, `no stubs are registered`, or `no stub c
 - **They are checked once, after the last attempt**, so a retried test counts every attempt's calls.
 - **A call the server logs late.** The mock server records a call just after it answers, so a failing check is read again for a moment before it is reported; a stub the service stopped waiting for (a delayed response it gave up on) can't be verified.
 
-📄 Pinned by: [`ConfIT.UnitTest/Server/Mock/MockVerificationTests.cs`](../test/ConfIT.UnitTest/Server/Mock/MockVerificationTests.cs) and [`ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/Runner/Mock/MockVerificationTests.cs`](../test/ConfIT.UnitTest/Runner/Mock/MockVerificationTests.cs) and [`ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs)
 
 ---
 
@@ -306,7 +306,7 @@ Hook and cleanup steps are tests too, so their failures read like test failures;
   'teardown' is a reserved key in 'users.yaml': it holds the file's teardown steps (step name -> step). A test cannot be named 'teardown'; rename it.
   ```
 
-📄 Pinned by: [`ConfIT.UnitTest/Util/SuiteHooksTests.cs`](../test/ConfIT.UnitTest/Util/SuiteHooksTests.cs), [`ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs`](../test/ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs) and [`ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/SuiteHooksTests.cs`](../test/ConfIT.UnitTest/SuiteHooksTests.cs), [`ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs`](../test/ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs) and [`ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs)
 
 ---
 
@@ -340,7 +340,7 @@ A stub's definition names the interaction and the stub it matches:
 | `'fault' cannot be combined with 'body' or 'bodyText'; a faulted call has no body` | a body on a faulted call |
 | `has both 'contentType' and a Content-Type header; use one` | two spellings of one header |
 
-📄 Pinned by: [`ConfIT.UnitTest/Util/ExecutionPlanTests.cs`](../test/ConfIT.UnitTest/Util/ExecutionPlanTests.cs), [`ConfIT.UnitTest/Server/Mock/MockStubResponseTests.cs`](../test/ConfIT.UnitTest/Server/Mock/MockStubResponseTests.cs) and [`ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/Runner/ExecutionPlanTests.cs`](../test/ConfIT.UnitTest/Runner/ExecutionPlanTests.cs), [`ConfIT.UnitTest/Runner/Mock/MockStubResponseTests.cs`](../test/ConfIT.UnitTest/Runner/Mock/MockStubResponseTests.cs) and [`ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs)
 
 ---
 
