@@ -57,7 +57,7 @@ The `request` object inside each interaction describes the inbound call that Wir
 | `path` | string | URL path, matched exactly. A query written here (`/api/demo?email=a@b.c`) is matched as `params` (a key in both takes the `params` value; a repeated key is an error) |
 | `params` | object | Query string parameters — key/value pairs, all matched exactly |
 | `headers` | object | Request headers — key/value pairs, all matched exactly |
-| `body` | object | Request body — the call's whole body must equal it (key order aside): a field the call has and the stub lacks, or a value in different case, is no match. Omit `body` to accept any |
+| `body` | object | Request body — the call's whole body must equal it (key order aside): a field the call has and the stub lacks, a name or value in different case, or a number written as text, is no match; two spellings of one instant are the same. Omit `body` to accept any |
 | `bodyFromFile` | string | Load the match body from a file — see [test-file-format.md](./test-file-format.md) |
 
 **`method` and `path` are always required.** All other fields narrow the match further — WireMock only fires the stub when every declared field matches the incoming request.

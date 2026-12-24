@@ -125,4 +125,53 @@ public class MockFieldsPipelineTests : IDisposable
             .Which.Message.Should().Contain("api.response.delayMs has the wrong type").And.Contain("slow");
         harness.CallCount.Should().Be(0);
     }
+
+    [Fact]
+    public async Task Run_VerifyBodyThatIsOnlyPartOfTheSentText_CountsNoCall()
+    {
+        // Given — the service sends "concatenate"; the verify body says "cat", which is a different value
+        using var harness = Harness(async (client, url) =>
+        {
+            await client.PostAsync($"{url}/api/demo",
+                new StringContent("""{ "name": "concatenate" }""", System.Text.Encoding.UTF8, "application/json"));
+            return new StubResponse(HttpStatusCode.OK, "{}");
+        });
+
+        // When
+        var outcome = await harness.Run("""
+            { "Call": { "mock": { "interactions": [ { "request": { "method": "POST", "path": "/api/demo" },
+                    "response": { "statusCode": 200, "body": {} },
+                    "verify": { "count": 1, "body": { "name": "cat" } } } ] },
+                "api": { "request": { "method": "GET", "path": "/api/thing" },
+                         "response": { "statusCode": 200, "body": {} } } } }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeFalse();
+        outcome.Message.Should().Contain("expected 1 call").And.Contain("got 0");
+    }
+
+    [Fact]
+    public async Task Run_VerifyBodyEqualToTheSentText_CountsTheCall()
+    {
+        // Given
+        using var harness = Harness(async (client, url) =>
+        {
+            await client.PostAsync($"{url}/api/demo",
+                new StringContent("""{ "price": "$5.00", "email": "a+b@x.com" }""", System.Text.Encoding.UTF8, "application/json"));
+            return new StubResponse(HttpStatusCode.OK, "{}");
+        });
+
+        // When
+        var outcome = await harness.Run("""
+            { "Call": { "mock": { "interactions": [ { "request": { "method": "POST", "path": "/api/demo" },
+                    "response": { "statusCode": 200, "body": {} },
+                    "verify": { "count": 1, "body": { "price": "$5.00", "email": "a+b@x.com" } } } ] },
+                "api": { "request": { "method": "GET", "path": "/api/thing" },
+                         "response": { "statusCode": 200, "body": {} } } } }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
+    }
 }

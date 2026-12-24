@@ -1,10 +1,10 @@
 # Upgrading
 
-Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Eleven changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
+Most of what changed in this release is new capability, and a test file that does not use it behaves as before. Twelve changes are different: they alter what an **existing** suite does, or what a project that references ConfIT must do. This page lists each one, who is affected, and what to do. Scan the headings; an entry that does not describe your suite needs no action.
 
 Entries are grouped under the release that ships them. The changes below are in 4.0.0, a major version because of them. The full list of additions is in the [CHANGELOG](https://github.com/techygarg/ConfIT/blob/main/CHANGELOG.md).
 
-**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the eleven entries below, not a regression.
+**Before you upgrade**, run your suite once on the current version and keep the result. After upgrading, run it again: a test that now fails is almost always one of the twelve entries below, not a regression.
 
 | If your suite… | Read |
 |---|---|
@@ -17,6 +17,7 @@ Entries are grouped under the release that ships them. The changes below are in 
 | has a test named `teardown` | [`teardown` is a reserved name](#teardown-is-a-reserved-name) |
 | registers custom matchers | [Five names are now built in](#five-matcher-names-are-now-built-in) |
 | has mock stubs that set a `Content-Type` | [A stub's own `Content-Type` is honoured](#a-stubs-own-content-type-is-honoured) |
+| has a mock stub or `verify` with a request `body`, `bodyFromFile` or `graphql` | [A mock's request body is compared exactly](#a-mocks-request-body-is-compared-exactly) |
 | overrides `BaseTest.Verify` or uses `api.retry` with an `ITestProcessor` | [`After` and retried tests](#after-runs-after-verification-in-a-retried-test-that-passes-early) |
 | references YamlDotNet itself, writes booleans in params or headers, filters by an environment variable, sets a request `Content-Type` or auth header, uses `verify` without a mock server, puts `{{` in a regex, mocks GraphQL, calls `ResultMatcher` directly, or calls `TestColor`, `DeltaFormatter`, `SemanticMatcher`, `TestCaseResolver`, `VariableInjector`, `VariableExtractor` or the list and dictionary extensions | [Smaller changes](#smaller-changes) |
 
@@ -126,6 +127,16 @@ See [Text and XML stubs](./mock-interactions.md#text-and-xml-stubs).
 **What to do.** Nothing for tests without `retry`. If a processor edits the body to make verification pass, do not combine it with `retry`.
 
 See [Imperative hooks around each test](./extending-confit.md#imperative-hooks-around-each-test--itestprocessor-and-itestprocessorfactory) and [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts).
+
+### A mock's request body is compared exactly
+
+**Affects** suites whose mock stubs list a request `body`, `bodyFromFile` or `graphql`, or whose `verify` has a `body`.
+
+**What changed.** A text value in the body was read as an unanchored, case-insensitive regular expression, so the stub `cat` accepted a call carrying `concatenate`, `"4"` accepted `42`, and a value such as `a+b@x.com`, `$5.00` or a GraphQL `query G($id: Int!) { user(id: $id) }` did not match itself. The call's whole body must now equal the stub's: text is compared as written, and field names and values are case-sensitive (key order still does not matter, and two spellings of one instant, `…00Z` and `…00.000Z`, are still the same). A `verify.body` counts calls the same way.
+
+**What to do.** A test that fails with an unmatched outbound request, or a `verify` that now counts fewer calls, had a stub that matched only because its text was a pattern or its case differed. Write the text as the service sends it. If the body varies from call to call, leave `body` out of the stub, or use the `{{variable}}` the test sends.
+
+See [Mock Interactions](./mock-interactions.md).
 
 ### Smaller changes
 

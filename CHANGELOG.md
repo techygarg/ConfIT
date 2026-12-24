@@ -16,7 +16,7 @@ changes alter what an existing suite or project does. Each one, who it affects a
   `.Should()`), and a failed check is a `ConfITAssertionException`, not a FluentAssertions exception.
 - **A suite that passed can now fail**, because something that was silently ignored is now done: `api.response.headers`
   are compared, `api.request.params` are sent, an omitted `body` expects an empty response, `verify` and `strict` need a
-  mock server, `isIsoDate` / `isIsoDateTime` require the ISO shape, and a test's own auth header is sent alone.
+  mock server, `isIsoDate` / `isIsoDateTime` require the ISO shape, a mock's request body is compared exactly (text is not a pattern), and a test's own auth header is sent alone.
 - **Values arrive as written:** dates stay text, booleans are `true` (not `True`), and a `text/*` scalar is text.
 - **New reserved names:** a test named `teardown` fails when its file loads, a custom matcher named `contains`,
   `startsWith`, `oneOf`, `isUrl` or `isBoolean` fails when the suite starts, and a `{{$…}}` that is not a generator
@@ -85,6 +85,10 @@ changes alter what an existing suite or project does. Each one, who it affects a
   Regression coverage: both example suites gain a `generated-data` file whose tests create users with a generated email and check every generator as the service received it; `make integration` now runs the tests tagged `rerunnable` a second time against the same running services, which only passes because nothing in them is fixed. `tools/check-testcases.py` reads the generator names from `Variable/ValueGenerators.cs`, understands `vars` and local precedence, and reports a name defined in both `vars` and `extract`.
 
 ### Changed
+
+- **A mock's request body is compared exactly** — a text value in a stub's request body (`body`, `bodyFromFile`, `graphql`) and in `verify.body` was read as an unanchored, case-insensitive regular expression, so `cat` accepted `concatenate`, `"4"` accepted `42`, and a value such as `a+b@x.com`, `$5.00` or `https://a.b/c?d=e` did not match itself, though the documentation said the whole body must equal the stub's. It is now compared as written: text is the text, and field names and values are case-sensitive. Two spellings of one instant (`…00Z` and `…00.000Z`) are still the same, as WireMock reads both as dates.
+
+  **Behaviour change:** a stub that only matched because its text was a pattern, or because the case differed, no longer matches, and a `verify.body` that counted such calls now counts fewer. Write the text as the service sends it. See [Upgrading](doc/upgrading.md#a-mocks-request-body-is-compared-exactly).
 
 - **Helpers that were never meant as API are internal** — `ListExtensions`, `DictionaryExtensions` (unused by the library) are deleted, and `TestColor`, `DeltaFormatter`, `TestCaseResolver`, `VariableInjector`, `VariableExtractor` and `SemanticMatcher` are no longer public; `SemanticMatcher.Apply` is deleted. `MatchResult`, `VariableStore` and `TestDependencyStore` stay public. A test file or a `BaseTest` subclass is not affected; only code that called one of these eight types directly is. What to use instead is in [Upgrading](doc/upgrading.md#smaller-changes).
 

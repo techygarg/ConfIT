@@ -309,6 +309,69 @@ public class HttpMockServerTests
         act.Should().Throw<InvalidDataException>().WithMessage("mock.interactions[0]*an entry of 'responses' is empty");
     }
 
+    // A stub's request body is compared as it is written: a text value is the text, not a pattern, and case counts.
+    [Theory]
+    [InlineData("""{"q":"query G($id: Int!) { user(id: $id) }"}""", """{"q":"query G($id: Int!) { user(id: $id) }"}""", true)]
+    [InlineData("""{"email":"a+b@x.com"}""", """{"email":"a+b@x.com"}""", true)]
+    [InlineData("""{"price":"$5.00"}""", """{"price":"$5.00"}""", true)]
+    [InlineData("""{"url":"https://a.b/c?d=e"}""", """{"url":"https://a.b/c?d=e"}""", true)]
+    [InlineData("""{"title":"[draft] x"}""", """{"title":"[draft] x"}""", true)]
+    [InlineData("""{"name":"cat"}""", """{"name":"concatenate"}""", false)]
+    [InlineData("""{"name":"cat"}""", """{"name":"CAT"}""", false)]
+    [InlineData("""{"name":"cat"}""", """{"Name":"cat"}""", false)]
+    [InlineData("""{"n":"4"}""", """{"n":42}""", false)]
+    [InlineData("""{"v":"^c.t$"}""", """{"v":"cat"}""", false)]
+    public async Task Initialize_StubRequestBody_MatchesTheCallOnlyWhenTheTextsAreEqual(string stubBody, string sentBody, bool matches)
+    {
+        // Given
+        var url = $"http://localhost:{TestPort.GetFree()}";
+        using var server = new HttpMockServer(url, false);
+        var interaction  = Stub("POST");
+        interaction.Request.Body = JsonText.Parse(stubBody);
+        server.Initialize(new TestMock { Interactions = [interaction] });
+        using var client = new HttpClient();
+
+        // When
+        var response = await client.PostAsync($"{url}/api/demo",
+            new StringContent(sentBody, System.Text.Encoding.UTF8, "application/json"));
+
+        // Then
+        response.StatusCode.Should().Be(matches ? HttpStatusCode.OK : HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Initialize_GraphqlStubWithAVariableInItsQuery_MatchesTheCallThatSendsTheSameQuery()
+    {
+        // Given
+        const string query = "query G($id: Int!) { user(id: $id) }";
+        var url = $"http://localhost:{TestPort.GetFree()}";
+        using var server = new HttpMockServer(url, false);
+        var test = new TestCase
+        {
+            Api  = new TestApi { Request = new HttpTestRequest { Method = "GET", Path = "/x" }, Response = new HttpTestResponse { StatusCode = 200 } },
+            Mock = new TestMock
+            {
+                Interactions =
+                [
+                    new MockInteraction
+                    {
+                        Request  = new HttpTestRequest { Path = GraphqlPath, Graphql = new GraphqlRequest { Query = query } },
+                        Response = new HttpTestResponse { StatusCode = 200, Body = JToken.Parse("{'data': {}}") }
+                    }
+                ]
+            }
+        };
+        server.Initialize(TestCaseResolver.Resolve(test, null, null).Mock!);
+        using var client = new HttpClient();
+
+        // When
+        var response = await client.PostAsync($"{url}{GraphqlPath}",
+            new StringContent(new JObject { ["query"] = query }.ToString(), System.Text.Encoding.UTF8, "application/json"));
+
+        // Then
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     private static MockInteraction Stub(string method) => new()
     {
         Request  = new HttpTestRequest  { Method = method, Path = "/api/demo" },
