@@ -4,8 +4,8 @@ using System.Runtime.CompilerServices;
 namespace ConfIT.UnitTest.Support;
 
 /// <summary>
-///     Describes what a consumer of an assembly can see: every public type, and its public and protected members with
-///     their static, virtual, abstract and sealed modifiers, one line each, in a stable order. Members the compiler
+///     Describes what a consumer of an assembly can see: every public type (marked static, sealed or abstract), and its
+///     public and protected members (marked static, virtual or abstract), one line each, in a stable order. Members the compiler
 ///     generated are left out. It reads types by reflection, so it does not see nullability.
 /// </summary>
 internal static class PublicApiDescriber
@@ -23,6 +23,36 @@ internal static class PublicApiDescriber
         }
 
         return lines;
+    }
+
+    /// <summary>
+    ///     Puts the type line in front of each member line, so the same member line under two types is two entries, and
+    ///     a difference names its type. A type line stays as it is.
+    /// </summary>
+    internal static IReadOnlyList<string> WithTypes(IEnumerable<string> lines)
+    {
+        var result = new List<string>();
+        var type   = string.Empty;
+        foreach (var line in lines)
+        {
+            if (line.StartsWith(' ')) result.Add($"{type}  ::  {line.Trim()}");
+            else
+            {
+                type = line;
+                result.Add(line);
+            }
+        }
+
+        return result;
+    }
+
+    /// <returns>The entries only in <paramref name="approved" />, and those only in <paramref name="actual" />, each with its type.</returns>
+    internal static (IReadOnlyList<string> Removed, IReadOnlyList<string> Added) Difference(
+        IEnumerable<string> approved, IEnumerable<string> actual)
+    {
+        var approvedEntries = WithTypes(approved);
+        var actualEntries   = WithTypes(actual);
+        return (approvedEntries.Except(actualEntries).ToList(), actualEntries.Except(approvedEntries).ToList());
     }
 
     private static string DescribeType(Type type)
