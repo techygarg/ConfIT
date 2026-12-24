@@ -770,12 +770,16 @@ VAR_REF = re.compile(r"\{\{\s*([A-Za-z_][^.{}$]*?)(?:\.([A-Za-z_][\w]*))?\s*\}\}
 # checks out; a source that is there and yields no names is an error, because the reader no longer fits the file.
 LIBRARY_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SOURCE_PROBLEMS = {}            # source path -> what is wrong with it, reported by main()
+_READ = {}                      # what was read from the source, per library root: it does not change during a run
 NAME_ENTRY = r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*='
 
 
 def library_names(source, pattern=NAME_ENTRY, block=None):
     """The names `pattern` finds in a library source file (inside the first match of `block`, a regex with one group,
     when given), in file order; None when the file is not there or yields none (the latter is recorded as a problem)."""
+    key = (LIBRARY_ROOT, source, pattern, block)
+    if key in _READ:
+        return _READ[key]
     path = os.path.join(LIBRARY_ROOT, source)
     if not os.path.isfile(path):
         return None
@@ -788,6 +792,7 @@ def library_names(source, pattern=NAME_ENTRY, block=None):
         SOURCE_PROBLEMS[path] = ("no names could be read from this file (%s); the checker's reader no longer "
                                  "fits it — fix tools/check-testcases.py" % ("inside " + block if block else pattern))
         return None
+    _READ[key] = names
     return names
 
 
@@ -849,6 +854,8 @@ class ModelClass:
 
 def model_classes():
     """{class name: ModelClass} read from the model folders; None when they are not there."""
+    if (LIBRARY_ROOT, MODEL_SOURCES) in _READ:
+        return _READ[(LIBRARY_ROOT, MODEL_SOURCES)]
     classes, found = {}, False
     for folder in MODEL_SOURCES:
         for base, _, files in os.walk(os.path.join(LIBRARY_ROOT, folder)):
@@ -865,6 +872,7 @@ def model_classes():
             "no classes could be read from these folders; the checker's reader no longer fits them — "
             "fix tools/check-testcases.py")
         return None
+    _READ[(LIBRARY_ROOT, MODEL_SOURCES)] = classes
     return classes
 
 
@@ -954,7 +962,7 @@ def custom_matchers(root):
             if not name.endswith(".cs"):
                 continue
             try:
-                text = open(os.path.join(base, name), encoding="utf-8-sig", errors="replace").read()
+                text = read_text(os.path.join(base, name), errors="replace")
             except OSError:
                 continue
             if "SemanticMatcherFunc" in text or "CustomMatchers" in text:
@@ -1496,9 +1504,6 @@ def flatten(files):
     for path, cases in files:
         for name, case in cases:
             yield path, name, case
-
-
-# -------------------------------------------------------------------------- csproj wiring
 
 
 # ----------------------------------------------------------------------------------- main

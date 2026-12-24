@@ -811,6 +811,28 @@ class LibrarySourceTests(unittest.TestCase):
             suite.remove()
             shutil.rmtree(library, ignore_errors=True)
 
+    def test_a_source_is_read_once_however_many_tests_use_it(self):
+        two_tests = {"First": valid_test(), "Second": valid_test()}
+        for test in two_tests.values():
+            test["api"]["response"]["matcher"] = {"assert": [{"path": "$.body.id", "gt": 0}]}
+        suite = Suite(two_tests)
+        reads = []
+        original = CHECK.read_text
+
+        def counting(path, errors="strict"):
+            reads.append(os.path.basename(path))
+            return original(path, errors)
+
+        try:
+            CHECK._READ.clear()
+            with mock.patch.object(CHECK, "read_text", counting):
+                code, _, output = run_checker(suite.directory, MODES[0])
+        finally:
+            suite.remove()
+        self.assertEqual(0, code, output)
+        self.assertEqual(1, reads.count("AssertionOperators.cs"), reads)
+        self.assertEqual(1, reads.count("RequestMethod.cs"), reads)
+
     def test_no_source_leaves_the_checks_out(self):
         (code, findings, output), _ = self.run_against({})
         self.assertEqual((0, []), (code, findings), output)
