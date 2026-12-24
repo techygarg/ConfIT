@@ -80,7 +80,7 @@ public static class ResultMatcher
         // reported as moved, so the diff below shows what really differs instead of a cascade of position changes.
         if (diff is not null && !settings.AnyOrder && expected is not null)
         {
-            var moves = BodyAligner.DetectMoves(actual, expected);
+            var moves = MovedElements.Detect(actual, expected);
             if (moves.Count > 0)
             {
                 failures.AddRange(moves);
