@@ -100,28 +100,11 @@ internal static class SemanticMatcher
             else if (matcher(actualField, param) is { } reason)
                 failures.Add(new SemanticFailure($"field '{fieldPath}' [{matcherSpec}]: {reason}", false));
 
-            Claim(actualField);
-            Claim(expected?.SelectToken(jPath));
+            JudgedValues.LeaveOut(actualField);
+            JudgedValues.LeaveOut(expected?.SelectToken(jPath));
         }
 
         return failures;
-    }
-
-    // A field leaves the diff with its property. An array element cannot be removed that way (its parent is the
-    // array, which a property cannot lose), and removing it would shift the indices a later path such as items[1]
-    // addresses, so it is replaced with null on both sides instead: the diff sees the same value twice. Shared with
-    // matcher.assert, whose judged values leave the diff the same way.
-    internal static void Claim(JToken? field)
-    {
-        switch (field?.Parent)
-        {
-            case JArray:
-                field.Replace(JValue.CreateNull());
-                break;
-            case JProperty property:
-                property.Remove();
-                break;
-        }
     }
 
     /// <returns>The failure reason, or null when the value satisfies the matcher.</returns>
