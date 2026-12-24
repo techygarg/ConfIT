@@ -321,7 +321,7 @@ To keep a same-named field elsewhere in the body compared, give the ignored one 
 }
 ```
 
-When a `__` path does not resolve to a field in the actual response, the test fails explicitly.
+A `semantic` path that finds no field in the actual response fails the test. An `ignore` or `pattern` path that finds no field passes without checking anything, so check the spelling; to require the field, claim it with `semantic: isNotNull` or an `assert` with `exists`.
 
 ---
 
@@ -403,7 +403,7 @@ matcher:
 | `count` | the array has this many elements | whole number |
 
 - **A path that selects several values** (`[*]`, `..`, a filter) needs `each: true`; without it the test fails with an error naming the path and the number of values (only a response shows it, so a [retried](./test-file-format.md#retry-delays-and-timeouts) test stops on the attempt that sees it). With `each`, zero selected values pass — use `count` or `exists` when something must be there.
-- **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`. Header and status assertions never touch the body comparison.
+- **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`; for a response that is a list, write one `{}` per element (`body: [ {}, {} ]`), because the length is always compared. Header and status assertions never touch the body comparison.
 - **Operators are checked before the request**: an unknown one (`startWith`) fails naming it and listing the valid ones; so does a wrong operand (`gt: many`), a missing `path` or an entry with no operator.
 - **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
 - **With `api.retry`, a failed assertion sends the request again.** The assertions are part of the verification a retried test repeats until it passes, so they work as the poll condition — see [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts) and [Test work that settles later](./testing-asynchronous-work.md).

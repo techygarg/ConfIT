@@ -13,7 +13,7 @@ TestCase/
 
 ## File Structure
 
-A test file at the top level is a mapping of test names to test case objects. A test case holds the keys below; only `api` is required. Keys written `api.…` sit inside the `api` block. `teardown` is the exception: it belongs to the whole file, not to one test.
+A test file at the top level is a mapping of test names to test case objects. A test case holds the keys below; only `api` is required. Keys written `api.…` sit inside the `api` block. `teardown` is the exception: it belongs to the whole file, not to one test. A key ConfIT does not know (`tagz`, `matcher.ignores`) is ignored without an error, so a misspelled key does nothing; `tools/check-testcases.py` warns about it and names the nearest key.
 
 | Field | Required | Description |
 |---|---|---|
