@@ -19,8 +19,8 @@ namespace ConfIT;
 
 public abstract class BaseTest : IDisposable
 {
-    private static readonly TimeSpan MockLogSettleTime = TimeSpan.FromMilliseconds(300);
     private readonly TestConsole          _console;
+    private readonly AttemptRunner        _attempts;
     private readonly TestResultCollector? _resultCollector;
     private readonly SuiteConfig          _config;
     private readonly HeaderRedactor       _redactor;       // the one rule for what the request block masks and a header failure may quote
@@ -49,6 +49,9 @@ public abstract class BaseTest : IDisposable
 
         if (!string.IsNullOrWhiteSpace(_config.MockServerUrl))
             HttpMockServer = new HttpMockServer(_config.MockServerUrl, _config.EnableMockServerLogs);
+
+        _attempts = new AttemptRunner(HttpClient, HttpMockServer, _console,
+            (response, actualBody, expectedBody, api) => Verify(response, actualBody, expectedBody, api));
     }
 
     // Legacy 6-param constructor — kept for backward compatibility with existing fixtures
@@ -197,7 +200,7 @@ public abstract class BaseTest : IDisposable
             testProcessor?.Before(resolvedCase.Api);
 
             await Task.Delay(plan.DelayBefore);
-            var (response, actualBody) = await SendVerifyAndCheckMocks(resolvedCase, testProcessor, plan, exchange);
+            var (response, actualBody) = await _attempts.Run(resolvedCase, testProcessor, plan, exchange);
 
             using (response)
                 VariableExtractor.Extract(testName, response, actualBody,
@@ -219,86 +222,6 @@ public abstract class BaseTest : IDisposable
             _console.Flush();
 
             await Task.Delay(delayAfter);
-        }
-    }
-
-    // The mock server is judged once, after the last attempt: inside the loop a `verify` count would be met by retrying.
-    // The response failures come first and the mock failures follow in the same exception, led by the attempt count
-    // when the test was retried. Any other exception from the loop (a transport error, a timeout, a consumer's own
-    // Verify) propagates unchanged: it must not be disguised.
-    private async Task<(HttpResponseMessage Response, JToken Body)> SendVerifyAndCheckMocks(
-        TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
-    {
-        (HttpResponseMessage Response, JToken Body) sent = default;
-        ConfITAssertionException? responseFailure        = null;
-        try
-        {
-            sent = await SendUntilVerified(testCase, testProcessor, plan, exchange);
-        }
-        catch (ConfITAssertionException failure)
-        {
-            responseFailure = failure;
-        }
-        catch (Exception exception) when (plan.Attempts > 1 && !DefinitionError.IsMarked(exception))
-        {
-            _console.AttemptsExhausted(plan.Attempts);
-            throw;
-        }
-
-        var mockFailures = HttpMockServer is null
-            ? new List<string>()
-            : (await HttpMockServer.VerifyAsync(MockLogSettleTime)).ToList();
-
-        if (responseFailure is null)
-        {
-            if (mockFailures.Count == 0) return sent;
-
-            sent.Response.Dispose();
-            throw new ConfITAssertionException(mockFailures);
-        }
-
-        var failures = responseFailure.Failures.Concat(mockFailures).ToList();
-        if (plan.Attempts > 1)
-            throw new ConfITAssertionException(failures, plan.Attempts, responseFailure);
-        throw mockFailures.Count == 0 ? responseFailure : new ConfITAssertionException(failures);
-    }
-
-    // Sends the request and verifies the response, again and again up to the plan's attempts. Anything that goes wrong
-    // in an attempt that is not the last (a failed verification, a transport error, a timeout, whatever an overridden
-    // Verify throws) ends it quietly and the next one starts after the interval, except a mistake in the test that only
-    // a response could show (a DefinitionError), which ends the test at once. An earlier attempt is verified before
-    // anything else, so one that fails logs nothing; the last keeps the order every test had before retries existed
-    // (Log, After, then Verify), so a test without retry is unchanged. After runs once, for the attempt that ended the loop.
-    private async Task<(HttpResponseMessage Response, JToken Body)> SendUntilVerified(
-        TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
-    {
-        var api          = testCase.Api;
-        var expectedBody = api.Response.Body;
-
-        for (var attempt = 1; ; attempt++)
-        {
-            var isLast = attempt == plan.Attempts;
-            HttpResponseMessage? response = null;
-            exchange.Reset();
-            try
-            {
-                response       = await HttpClient.Execute(api, exchange, plan.Timeout);
-                var actualBody = await ResponseBodyReader.Read(response);
-
-                if (!isLast) Verify(response, actualBody, expectedBody, api);
-                Log(actualBody, expectedBody, testCase);
-                testProcessor?.After(api, actualBody);
-                if (isLast) Verify(response, actualBody, expectedBody, api);
-
-                return (response, actualBody);
-            }
-            catch (Exception exception)
-            {
-                response?.Dispose();    // a failed attempt's response is never used again; its connection goes back to the pool
-                if (isLast || DefinitionError.IsMarked(exception)) throw;
-
-                await Task.Delay(plan.Interval);
-            }
         }
     }
 
