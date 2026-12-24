@@ -132,9 +132,9 @@ See [Imperative hooks around each test](./extending-confit.md#imperative-hooks-a
 
 **Affects** suites whose mock stubs list a request `body`, `bodyFromFile` or `graphql`, or whose `verify` has a `body`.
 
-**What changed.** A text value in the body was read as an unanchored, case-insensitive regular expression, so the stub `cat` accepted a call carrying `concatenate`, `"4"` accepted `42`, and a value such as `a+b@x.com`, `$5.00` or a GraphQL `query G($id: Int!) { user(id: $id) }` did not match itself. The call's whole body must now equal the stub's: text is compared as written, and field names and values are case-sensitive (key order still does not matter, and two spellings of one instant, `…00Z` and `…00.000Z`, are still the same). A `verify.body` counts calls the same way.
+**What changed.** A text value in the body was read as an unanchored regular expression, and field names ignored case, so the stub `cat` accepted a call carrying `concatenate`, `"4"` accepted `42`, and a value such as `a+b@x.com`, `$5.00` or a GraphQL `query G($id: Int!) { user(id: $id) }` did not match itself. The call's whole body must now equal the stub's: text is compared as written, and field names are case-sensitive like values (key order still does not matter, and two spellings of one instant, `…00Z` and `…00.000Z`, are still the same). A `verify.body` counts calls the same way.
 
-**What to do.** A test that fails with an unmatched outbound request, or a `verify` that now counts fewer calls, had a stub that matched only because its text was a pattern or its case differed. Write the text as the service sends it. If the body varies from call to call, leave `body` out of the stub, or use the `{{variable}}` the test sends.
+**What to do.** A test that fails with an unmatched outbound request, or a `verify` that now counts fewer calls, had a stub that matched only because its text was a pattern or a field name's case differed. Write the text as the service sends it. If the body varies from call to call, leave `body` out of the stub, or use the `{{variable}}` the test sends.
 
 See [Mock Interactions](./mock-interactions.md).
 
