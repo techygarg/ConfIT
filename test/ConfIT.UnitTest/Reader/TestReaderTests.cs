@@ -378,6 +378,21 @@ public class TestReaderTests : IDisposable
         body["name"]!.Type.Should().Be(JTokenType.String);
     }
 
+    [Fact]
+    public void GetTestsForFile_YamlNestedTooDeep_FailsNamingTheFile()
+    {
+        // Given
+        var fileName = "too-deep.yaml";
+        var depth    = string.Concat(Enumerable.Range(0, 70).Select(level => $"{new string(' ', level * 2)}k{level}:\n"));
+        File.WriteAllText(Path.Combine(_testFolderPath, fileName), depth + new string(' ', 140) + "leaf: 1\n");
+
+        // When
+        var act = () => TestReader.GetTestsForAFile(_testFolderPath, fileName).ToList();
+
+        // Then
+        act.Should().Throw<InvalidDataException>().Which.Message.Should().Contain(fileName);
+    }
+
     #endregion
 
     #region Teardown

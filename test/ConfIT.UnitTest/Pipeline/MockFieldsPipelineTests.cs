@@ -106,4 +106,23 @@ public class MockFieldsPipelineTests : IDisposable
         outcome.Exception.Should().BeOfType<System.IO.InvalidDataException>().Which.Message.Should().Contain("has both 'body' and 'bodyText'");
         harness.CallCount.Should().Be(0);
     }
+
+    [Fact]
+    public async Task Run_WrongTypedDelayMsOnApiResponse_FailsNamingTheFieldBeforeAnyRequest()
+    {
+        // Given
+        using var harness = Harness((_, _) => Task.FromResult(new StubResponse(HttpStatusCode.OK, "{}")));
+
+        // When
+        var outcome = await harness.Run("""
+            { "Check": { "api": {
+                "request": { "method": "GET", "path": "/api/thing" },
+                "response": { "statusCode": 200, "body": {}, "delayMs": "slow" } } } }
+            """);
+
+        // Then
+        outcome.Exception.Should().BeOfType<System.IO.InvalidDataException>()
+            .Which.Message.Should().Contain("api.response.delayMs has the wrong type").And.Contain("slow");
+        harness.CallCount.Should().Be(0);
+    }
 }

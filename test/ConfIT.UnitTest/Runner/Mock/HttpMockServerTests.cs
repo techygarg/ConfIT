@@ -264,6 +264,51 @@ public class HttpMockServerTests
         act.Should().Throw<InvalidDataException>().WithMessage("mock.interactions[0]: request.path is missing*");
     }
 
+    [Fact]
+    public void Initialize_StubWithAnUnsupportedMethodAndNoResponse_IsLeftOut()
+    {
+        // Given
+        using var server = new HttpMockServer($"http://localhost:{TestPort.GetFree()}", false);
+        var interaction  = Stub("HEAD");
+        interaction.Response = null;
+
+        // When
+        var act = () => server.Initialize(new TestMock { Interactions = [interaction] });
+
+        // Then
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Initialize_InteractionWithNoRequest_IsLeftOut()
+    {
+        // Given
+        using var server = new HttpMockServer($"http://localhost:{TestPort.GetFree()}", false);
+        var interaction  = new MockInteraction { Response = new HttpTestResponse { StatusCode = 200 } };
+
+        // When
+        var act = () => server.Initialize(new TestMock { Interactions = [interaction] });
+
+        // Then
+        act.Should().NotThrow();
+    }
+
+    [Fact]
+    public void Initialize_NullEntryInResponses_FailsNamingTheInteraction()
+    {
+        // Given
+        using var server = new HttpMockServer($"http://localhost:{TestPort.GetFree()}", false);
+        var interaction  = Stub("GET");
+        interaction.Response  = null;
+        interaction.Responses = [new HttpTestResponse { StatusCode = 200 }, null!];
+
+        // When
+        var act = () => server.Initialize(new TestMock { Interactions = [interaction] });
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("mock.interactions[0]*an entry of 'responses' is empty");
+    }
+
     private static MockInteraction Stub(string method) => new()
     {
         Request  = new HttpTestRequest  { Method = method, Path = "/api/demo" },

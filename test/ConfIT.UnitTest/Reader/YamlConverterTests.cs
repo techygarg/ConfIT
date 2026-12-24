@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using YamlDotNet.Core;
 
 namespace ConfIT.UnitTest.Reader;
@@ -115,6 +116,74 @@ public class YamlConverterTests
         result.Properties().Should().HaveCount(2);
         result["name"]!.Value<string>().Should().Be("alice");
         result["age"]!.Value<int>().Should().Be(30);
+    }
+
+    [Fact]
+    public void ToJObject_NumberWithUnderscores_StaysAString()
+    {
+        // Given
+        var yaml = "a: 1_000";
+
+        // When
+        var result = YamlConverter.ToJObject(yaml);
+
+        // Then
+        result["a"]!.Type.Should().Be(JTokenType.String);
+        result["a"]!.Value<string>().Should().Be("1_000");
+    }
+
+    [Theory]
+    [InlineData("a: |\n  l1\n  l2\n", "l1\nl2\n")]
+    [InlineData("a: |\r\n  l1\r\n  l2\r\n", "l1\nl2\n")]
+    [InlineData("a: |-\n  l1\n  l2\n", "l1\nl2")]
+    [InlineData("a: >\n  l1\n  l2\n", "l1 l2\n")]
+    [InlineData("a: >\r\n  l1\r\n  l2\r\n", "l1 l2\n")]
+    public void ToJObject_BlockScalar_ReadsTheSameWhateverTheLineEnding(string yaml, string expected) =>
+        YamlConverter.ToJObject(yaml)["a"]!.Value<string>().Should().Be(expected);
+
+    [Fact]
+    public void ToJObject_QuotedEmptyKey_IsAPropertyWithAnEmptyName()
+    {
+        // Given
+        var yaml = "'': 1\nb: 2";
+
+        // When
+        var result = YamlConverter.ToJObject(yaml);
+
+        // Then
+        result.ToString(Formatting.None).Should().Be("""{"":1,"b":2}""");
+    }
+
+    [Fact]
+    public void ToJObject_BareEmptyKey_ThrowsYamlException()
+    {
+        // Given
+        var yaml = ": 1";
+
+        // When
+        var act = () => YamlConverter.ToJObject(yaml);
+
+        // Then
+        act.Should().Throw<YamlException>();
+    }
+
+    [Fact]
+    public void ToJObject_MergeKey_IsKeptAsAPropertyNotMerged()
+    {
+        // Given
+        var yaml = """
+                   base: &b
+                     k: 1
+                   c:
+                     <<: *b
+                     z: 2
+                   """;
+
+        // When
+        var result = YamlConverter.ToJObject(yaml);
+
+        // Then
+        result["c"]!.ToString(Formatting.None).Should().Be("""{"<<":{"k":1},"z":2}""");
     }
 
     #endregion
