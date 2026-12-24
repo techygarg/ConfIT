@@ -46,7 +46,11 @@ public class MockVerificationTests : IDisposable
     private void Initialize(bool strict = false, params MockInteraction[] interactions) =>
         _server.Initialize(new TestMock { Interactions = interactions.ToList(), Strict = strict });
 
-    private async Task<IReadOnlyList<string>> Verify() => await _server.VerifyAsync(TimeSpan.Zero);
+    // The server logs a call just after it writes the response, so the log can be a moment behind the test: wait as
+    // AttemptRunner does. A check that holds returns as soon as the log is quiet; one that fails waits the whole time.
+    private static readonly TimeSpan LogSettleTime = TimeSpan.FromMilliseconds(300);
+
+    private async Task<IReadOnlyList<string>> Verify() => await _server.VerifyAsync(LogSettleTime);
 
     private static StringContent JsonContent(string json) => new(json, System.Text.Encoding.UTF8, "application/json");
 
@@ -367,7 +371,7 @@ public class MockVerificationTests : IDisposable
         // Given — VerifyAsync reads the log once before it first waits, so that read is clean and the call lands after
         // it, as a call logged late does
         Initialize(strict: true, Stub());
-        var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));
+        var verifying = _server.VerifyAsync(TimeSpan.FromSeconds(3));   // the call must land inside it, however busy the machine is
         await Get("/api/other");
 
         // When
@@ -382,7 +386,7 @@ public class MockVerificationTests : IDisposable
     {
         // Given
         Initialize(interactions: Stub(verify: new CallVerification { Count = 0 }));
-        var verifying = _server.VerifyAsync(TimeSpan.FromMilliseconds(300));   // its first, clean read happens here
+        var verifying = _server.VerifyAsync(TimeSpan.FromSeconds(3));   // its first, clean read happens here; the call must land inside the wait
         await Get("/api/demo");
 
         // When

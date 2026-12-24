@@ -3,6 +3,14 @@ using ConfIT.Runner.Boot;
 
 namespace ConfIT.UnitTest.Runner.Boot;
 
+// A new process holds copies of its parent's sockets for an instant, so a port another test has just released can look
+// taken to a mock server starting beside it. These tests start processes, so nothing else runs while they do.
+[CollectionDefinition("StartsProcesses", DisableParallelization = true)]
+public class StartsProcessesCollection
+{
+}
+
+[Collection("StartsProcesses")]
 public class AppLauncherTests
 {
     #region Validation
