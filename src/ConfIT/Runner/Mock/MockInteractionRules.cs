@@ -14,15 +14,17 @@ internal static class MockInteractionRules
     internal static string Label(int index, MockInteraction interaction) =>
         $"mock.interactions[{index}] ({MockStub.Describe(interaction.Request)})";
 
-    /// <returns>
-    ///     True when the interaction is to be registered; false for one that is skipped: it has no request, or no
-    ///     response to answer with (skipped, as before MOCK-001, a recorded decision).
-    /// </returns>
+    /// <summary>Whether the interaction has a response, or a list of them, to answer a call with.</summary>
+    internal static bool HasAnswer(MockInteraction interaction) => interaction.ResponseEntries.Count > 0;
+
+    /// <summary>
+    ///     Checks one interaction that has a request. An unsupported method is reported only when the interaction has an
+    ///     answer: one without a response is left out of the stubs whatever its method (a decision recorded as MOCK-001).
+    /// </summary>
     /// <exception cref="InvalidDataException">the request, the response or <c>verify</c> is inconsistent</exception>
     /// <exception cref="NotSupportedException">the request's method is not supported</exception>
-    internal static bool ShouldRegister(int index, MockInteraction interaction)
+    internal static void Validate(int index, MockInteraction interaction)
     {
-        if (interaction?.Request is null) return false;
         if (string.IsNullOrWhiteSpace(interaction.Request.Method))
             throw new InvalidDataException($"mock.interactions[{index}]: request.method is missing; use {RequestMethod.Supported}");
         if (string.IsNullOrWhiteSpace(interaction.Request.Path))
@@ -30,7 +32,7 @@ internal static class MockInteractionRules
 
         var label = Label(index, interaction);
         ValidateResponses(interaction, label);
-        if (interaction.ResponseEntries.Count == 0) return false;
+        if (!HasAnswer(interaction)) return;
 
         try
         {
@@ -40,8 +42,6 @@ internal static class MockInteractionRules
         {
             throw new NotSupportedException($"{label}: {exception.Message} Use {RequestMethod.Supported}.", exception);
         }
-
-        return true;
     }
 
     private static void ValidateResponses(MockInteraction interaction, string label)
@@ -55,7 +55,7 @@ internal static class MockInteractionRules
         ValidateResponseFields(interaction, label);
         if (interaction.Verify is null) return;
 
-        if (interaction.ResponseEntries.Count == 0)
+        if (!HasAnswer(interaction))
             throw new InvalidDataException($"{label}: 'verify' needs a 'response' or 'responses' to count calls to");
 
         CallChecker.Validate(interaction.Verify, label);
