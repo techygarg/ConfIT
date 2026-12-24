@@ -7,7 +7,7 @@ namespace ConfIT.Matching;
 /// </summary>
 internal static class ArrayPairing
 {
-    // partnerOf[e] is the index of the actual element paired with expected element e, or -1.
+    /// <returns>For each expected element, the index of the response element paired with it; -1 means no partner.</returns>
     internal static int[] Pair(IReadOnlyList<JToken> actual, IReadOnlyList<JToken> expected, MatchSettings settings)
     {
         var partnerOf = MaximumMatching(actual, expected, settings, out var ownerOf);

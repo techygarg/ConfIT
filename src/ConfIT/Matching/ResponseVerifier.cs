@@ -8,8 +8,9 @@ namespace ConfIT.Matching;
 /// <summary>
 ///     Runs every check one test makes on a response and returns what failed, so a single run reports everything
 ///     that is wrong instead of the first thing. The status code is checked first but never stops the checks that
-///     follow: then the headers, the assertions, the exact response text, then the body. Later checks (call verification) are added here, in
-///     report order.
+///     follow: then the headers, the assertions, the exact response text, then the body. The mock server's call
+///     failures are not here: <c>AttemptRunner</c> adds them after the response failures. <see cref="ValidateMatcher" />
+///     checks the matcher block before the request is sent.
 /// </summary>
 internal static class ResponseVerifier
 {
@@ -59,7 +60,7 @@ internal static class ResponseVerifier
 
         if (expected.Matcher?.Assert is { Count: > 0 } rules)
             failures.AddRange(AssertionEvaluator.Evaluate(
-                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers, actual.BodyText),
+                rules, ResponseDocument.Create(actual with { Body = actual.Body.DeepClone() }),
                 isSecretHeader));
 
         if (expected.BodyText is not null && actual.BodyText != expected.BodyText)

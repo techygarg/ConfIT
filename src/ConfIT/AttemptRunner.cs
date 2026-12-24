@@ -13,8 +13,8 @@ namespace ConfIT;
 /// <summary>
 ///     Sends a test's request until the response passes its verification or the attempts run out, then judges the mock
 ///     server's calls and throws the one exception the test reports. It owns the order of the hooks around a response
-///     (<c>Log</c>, <c>After</c>, <c>Verify</c>) and which failure wins; <c>BaseTest</c> owns everything before the
-///     first send and after the response is accepted.
+///     (printing the comparison, <c>After</c>, <c>Verify</c>) and which failure wins; <c>BaseTest</c> owns everything
+///     before the first send and after the response is accepted.
 /// </summary>
 internal sealed class AttemptRunner
 {
@@ -41,10 +41,11 @@ internal sealed class AttemptRunner
     }
 
     /// <summary>
-    ///     The mock server is judged once, after the last attempt: inside the loop a `verify` count would be met by retrying.
-    ///     The response failures come first and the mock failures follow in the same exception, led by the attempt count
-    ///     when the test was retried. Any other exception from the loop (a transport error, a timeout, a consumer's own
-    ///     Verify) propagates unchanged: it must not be disguised.
+    ///     Runs the attempts and returns the accepted response. The mock server is judged once, after the last attempt:
+    ///     inside the loop a `verify` count would be met by retrying. The response failures come first and the mock
+    ///     failures follow in the same exception, led by the attempt count when the test was retried. Any other exception
+    ///     from the loop (a transport error, a timeout, a consumer's own Verify) propagates unchanged: it must not be
+    ///     disguised.
     /// </summary>
     /// <returns>The response that passed, and its body; the caller disposes the response.</returns>
     internal async Task<(HttpResponseMessage Response, JToken Body)> Run(
@@ -74,7 +75,7 @@ internal sealed class AttemptRunner
         {
             if (mockFailures.Count == 0) return sent;
 
-            sent.Response!.Dispose();      // assigned: nothing left the try
+            sent.Response!.Dispose();      // set: SendUntilVerified returned without throwing
             throw new ConfITAssertionException(mockFailures);
         }
 
@@ -88,8 +89,9 @@ internal sealed class AttemptRunner
     // in an attempt that is not the last (a failed verification, a transport error, a timeout, whatever an overridden
     // Verify throws) ends it quietly and the next one starts after the interval, except a mistake in the test that only
     // a response could show (a DefinitionError), which ends the test at once. An earlier attempt is verified before
-    // anything else, so one that fails logs nothing; the last keeps the order every test had before retries existed
-    // (Log, After, then Verify), so a test without retry is unchanged. After runs once, for the attempt that ended the loop.
+    // anything else, so one that fails prints nothing; the last keeps the order every test had before retries existed
+    // (print the comparison, After, then Verify), so a test without retry is unchanged. After runs once, for the attempt
+    // that ended the loop.
     private async Task<(HttpResponseMessage Response, JToken Body)> SendUntilVerified(
         TestCase testCase, ITestProcessor? testProcessor, ExecutionPlan plan, HttpExchange exchange)
     {

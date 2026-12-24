@@ -8,8 +8,9 @@ using WireMock.Matchers;
 namespace ConfIT.Runner.Mock;
 
 /// <summary>
-///     Judges what the mock server recorded against what a test declared: the definition rules for <c>verify</c>, which
-///     calls a <c>verify</c> counts, and the failure text for a wrong count or an unmatched request.
+///     The rules and the wording of <c>verify</c>: what a definition may ask for, which logged calls a <c>verify</c>
+///     counts, and the failure text for a wrong count or an unmatched request. <see cref="MockCallVerifier" /> decides
+///     when the log can be trusted.
 /// </summary>
 internal static class CallChecker
 {

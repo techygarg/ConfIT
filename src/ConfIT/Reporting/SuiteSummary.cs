@@ -6,9 +6,6 @@ namespace ConfIT.Reporting;
 /// </summary>
 internal static class SuiteSummary
 {
-    private const string Sep = "══════════════════════════════════════════════════════";
-    private const string Div = "──────────────────────────────────────────────────────";
-
     /// <summary>Writes the summary of a run's results to the console; the caller has at least one.</summary>
     internal static void Print(IReadOnlyList<TestResult> results)
     {
@@ -18,9 +15,9 @@ internal static class SuiteSummary
         var nameWidth = results.Max(r => r.Name.Length);
 
         Console.WriteLine();
-        Console.WriteLine(TestColor.Structure(Sep));
+        Console.WriteLine(TestColor.Structure(TestConsole.HeavyRule));
         Console.WriteLine($"  {TestColor.Emphasis("Suite Summary")}");
-        Console.WriteLine(TestColor.Structure(Sep));
+        Console.WriteLine(TestColor.Structure(TestConsole.HeavyRule));
         Console.WriteLine();
 
         var groups = results
@@ -53,7 +50,7 @@ internal static class SuiteSummary
             Console.WriteLine();
         }
 
-        Console.WriteLine(TestColor.Subtle(Div));
+        Console.WriteLine(TestColor.Subtle(TestConsole.LightRule));
 
         var passedLabel  = passed > 0
             ? TestColor.Expected($"✓ {passed} passed")
@@ -64,7 +61,7 @@ internal static class SuiteSummary
         var skippedLabel = TestColor.Subtle($"⏭ {skipped} skipped");
 
         Console.WriteLine($"  Total: {results.Count}   {passedLabel}   {failedLabel}   {skippedLabel}");
-        Console.WriteLine(TestColor.Subtle(Div));
+        Console.WriteLine(TestColor.Subtle(TestConsole.LightRule));
         Console.WriteLine();
     }
 

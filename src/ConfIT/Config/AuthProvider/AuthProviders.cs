@@ -3,12 +3,14 @@ using ConfIT.Contract;
 namespace ConfIT.Config.AuthProvider;
 
 /// <summary>
-///     The auth types a suite config may name: for each, the fields it must set and the provider it builds. The config
-///     check and the provider factory read this one table, so a new auth type is added here and nowhere else.
+///     The auth types a suite config may name: for each, its name, the fields it must set and how its provider is built
+///     live only here. The config check and the provider factory read this one table. A new type still needs its
+///     provider class, and any <see cref="AuthConfig" /> field it reads.
 /// </summary>
 internal static class AuthProviders
 {
-    // Entries are checked in this order, and the order is the one the "must be one of" message lists.
+    // The order of the entries is the order the "must be one of" message lists them; an entry's required fields are
+    // checked in the order written.
     private static readonly Kind[] Kinds =
     [
         new("bearer",

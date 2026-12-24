@@ -89,7 +89,7 @@ public class HttpMockServer : IDisposable
         for (var index = 0; index < mock.Interactions.Count; index++)
         {
             var interaction = mock.Interactions[index];
-            if (!MockInteractionRules.Validate(index, interaction)) continue;
+            if (!MockInteractionRules.ShouldRegister(index, interaction)) continue;
 
             var label = MockInteractionRules.Label(index, interaction);
             stubs.Add(SetUpMock(interaction, MockStub.PathAndParams(interaction.Request, label)));

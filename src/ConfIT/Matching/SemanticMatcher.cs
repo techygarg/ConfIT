@@ -4,6 +4,9 @@ namespace ConfIT.Matching;
 
 public static class SemanticMatcher
 {
+    // Keep every entry in the indexer form, name in brackets and then an equals sign: tools/check-testcases.py finds the
+    // built-in matcher names by it, though the checks themselves are in SemanticChecks. Do not write a quoted name in that
+    // form anywhere else in this file, or it reads as a matcher.
     private static readonly IReadOnlyDictionary<string, SemanticMatcherFunc> BuiltIns =
         new Dictionary<string, SemanticMatcherFunc>
         {

@@ -8,6 +8,7 @@ namespace ConfIT.Matching;
 /// </summary>
 internal static class MovedElements
 {
+    /// <summary>Also reorders <paramref name="actual" />: each moved element is put at its expected index.</summary>
     /// <returns>One failure per moved element.</returns>
     internal static IReadOnlyList<string> Detect(JToken actual, JToken expected)
     {

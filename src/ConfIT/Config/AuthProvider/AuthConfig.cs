@@ -2,7 +2,7 @@ namespace ConfIT.Config.AuthProvider;
 
 public sealed class AuthConfig
 {
-    public string? Type         { get; set; }  // "bearer" | "oauth2-client-credentials" | "api-key"
+    public string? Type         { get; set; }  // one of the types in AuthProviders
     public string? HeaderKey    { get; set; }  // optional override; defaults to "Authorization"
     public string? Token        { get; set; }  // bearer: token value
     public string? TokenUrl     { get; set; }  // oauth2: token endpoint URL

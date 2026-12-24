@@ -4,10 +4,11 @@ using WireMock.Logging;
 namespace ConfIT.Runner.Mock;
 
 /// <summary>
-///     Judges the calls the service made during a test against its <c>verify</c> blocks and, for a strict mock, against
-///     the stubs it declared. Run once, after the last attempt, so every attempt's calls are counted. A call is logged
-///     by the server just after its response is written, so the log can be a moment behind the test's response: a
-///     failure is re-read for a moment before it is believed, and a pass on a check a late call could break
+///     Decides when the mock server's log can be trusted, and so when the calls the service made during a test are
+///     judged against its <c>verify</c> blocks and, for a strict mock, against the stubs it declared (the rules are
+///     <see cref="CallChecker" />'s). Run once, after the last attempt, so every attempt's calls are counted. A call is
+///     logged by the server just after its response is written, so the log can be a moment behind the test's response:
+///     a failure is re-read for a moment before it is believed, and a pass on a check a late call could break
 ///     (<c>count</c>, <c>max</c>, <c>mock.strict</c>) waits until the log has been quiet for a while. A test whose
 ///     checks only a missing call can fail pays no wait when they pass.
 /// </summary>

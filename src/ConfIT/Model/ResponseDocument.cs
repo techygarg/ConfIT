@@ -8,11 +8,11 @@ namespace ConfIT.Model;
 /// </summary>
 internal static class ResponseDocument
 {
-    internal static JObject Create(int statusCode, JToken body, ResponseHeaders headers, string bodyText) => new()
+    internal static JObject Create(ActualResponse actual) => new()
     {
-        ["body"]       = body,
-        ["bodyText"]   = bodyText,
-        ["headers"]    = headers.ToDocument(),
-        ["statusCode"] = statusCode
+        ["body"]       = actual.Body,
+        ["bodyText"]   = actual.BodyText,
+        ["headers"]    = actual.Headers.ToDocument(),
+        ["statusCode"] = actual.StatusCode
     };
 }

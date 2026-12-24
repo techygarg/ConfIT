@@ -20,7 +20,7 @@ internal static class MockInteractionRules
     /// </returns>
     /// <exception cref="InvalidDataException">the request, the response or <c>verify</c> is inconsistent</exception>
     /// <exception cref="NotSupportedException">the request's method is not supported</exception>
-    internal static bool Validate(int index, MockInteraction interaction)
+    internal static bool ShouldRegister(int index, MockInteraction interaction)
     {
         if (interaction?.Request is null) return false;
         if (string.IsNullOrWhiteSpace(interaction.Request.Method))

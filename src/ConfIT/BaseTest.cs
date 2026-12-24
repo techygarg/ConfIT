@@ -71,19 +71,6 @@ public abstract class BaseTest : IDisposable
         HttpMockServer?.Dispose();
     }
 
-    #region Output
-
-    protected void Log(JToken actualBody, JToken? expectedBody, TestCase test) =>
-        _console.Comparison(actualBody, expectedBody, test);
-
-    protected virtual void Log(string msg)
-    {
-        TestOutputLogger?.Log(msg);
-        Console.WriteLine(msg);
-    }
-
-    #endregion
-
     #region Execute pipeline
 
     /// <exception cref="InvalidDataException">the test has no <c>api</c> block, or no <c>api.request</c> or <c>api.response</c></exception>
@@ -92,7 +79,7 @@ public abstract class BaseTest : IDisposable
         TestCase testCase;
         try
         {
-            testCase = ResolveDefinition(testName, test);
+            testCase = TestCaseResolver.FromDefinition(testName, test, _config.RequestBodyFolder, _config.ResponseBodyFolder);
         }
         catch (Exception)
         {
@@ -104,9 +91,6 @@ public abstract class BaseTest : IDisposable
 
         await Execute(testName, testCase, sourceFile);
     }
-
-    private TestCase ResolveDefinition(string testName, JToken test) =>
-        TestCaseResolver.FromDefinition(testName, test, _config.RequestBodyFolder, _config.ResponseBodyFolder);
 
     protected virtual async Task Execute(string testName, TestCase testCase, string? sourceFile = null)
     {
@@ -271,6 +255,20 @@ public abstract class BaseTest : IDisposable
 
     protected bool ShouldSkipTheTest(string testName, TestCase testCase) =>
         Filter is not null && Filter.Excludes(testName, testCase);
+
+    #endregion
+
+    #region Output
+
+    /// <summary>The library no longer calls this; it is kept for subclasses that do.</summary>
+    protected void Log(JToken actualBody, JToken? expectedBody, TestCase test) =>
+        _console.Comparison(actualBody, expectedBody, test);
+
+    protected virtual void Log(string msg)
+    {
+        TestOutputLogger?.Log(msg);
+        Console.WriteLine(msg);
+    }
 
     #endregion
 

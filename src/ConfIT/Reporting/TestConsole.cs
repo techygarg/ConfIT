@@ -14,8 +14,9 @@ namespace ConfIT.Reporting;
 /// </summary>
 internal sealed class TestConsole
 {
-    private const string HeaderSep = "══════════════════════════════════════════════════════";
-    private const string FooterSep = "──────────────────────────────────────────────────────";
+    /// <summary>The heavy and light rules that frame a test's block, and the suite summary.</summary>
+    internal const string HeavyRule = "══════════════════════════════════════════════════════";
+    internal const string LightRule = "──────────────────────────────────────────────────────";
 
     private readonly List<string> _lines = new();
     private readonly Func<TextWriter?> _writer;
@@ -28,9 +29,9 @@ internal sealed class TestConsole
 
     internal void Header(string testName)
     {
-        _lines.Add(TestColor.Structure(HeaderSep));
+        _lines.Add(TestColor.Structure(HeavyRule));
         _lines.Add($"  {TestColor.Structure("▶")}  {TestColor.Emphasis(testName)}");
-        _lines.Add(TestColor.Structure(HeaderSep));
+        _lines.Add(TestColor.Structure(HeavyRule));
         _lines.Add(string.Empty);
     }
 
@@ -64,7 +65,7 @@ internal sealed class TestConsole
 
     internal void Footer()
     {
-        _lines.Add(TestColor.Subtle(FooterSep));
+        _lines.Add(TestColor.Subtle(LightRule));
         _lines.Add(string.Empty);
     }
 

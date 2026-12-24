@@ -14,14 +14,9 @@ public sealed class TestResultCollector : IDisposable
 
     public void Record(string name, TestRunStatus status, TimeSpan? duration = null, string? sourceFile = null, string? reason = null)
     {
-        Add(new TestResult(name, status, duration, sourceFile, reason));
-    }
-
-    private void Add(TestResult result)
-    {
         lock (_lock)
         {
-            _results.Add(result);
+            _results.Add(new TestResult(name, status, duration, sourceFile, reason));
         }
     }
 

@@ -3,10 +3,10 @@ using ConfIT.Reporting;
 namespace ConfIT.Matching;
 
 /// <summary>
-///     The look of a failure that sets what was expected against what arrived: a red title, then each field (or the
-///     whole body) as an "expected:" and an "actual:" line, with a dim sentinel such as <c>&lt;missing&gt;</c> where a side
-///     has no value and a dim hint where the author needs a nudge. Every such failure is built here, so they read the
-///     same and the colours are chosen in one place.
+///     The look of a failure that sets what was expected against what arrived: a title, then each field (or the whole
+///     body) as an "expected:" and an "actual:" line, with a sentinel such as <c>&lt;missing&gt;</c> where a side has no
+///     value and a hint where the author needs a nudge. Every such failure is built here, so they read the same;
+///     <see cref="TestColor" /> chooses how each part is coloured.
 /// </summary>
 internal static class MismatchText
 {
