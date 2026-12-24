@@ -1,0 +1,675 @@
+#!/usr/bin/env python3
+"""
+Tests for tools/check-testcases.py and tools/verify-suite.sh: proof that the checkers REPORT what they claim to,
+not only that they stay quiet on the valid example suites (`make skills` proves that half).
+
+Every case writes the smallest broken suite and asserts the level (ERROR or WARN), the text and the exit code of
+what the checker says, then the same suite made valid, which must say nothing. check-testcases.py runs in each YAML
+reading mode that exists on the machine: the bundled reader (PyYAML hidden) and PyYAML, when it is installed. The
+run prints which modes ran.
+
+    python3 tools/test_check_testcases.py          (or: make tools.check)
+
+Standard library only; Python 3.9 or later; bash for verify-suite.sh.
+"""
+
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+TOOLS = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TOOLS)
+CHECKER = os.path.join(TOOLS, "check-testcases.py")
+VERIFIER = os.path.join(TOOLS, "verify-suite.sh")
+EXAMPLES = ("example/User.ComponentTests", "example/User.IntegrationTests", "example/User.ComponentTests.AppLauncher")
+
+
+def _load_checker():
+    spec = importlib.util.spec_from_file_location("check_testcases", CHECKER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CHECK = _load_checker()
+
+
+def _pyyaml_installed():
+    try:
+        import yaml  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+BUNDLED, PYYAML = "bundled reader", "PyYAML"
+MODES = [BUNDLED] + ([PYYAML] if _pyyaml_installed() else [])
+
+
+def setUpModule():
+    print("check-testcases.py modes run: %s" % ", ".join(MODES), file=sys.stderr)
+    if PYYAML not in MODES:
+        print("check-testcases.py mode left out: PyYAML is not installed (pip install pyyaml); only the bundled "
+              "reader was tested", file=sys.stderr)
+
+
+# ------------------------------------------------------------------------------------------------ YAML writer
+
+
+def _scalar(value):
+    if value is True:
+        return "true"
+    if value is False:
+        return "false"
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, dict):
+        return "{}"
+    if isinstance(value, list):
+        return "[]"
+    return str(value)
+
+
+def to_yaml(value, indent=0):
+    """Block YAML for a dict / list / scalar structure, every text double-quoted, so the same structure is read the
+    same way by the bundled reader and by PyYAML."""
+    pad = "  " * indent
+    lines = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(item, (dict, list)) and item:
+                lines.append("%s%s:" % (pad, key))
+                lines.extend(to_yaml(item, indent + 1))
+            else:
+                lines.append("%s%s: %s" % (pad, key, _scalar(item)))
+    else:
+        for item in value:
+            if isinstance(item, (dict, list)) and item:
+                inner = to_yaml(item, indent + 1)
+                lines.append("%s- %s" % (pad, inner[0].lstrip()))
+                lines.extend(inner[1:])
+            else:
+                lines.append("%s- %s" % (pad, _scalar(item)))
+    return lines
+
+
+def yaml_text(value):
+    return "\n".join(to_yaml(value)) + "\n"
+
+
+# --------------------------------------------------------------------------------------------- suite builder
+
+COMPONENT_CONFIG = {"component": {
+    "api": {"url": "http://localhost:5000"},
+    "mock": {"url": "http://localhost:5001"},
+    "filter": {"strategy": "tags", "envVariable": "TEST_TAGS"},
+    "folders": {"requestBody": "TestCase/Request", "responseBody": "TestCase/Response"},
+}}
+
+INTEGRATION_CONFIG = {"integration": {"default": "local", "local": {"api": {"url": "http://localhost:5000"}}}}
+
+
+def valid_test():
+    return {"tags": ["smoke"], "api": {"request": {"method": "GET", "path": "/users/1"},
+                                       "response": {"statusCode": 200, "body": {"id": 1}}}}
+
+
+def stub(**overrides):
+    interaction = {"request": {"method": "GET", "path": "/orders"}, "response": {"statusCode": 200, "body": {"n": 1}}}
+    interaction.update(overrides)
+    return interaction
+
+
+def with_mock(*interactions, **mock_keys):
+    def mutate(test):
+        test["mock"] = dict({"interactions": list(interactions) or [stub()]}, **mock_keys)
+    return mutate
+
+
+class Suite:
+    """A temporary suite folder: suite.config.yaml, the test files and any other file a case needs."""
+
+    def __init__(self, tests=None, config=None, files=None):
+        self.directory = tempfile.mkdtemp(prefix="confit-tools-test-")
+        self.write("suite.config.yaml", yaml_text(COMPONENT_CONFIG if config is None else config))
+        for name, content in (files or {}).items():
+            self.write(name, content)
+        if tests is not None:
+            self.write("TestCase/tests.yaml", yaml_text(tests))
+
+    def write(self, relative, content):
+        path = os.path.join(self.directory, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(content)
+
+    def remove(self):
+        shutil.rmtree(self.directory, ignore_errors=True)
+
+
+FINDING = re.compile(r"^  (ERROR|WARN)\s+(.*)$")
+
+
+def run_checker(directory, mode):
+    """Runs check-testcases.py main() in the given reading mode. Returns (exit code, [(level, text)], stdout+stderr)."""
+    out, err = io.StringIO(), io.StringIO()
+    hide_yaml = mock.patch.dict(sys.modules, {"yaml": None}) if mode == BUNDLED else contextlib.nullcontext()
+    with hide_yaml, mock.patch.object(sys, "argv", ["check-testcases.py", directory]), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = CHECK.main()
+    findings = [(m.group(1), m.group(2)) for m in (FINDING.match(line) for line in out.getvalue().splitlines()) if m]
+    return code, findings, out.getvalue() + err.getvalue()
+
+
+class CheckerCase(unittest.TestCase):
+    """One table of cases, run once per reading mode. A case is (name, tests, expected) with an optional config and
+    files; `tests` may be a callable that edits a valid test, expected is a list of (level, text) findings, exactly."""
+
+    def assert_case(self, mode, name, tests, expected, config=None, files=None):
+        if callable(tests):
+            test = valid_test()
+            tests(test)
+            tests = {"Get_User": test}
+        suite = Suite(tests, config, files)
+        try:
+            code, findings, output = run_checker(suite.directory, mode)
+        finally:
+            suite.remove()
+        expected = expected.get(mode, expected.get("*", [])) if isinstance(expected, dict) else expected
+        with self.subTest(mode=mode, case=name):
+            self.assertEqual(len(expected), len(findings), "findings differ:\n" + output)
+            for (level, text), (got_level, got_text) in zip(expected, findings):
+                self.assertEqual(level, got_level, output)
+                self.assertIn(text, got_text, output)
+            self.assertEqual(1 if any(level == "ERROR" for level, _ in expected) else 0, code, output)
+
+    def run_table(self, table):
+        for mode in MODES:
+            for row in table:
+                name, tests, expected = row[0], row[1], row[2]
+                extra = row[3] if len(row) > 3 else {}
+                self.assert_case(mode, name, tests, expected, **extra)
+
+
+def set_in(path, value):
+    """An edit of a valid test: set the value at a dotted path (api.response.statusCode), creating the maps."""
+    def mutate(test):
+        node = test
+        keys = path.split(".")
+        for key in keys[:-1]:
+            node = node.setdefault(key, {})
+        node[keys[-1]] = value
+    return mutate
+
+
+def drop(path):
+    def mutate(test):
+        node = test
+        keys = path.split(".")
+        for key in keys[:-1]:
+            node = node[key]
+        del node[keys[-1]]
+    return mutate
+
+
+def edit(*mutations):
+    def mutate(test):
+        for one in mutations:
+            one(test)
+    return mutate
+
+
+def matcher(**keys):
+    return set_in("api.response.matcher", keys)
+
+
+def assertion(**entry):
+    return matcher(**{"assert": [dict({"path": "$.body.id"}, **entry)]})
+
+
+def mock_response(**keys):
+    return with_mock(stub(response=dict({"statusCode": 200}, **keys)))
+
+
+# ----------------------------------------------------------------------------------------------- the cases
+
+
+class StructureTests(CheckerCase):
+    def test_a_valid_test_says_nothing(self):
+        self.run_table([("valid", valid_test_file(), [])])
+
+    def test_definition_errors(self):
+        self.run_table([
+            ("no request",        drop("api.request"),            [("ERROR", "api.request is missing")]),
+            ("no method",         drop("api.request.method"),     [("ERROR", "api.request.method is missing")]),
+            ("no path",           drop("api.request.path"),       [("ERROR", "api.request.path is missing")]),
+            ("graphql, no query", edit(drop("api.request.method"), set_in("api.request.graphql", {"operationName": "X"})),
+                                  [("ERROR", "graphql block sets neither 'query' nor 'queryFromFile'")]),
+            ("graphql with query", edit(drop("api.request.method"), set_in("api.request.graphql", {"query": "{ a }"})), []),
+            ("no response",       drop("api.response"),           [("ERROR", "api.response is missing")]),
+            ("no status code",    drop("api.response.statusCode"), [("ERROR", "api.response.statusCode is missing")]),
+            ("bodyText a number", set_in("api.response.bodyText", 5),
+                                  [("ERROR", "api.response.bodyText must be text")]),
+            ("bodyText a text",   set_in("api.response.bodyText", "five"), []),
+            ("delayMs on the response", set_in("api.response.delayMs", 5),
+                                  [("ERROR", "api.response.delayMs applies to mock responses only")]),
+            ("fault on the response", set_in("api.response.fault", "emptyResponse"),
+                                  [("ERROR", "api.response.fault applies to mock responses only")]),
+            ("contentType on the response", set_in("api.response.contentType", "text/plain"),
+                                  [("ERROR", "api.response.contentType applies to mock responses only")]),
+            ("response header a list", set_in("api.response.headers", {"X-Id": [1]}),
+                                  [("ERROR", "api.response.headers['X-Id'] must be a value")]),
+            ("response header null", set_in("api.response.headers", {"X-Id": None}), []),
+            ("response headers not a mapping", set_in("api.response.headers", ["X-Id"]),
+                                  [("ERROR", "api.response.headers must be a mapping")]),
+        ])
+
+    def test_warnings(self):
+        self.run_table([
+            ("2xx without a body", drop("api.response.body"), [("WARN", "api.response has no 'body'")]),
+            ("204 without a body", edit(drop("api.response.body"), set_in("api.response.statusCode", 204)), []),
+            ("2xx with bodyText",   edit(drop("api.response.body"), set_in("api.response.bodyText", "ok")), []),
+            ("untagged test",       drop("tags"), [("WARN", "no 'tags:'")]),
+            ("untagged, no tag filter", drop("tags"), [], {"config": {"component": {"api": {"url": "http://x"}}}}),
+        ])
+
+    def test_pacing(self):
+        self.run_table([
+            ("retry not a mapping",  set_in("api.retry", 3), [("ERROR", "api.retry must be a mapping")]),
+            ("retry without attempts", set_in("api.retry", {"intervalMs": 10}),
+                                      [("ERROR", "api.retry.attempts is required")]),
+            ("attempts zero",        set_in("api.retry", {"attempts": 0}), [("ERROR", "api.retry.attempts must be 1 or more")]),
+            ("attempts text",        set_in("api.retry", {"attempts": "two"}),
+                                      [("ERROR", "api.retry.attempts must be a whole number")]),
+            ("interval negative",    set_in("api.retry", {"attempts": 2, "intervalMs": -1}),
+                                      [("ERROR", "api.retry.intervalMs must be 0 or more")]),
+            ("delayBeforeMs text",   set_in("api.delayBeforeMs", "soon"), [("ERROR", "api.delayBeforeMs must be a whole number")]),
+            ("delayAfterMs negative", set_in("api.delayAfterMs", -5), [("ERROR", "api.delayAfterMs must be 0 or more")]),
+            ("timeoutMs zero",       set_in("api.request.timeoutMs", 0), [("ERROR", "api.request.timeoutMs must be 1 or more")]),
+            ("valid pacing",         edit(set_in("api.retry", {"attempts": 3, "intervalMs": 50}),
+                                          set_in("api.delayBeforeMs", 10), set_in("api.delayAfterMs", 0),
+                                          set_in("api.request.timeoutMs", 1000)), []),
+        ])
+
+
+def valid_test_file():
+    return lambda test: None
+
+
+class SuiteConfigTests(CheckerCase):
+    def test_mock_needs_a_mock_server(self):
+        self.run_table([
+            ("mock in an integration suite", with_mock(), [("ERROR", "'mock:' block in an integration suite")],
+             {"config": INTEGRATION_CONFIG}),
+            ("mock without component.mock.url", with_mock(), [("ERROR", "sets no component.mock.url")],
+             {"config": {"component": {"api": {"url": "http://x"}}}}),
+            ("mock with a mock url", with_mock(), []),
+        ])
+
+    def test_fixture_files(self):
+        body_file = {"TestCase/Response/user.json": '{"id": 1}\n'}
+        self.run_table([
+            ("bodyFromFile present", edit(drop("api.response.body"), set_in("api.response.bodyFromFile", "user.json")),
+             [], {"files": body_file}),
+            ("bodyFromFile missing", edit(drop("api.response.body"), set_in("api.response.bodyFromFile", "gone.json")),
+             [("ERROR", "'bodyFromFile: gone.json' not found under TestCase/Response/")]),
+            ("bodyFromFile without a folder", edit(drop("api.response.body"), set_in("api.response.bodyFromFile", "user.json")),
+             [("ERROR", "sets no matching folders entry")], {"config": {"component": {"api": {"url": "http://x"}}}}),
+            ("queryFromFile missing", edit(drop("api.request.method"),
+                                           set_in("api.request.graphql", {"queryFromFile": "q.graphql"})),
+             [("ERROR", "'queryFromFile: q.graphql' not found under TestCase/Request/")]),
+        ])
+
+    def test_files_and_discovery(self):
+        for mode in MODES:
+            # a sibling file in a test folder that is not a test
+            self.assert_case(mode, "sibling without api", {"Get_User": valid_test()},
+                             [("ERROR", "not a valid test case — missing an 'api' section")],
+                             files={"TestCase/other.yaml": yaml_text({"Other": {"note": "x"}})})
+            # a suite config with a section and no test files
+            self.assert_case(mode, "no tests", None, [("ERROR", "declares a 'component:' section but no test definition files")])
+            # a duplicate test name in two files
+            self.assert_case(mode, "duplicate name", {"Get_User": valid_test()},
+                             [("ERROR", "duplicate test name")],
+                             files={"TestCase/zz.yaml": yaml_text({"Get_User": valid_test()})})
+
+    def test_a_yaml_file_that_does_not_parse(self):
+        broken = "Get_User:\n  api:\n    request: [unterminated\n"
+        self.assert_case(BUNDLED, "unparsable yaml, bundled reader", {"Get_User": valid_test()},
+                         [("WARN", "the built-in YAML reader could not read this file")],
+                         files={"TestCase/broken.yaml": broken})
+        if PYYAML in MODES:
+            self.assert_case(PYYAML, "unparsable yaml, PyYAML", {"Get_User": valid_test()},
+                             [("ERROR", "could not parse this file")], files={"TestCase/broken.yaml": broken})
+
+
+class MockTests(CheckerCase):
+    def test_mock_responses(self):
+        self.run_table([
+            ("valid fault",        mock_response(fault="emptyResponse", statusCode=None), []),
+            ("unknown fault",      mock_response(fault="reset"), [("ERROR", "fault 'reset' is not supported")]),
+            ("fault and body",     mock_response(fault="emptyResponse", body={"a": 1}),
+                                   [("ERROR", "'fault' cannot be combined with 'body' or 'bodyText'")]),
+            ("body and bodyText",  mock_response(body={"a": 1}, bodyText="a"), [("ERROR", "has both 'body' and 'bodyText'")]),
+            ("bodyText a number",  mock_response(bodyText=5), [("ERROR", "bodyText must be text")]),
+            ("delayMs negative",   mock_response(delayMs=-1), [("ERROR", "delayMs must be a whole number, 0 or more")]),
+            ("delayMs valid",      mock_response(delayMs=20), []),
+            ("contentType and header", mock_response(contentType="text/plain", headers={"Content-Type": "text/plain"}),
+                                   [("ERROR", "has both 'contentType' and a Content-Type header")]),
+            ("no status code",     with_mock(stub(response={"body": {"a": 1}})),
+                                   [("ERROR", "a mock response needs a 'statusCode'")]),
+            ("response and responses", with_mock(stub(responses=[{"statusCode": 200}])),
+                                   [("ERROR", "has both 'response' and 'responses'")]),
+            ("responses empty",    with_mock({"request": {"method": "GET", "path": "/o"}, "responses": []}),
+                                   [("ERROR", "'responses' must be a list with at least one response")]),
+            ("responses entry not a mapping", with_mock({"request": {"method": "GET", "path": "/o"}, "responses": [3]}),
+                                   [("ERROR", "responses[0] must be a mapping")]),
+            ("responses valid",    with_mock({"request": {"method": "GET", "path": "/o"},
+                                              "responses": [{"statusCode": 503}, {"statusCode": 200}]}), []),
+            ("strict not a boolean", with_mock(stub(), strict="yes"), [("ERROR", "mock.strict must be true or false")]),
+            ("strict valid",       with_mock(stub(), strict=True), []),
+        ])
+
+    def test_verify(self):
+        self.run_table([
+            ("no count",           with_mock(stub(verify={"body": {"a": 1}})), [("ERROR", "verify needs 'count'")]),
+            ("count with min",     with_mock(stub(verify={"count": 1, "min": 1})),
+                                   [("ERROR", "verify 'count' cannot be combined with 'min' or 'max'")]),
+            ("count a text",       with_mock(stub(verify={"count": "one"})),
+                                   [("ERROR", "verify.count must be a whole number, 0 or more")]),
+            ("count negative",     with_mock(stub(verify={"count": -1})),
+                                   [("ERROR", "verify.count must be a whole number, 0 or more")]),
+            ("min above max",      with_mock(stub(verify={"min": 3, "max": 2})), [("ERROR", "verify.min (3) is larger than verify.max (2)")]),
+            ("verify not a mapping", with_mock(stub(verify=3)), [("ERROR", "'verify' must be a mapping")]),
+            ("verify headers not a mapping", with_mock(stub(verify={"count": 1, "headers": ["a"]})),
+                                   [("ERROR", "verify.headers must be a mapping")]),
+            ("verify without a response", with_mock({"request": {"method": "GET", "path": "/o"}, "verify": {"count": 1}}),
+                                   [("ERROR", "'verify' needs a 'response' or 'responses' to count calls to")]),
+            ("verify valid",       with_mock(stub(verify={"min": 1, "max": 2, "headers": {"X-Id": "1"}})), []),
+        ])
+
+
+class MatcherTests(CheckerCase):
+    def test_semantic(self):
+        self.run_table([
+            ("valid semantic",     matcher(semantic={"id": "isUuid", "n": "hasLength(1, 5)"}), []),
+            ("unknown matcher",    matcher(semantic={"id": "isWeird"}), [("ERROR", "'isWeird' is not a built-in matcher")]),
+            ("missing parenthesis", matcher(semantic={"id": "hasLength(1"}), [("ERROR", "is missing its closing parenthesis")]),
+            ("not a text",         matcher(semantic={"id": 5}), [("ERROR", "matcher.semantic['id'] must be a matcher name")]),
+            ("wildcard path",      matcher(semantic={"items__*__id": "isUuid"}), [("ERROR", "wildcards are not supported")]),
+        ])
+
+    def test_settings(self):
+        self.run_table([
+            ("valid settings",     matcher(mode="subset", arrayOrder="any"), []),
+            ("mode in capitals",   matcher(mode="Subset"), []),
+            ("unknown mode",       matcher(mode="fuzzy"), [("ERROR", "matcher.mode: 'fuzzy' is not one of")]),
+            ("unknown arrayOrder", matcher(arrayOrder="shuffled"), [("ERROR", "matcher.arrayOrder: 'shuffled' is not one of")]),
+        ])
+
+    def test_ignore_and_pattern(self):
+        self.run_table([
+            ("star as last segment in ignore",  matcher(ignore=["items__*"]), [("ERROR", "matcher.ignore['items__*']: '*' cannot be the final segment")]),
+            ("star as last segment in pattern", matcher(pattern={"items__*": "x"}), [("ERROR", "matcher.pattern['items__*']")]),
+            ("star in the middle",              matcher(ignore=["items__*__id"]), []),
+        ])
+
+    def test_header_rules(self):
+        self.run_table([
+            ("unknown header rule", matcher(headers={"ignore": {"X": "y"}}), [("ERROR", "matcher.headers.ignore is not a header rule")]),
+            ("bad header pattern",  matcher(headers={"pattern": {"X-Id": "("}}), [("ERROR", "matcher.headers.pattern['X-Id']: '(' is not a valid regular expression")]),
+            ("header semantic unknown", matcher(headers={"semantic": {"X-Id": "isWeird"}}), [("ERROR", "matcher.headers.semantic['X-Id']: 'isWeird'")]),
+            ("header semantic paren", matcher(headers={"semantic": {"X-Id": "hasLength(1"}}), [("ERROR", "missing its closing parenthesis")]),
+            ("header semantic a number", matcher(headers={"semantic": {"X-Id": 5}}), [("ERROR", "must be a matcher name")]),
+            ("headers not a mapping", matcher(headers=["x"]), [("ERROR", "matcher.headers must be a mapping")]),
+            ("valid header rules",  matcher(headers={"pattern": {"X-Id": "^[0-9]+$"}, "semantic": {"Date": "isNotEmpty"}}), []),
+        ])
+
+
+class AssertionTests(CheckerCase):
+    def test_entries(self):
+        self.run_table([
+            ("valid entry",        assertion(gt=0), []),
+            ("not a list",         matcher(**{"assert": {"path": "$.body.id", "gt": 0}}), [("ERROR", "matcher.assert must be a list of entries")]),
+            ("entry not a mapping", matcher(**{"assert": [3]}), [("ERROR", "matcher.assert[0] must be a mapping")]),
+            ("path without $",     matcher(**{"assert": [{"path": "body.id", "gt": 0}]}), [("ERROR", "path must be a JSONPath starting with $")]),
+            ("path outside the document", matcher(**{"assert": [{"path": "$.other", "gt": 0}]}), [("WARN", "starts outside the response document")]),
+            ("each not a boolean", assertion(gt=0, each="yes"), [("ERROR", "each must be true or false")]),
+            ("no operator",        matcher(**{"assert": [{"path": "$.body.id"}]}), [("ERROR", "matcher.assert[0] has no operator")]),
+            ("unknown operator",   assertion(bigger=0), [("ERROR", "'bigger' is not an assertion operator")]),
+        ])
+
+    def test_operands(self):
+        self.run_table([
+            ("gt a text",          assertion(gt="many"), [("ERROR", "matcher.assert[0].gt takes a number")]),
+            ("count negative",     assertion(count=-1), [("ERROR", "takes a whole number of zero or more")]),
+            ("exists a text",      assertion(exists="yes"), [("ERROR", "takes true or false")]),
+            ("in not a list",      assertion(**{"in": 3}), [("ERROR", "takes a list")]),
+            ("startsWith a number", assertion(startsWith=3), [("ERROR", "takes text")]),
+            ("matches invalid",    assertion(matches="("), [("ERROR", "'(' is not a valid regular expression")]),
+            ("matches a .NET group", assertion(matches="(?<id>[0-9]+)"), [("WARN", "Python cannot read")]),
+            ("operand is a variable", edit(assertion(gt="{{limit}}"), set_in("vars", {"limit": 0})), []),
+        ])
+
+
+class DependsAndVariablesTests(CheckerCase):
+    def two(self, second, first=None):
+        return {"First": first or valid_test(), "Second": second}
+
+    def test_depends(self):
+        def with_depends(value):
+            test = valid_test()
+            test["depends"] = value
+            return test
+        self.run_table([
+            ("valid depends",      self.two(with_depends(["First"])), []),
+            ("depends a text",     self.two(with_depends("First")), [("ERROR", "depends must be a list")]),
+            ("unknown prerequisite", self.two(with_depends(["Nobody"])), [("ERROR", "no test with that name in this file")]),
+            ("prerequisite later", {"First": with_depends(["Second"]), "Second": valid_test()}, [("ERROR", "is defined later in the file")]),
+        ])
+
+    def test_variables(self):
+        def extracting(name):
+            test = valid_test()
+            test["api"]["response"]["extract"] = {name: "$.body.id"}
+            return test
+
+        def using(variable):
+            test = valid_test()
+            test["api"]["request"]["path"] = "/users/{{%s}}" % variable
+            return test
+
+        def with_vars(value):
+            test = valid_test()
+            test["vars"] = value
+            return test
+
+        self.run_table([
+            ("extracted before use", self.two(using("uid"), extracting("uid")), []),
+            ("never extracted",      {"First": using("uid")}, [("ERROR", "{{uid}} is never extracted by any test")]),
+            ("extracted later",      {"First": using("uid"), "Second": extracting("uid")}, [("ERROR", "which runs later")]),
+            ("ambiguous",            {"A": extracting("uid"), "B": extracting("uid"), "C": using("uid")}, [("ERROR", "ambiguous")]),
+            ("qualified, valid",     {"A": extracting("uid"), "B": using("A.uid")}, []),
+            ("qualified, missing",   {"A": valid_test(), "B": using("A.uid")}, [("ERROR", "test 'A' neither extracts nor declares 'uid'")]),
+            ("qualified, later",     {"A": using("B.uid"), "B": extracting("uid")}, [("ERROR", "defined by a test that runs later")]),
+            ("own var",              {"A": dict(using("uid"), vars={"uid": 7})}, []),
+            ("var and extract clash", {"A": dict(extracting("uid"), vars={"uid": 7})}, [("ERROR", "var 'uid' is also extracted by this test")]),
+            ("vars not a mapping",   {"A": with_vars(["x"])}, [("ERROR", "'vars' must be a mapping")]),
+            ("known generator",      {"A": using("$uuid")}, []),
+            ("unknown generator",    {"A": using("$nope")}, [("ERROR", "{{$nope}} — unknown generator")]),
+        ])
+
+
+class TeardownAndHooksTests(CheckerCase):
+    def test_teardown_steps_need_no_tags(self):
+        steps = valid_test()
+        del steps["tags"]
+        self.run_table([("teardown without tags", {"First": valid_test(), "teardown": {"Cleanup": steps}}, [])])
+
+
+# ----------------------------------------------------------------------------------- the example suites
+
+
+class ExampleSuiteTests(unittest.TestCase):
+    """The three example suites are valid: no error, and no warning other than the one they carry today. A warning
+    a later rule adds would not show in `make skills`, which prints its log only on failure."""
+
+    KNOWN_WARNING = "api.response has no 'body'"
+
+    def test_no_errors_and_no_new_warning(self):
+        for mode in MODES:
+            for suite in EXAMPLES:
+                directory = os.path.join(ROOT, suite)
+                if not os.path.isdir(directory):
+                    continue
+                with self.subTest(mode=mode, suite=suite):
+                    code, findings, output = run_checker(directory, mode)
+                    self.assertEqual(0, code, output)
+                    unexpected = [(level, text) for level, text in findings if self.KNOWN_WARNING not in text]
+                    self.assertEqual([], unexpected, output)
+
+
+# ------------------------------------------------------------------------------------- verify-suite.sh
+
+
+GOOD_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ConfIT" Version="1.0.0" />
+    <PackageReference Include="xunit" Version="2.9.0" />
+  </ItemGroup>
+</Project>
+"""
+
+GOOD_CONFIG = """component:
+  api:
+    url: http://localhost:5000
+  startup:
+    mode: command
+    command: dotnet run
+    readiness:
+      port: 5000
+    stopCommand: ./stop.sh
+"""
+
+GOOD_FIXTURE = """public class Fixture : IDisposable
+{
+    private readonly BootstrappedSuite _suite = SuiteBootstrapper.ForCommand(null);
+    public TestSuiteContext Context => _suite.Context;
+    public void Dispose() => _suite.Dispose();
+}
+public class Logger : ITestOutputLogger { public void Log(string message) { } }
+"""
+
+GOOD_TESTS = """public class UserTests : BaseTest, IClassFixture<Fixture>
+{
+    public static IEnumerable<object[]> Tests() => TestReader.GetTestsForAFolder("TestCase");
+    [Theory, MemberData(nameof(Tests))]
+    public Task Run(string name, JToken test, string file) => Execute(name, test, file);
+}
+"""
+
+
+def good_project():
+    return {"Suite.csproj": GOOD_CSPROJ, "suite.config.yaml": GOOD_CONFIG, "Fixture.cs": GOOD_FIXTURE,
+            "UserTests.cs": GOOD_TESTS, "TestCase/users.yaml": "Get_User:\n  api: {}\n"}
+
+
+def run_verifier(files):
+    directory = tempfile.mkdtemp(prefix="confit-verify-test-")
+    try:
+        for name, content in files.items():
+            path = os.path.join(directory, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(content)
+        done = subprocess.run(["bash", VERIFIER, directory], capture_output=True, text=True, timeout=120)
+        return done.returncode, done.stdout + done.stderr
+    finally:
+        shutil.rmtree(directory, ignore_errors=True)
+
+
+class VerifySuiteTests(unittest.TestCase):
+    @staticmethod
+    def broken(changes):
+        """The good project with these files replaced, or removed when the content is None."""
+        files = dict(good_project())
+        for name, content in changes.items():
+            if content is None:
+                files.pop(name, None)
+            else:
+                files[name] = content
+        return files
+
+    def assert_error(self, files, text):
+        code, output = run_verifier(files)
+        self.assertEqual(1, code, output)
+        self.assertRegex(output, r"ERROR\s+.*" + re.escape(text), output)
+
+    def test_a_valid_project_has_no_error(self):
+        code, output = run_verifier(good_project())
+        self.assertEqual(0, code, output)
+        self.assertNotIn("ERROR", output)
+
+    def test_each_wiring_fault_is_an_error(self):
+        faults = [
+            ("no ConfIT reference",  {"Suite.csproj": GOOD_CSPROJ.replace('<PackageReference Include="ConfIT" Version="1.0.0" />', "")},
+             "no ConfIT reference"),
+            ("target framework ConfIT does not ship",
+             {"Suite.csproj": GOOD_CSPROJ.replace("net10.0", "net6.0")}, "target framework 'net6.0'"),
+            ("no suite.config.yaml", {"suite.config.yaml": None}, "suite.config.yaml not found"),
+            ("neither section",      {"suite.config.yaml": "other:\n  api:\n    url: http://x\n"},
+             "neither a 'component:' nor an 'integration:' section"),
+            ("no api.url",           {"suite.config.yaml": GOOD_CONFIG.replace("    url: http://localhost:5000\n", "    x: 1\n")},
+             "no 'api.url'"),
+            ("unknown startup mode", {"suite.config.yaml": GOOD_CONFIG.replace("mode: command", "mode: docker")},
+             "unknown startup mode 'docker'"),
+            ("command mode without readiness",
+             {"suite.config.yaml": GOOD_CONFIG.replace("    readiness:\n      port: 5000\n", "")},
+             "there is no 'readiness:' block"),
+            ("readiness with port and url",
+             {"suite.config.yaml": GOOD_CONFIG.replace("      port: 5000\n", "      port: 5000\n      url: http://x\n")},
+             "readiness: needs exactly one of 'port' or 'url'"),
+            ("in-process without settings",
+             {"suite.config.yaml": GOOD_CONFIG.replace("mode: command", "mode: in-process")},
+             "mode is in-process but 'startup.settings' is not set"),
+            ("fixture does not dispose", {"Fixture.cs": GOOD_FIXTURE.replace(" : IDisposable", "").replace(
+                 "    public void Dispose() => _suite.Dispose();\n", "")},
+             "the fixture never disposes the suite"),
+            ("fixture calls the wrong factory", {"Fixture.cs": GOOD_FIXTURE.replace("ForCommand", "ForIntegration")},
+             "config declares a 'component:' section but the fixture calls ForIntegration"),
+            ("no fixture",           {"Fixture.cs": None}, "no fixture found"),
+            ("no BaseTest subclass", {"UserTests.cs": GOOD_TESTS.replace("BaseTest, ", "")}, "no class deriving from BaseTest"),
+            ("no MemberData",        {"UserTests.cs": GOOD_TESTS.replace("MemberData(nameof(Tests))", "InlineData")}, "no [MemberData]"),
+            ("no reader call",       {"UserTests.cs": GOOD_TESTS.replace("TestReader.GetTestsForAFolder", "Other.Read")},
+             "no TestReader.GetTestsForAFolder"),
+            ("test folder without tests", {"TestCase/users.yaml": None, "TestCase/readme.txt": "x"},
+             "TestCase/ contains no .yaml / .yml / .json files"),
+            ("no test folder",       {"TestCase/users.yaml": None}, "no test folder found"),
+        ]
+        for name, changes, text in faults:
+            with self.subTest(fault=name):
+                self.assert_error(self.broken(changes), text)
+
+    def test_files_that_never_reach_the_output_are_errors(self):
+        no_targets = GOOD_CSPROJ.replace("</PropertyGroup>", "<ConfITCopyTestFiles>false</ConfITCopyTestFiles></PropertyGroup>")
+        self.assert_error(self.broken({"Suite.csproj": no_targets}), "suite.config.yaml")
+        self.assert_error(self.broken({"Suite.csproj": no_targets}), "TestCase/users.yaml is not registered")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
