@@ -180,4 +180,4 @@ bash tools/verify-suite.sh <path to test project>
 python3 tools/check-testcases.py <path to test project>
 ```
 
-The first reports package references, config presence and registration, fixture and test-class shape, hardcoded filters and framework mismatch. The second validates the test definitions: `depends`, variables, files, mocks and the new pacing settings, before any of them turn into a confusing test failure. Then read [the failure output](./failure-output.md).
+The first reports package references, config presence and registration, fixture and test-class shape, hardcoded filters and framework mismatch. The second validates the test definitions: `depends`, variables, files, mocks, the pacing settings, HTTP methods and regular expressions, before any of them turn into a confusing test failure; it also warns about a key ConfIT does not read (a misspelled `matcher.ignores` is ignored without a word) and names the nearest one. Then read [the failure output](./failure-output.md).

@@ -94,8 +94,9 @@ python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
 Catches `depends:` naming an unknown or later test, unresolvable `{{variables}}`, unknown or
-malformed matcher names, and `mock:` blocks that do not belong in an integration suite. It warns
-about a `2xx` other than `204` with no expected body — an omitted `body` expects an empty response.
+malformed matcher names, and `mock:` blocks that do not belong in an integration suite. Also an unsupported HTTP method, a stub request with no method or path, and an invalid
+regular expression in `matcher.pattern`. It warns
+about a key ConfIT does not read (with the nearest known name), and about a `2xx` other than `204` with no expected body — an omitted `body` expects an empty response.
 After adding a file, `bash <root>/tools/verify-suite.sh <path to test project>` reports any test or
 fixture file that will not reach the output directory.
 

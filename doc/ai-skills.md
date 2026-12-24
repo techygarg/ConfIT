@@ -116,13 +116,18 @@ python3 tools/check-testcases.py path/to/TestProject
 Reports what ConfIT would otherwise raise at load time or on the first failing assertion:
 `depends:` naming an unknown or later test, `{{variables}}` that
 are never extracted or are ambiguous, `bodyFromFile` pointing at a missing file, `mock:` blocks in
-an integration suite, and matcher problems — an unknown or misspelled
-matcher name, a missing closing parenthesis, a wildcard or array index in a `semantic` path, or a
-trailing `*`. It also warns about a `2xx` response other than `204` with no expected body, since an
-omitted `body` expects an empty response (a `204` is not flagged). The built-in matcher list is read from
-`src/ConfIT/Matching/SemanticMatcher.cs`, and
+an integration suite, an HTTP method ConfIT cannot send (on a request, or on a stub that has a response), a stub request with no method or path, an invalid regular expression in `matcher.pattern`, `matcher.headers.pattern` or an `assert` `matches`, and matcher problems — an unknown or misspelled
+matcher name, a missing closing parenthesis, a wildcard in a `semantic` path, or a
+trailing `*`. It reads YAML the way ConfIT does (`yes`, dates and `0x1F` are text, `<<` is a plain key) and folds
+case only where ConfIT does (a key bound to a model property, the method, `mode`, `arrayOrder`, fault names): `Api:` or `depends:` in other case is not
+accepted where ConfIT reads it with case. It warns about a `2xx` response other than `204` with no expected
+body, since an omitted `body` expects an empty response (a `204` is not flagged); about a key that no
+ConfIT model class has (`matcher.ignores`), naming the nearest known one; about a key written twice in one mapping; about a digit segment in a `semantic` path
+(an object key such as `errors__404` is fine, an array element is written `items[0]`); and about an `assert` path that may select several values with no `each`. The
+vocabulary is read from the library's own source (`SemanticMatcher.cs`, `AssertionOperators.cs`, `MatchSettings.cs`,
+`ValueGenerators.cs`, `MockFault.cs` and `RequestMethod.cs` under `src/ConfIT/`, and the properties of the classes in `Model/` and `Config/`), and
 names registered as custom matchers in the project's own C# are accepted, so the check stays
-correct as the library and the project evolve.
+correct as the library and the project evolve. Without that source (the tool run outside the repository) those checks are left out.
 
 **Check a suite's wiring:**
 

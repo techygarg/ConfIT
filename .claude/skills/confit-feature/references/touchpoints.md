@@ -44,7 +44,7 @@ Rerun it when the table feels old: `for c in $(git log --format=%h <first>^..<la
 Mark every line DO or N/A in the footprint. N/A needs a reason from the last section.
 
 **A. New key, value, matcher, operator, generator, fault or config setting**
-1. Model property, or an entry in the `["name"] =` vocabulary dictionary (`SemanticMatcher`, `AssertionOperators`, `MatchSettings`, `ValueGenerators`, `MockFault`, `ExecutionPlan`, `CallChecker`, `MockResponseRules`): the checkers read these files, so a name added anywhere else is invisible to them.
+1. Model or config property, or an entry in the `["name"] =` vocabulary dictionary (`SemanticMatcher`, `AssertionOperators`, `MatchSettings`, `ValueGenerators`, `MockFault`), or a case of the `"GET" =>` switch in `RequestMethod`: `tools/check-testcases.py` reads these (the property names from `Model/` and `Config/`), so a name added anywhere else is invisible to it. The rules it repeats (`ExecutionPlan`, `CallChecker`, `MockResponseRules`, `MockInteractionRules`) are written out in the tool and its tests: change both.
 2. A capability with no name in `src/` (a syntax, a behaviour): the scan cannot see it, so plan its example and its doc page by hand, and list it in `.claude/skills/confit-examples/references/known-gaps.md` if the example comes later. A plain new name needs nothing: the scan finds it and `make examples.check` lists it until an example shows it.
 3. Hydration and injection if the value can contain `{{variables}}`; the pipeline step that uses it; the failure message when it fails.
 4. Unit tests: the rule, and its negative path in the pipeline harness.

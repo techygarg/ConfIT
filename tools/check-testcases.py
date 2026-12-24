@@ -14,9 +14,20 @@ first failing assertion:
     verify blocks with no count
   * unknown semantic matchers, assertion operators and matcher mode / arrayOrder values, and
     assertion operands of the wrong kind
+  * an HTTP method ConfIT cannot send (a request, or a stub that has a response), a stub request with
+    no method or path, and an invalid regular expression in matcher.pattern, matcher.headers.pattern
+    or an assert `matches`
   * api.retry, delayBeforeMs / delayAfterMs and request.timeoutMs values that are not whole numbers
+  * a source file of the library this tool reads that is there but yields no names (the tool no
+    longer fits it)
 
 and warns about:
+
+  * a key that no class of src/ConfIT/Model or Config has (matcher.ignores), with the nearest known
+    name; free-form maps (body, headers, vars, extract, pattern, semantic, ...) are not looked into
+  * a digit segment in a semantic path (an object key such as errors__404 is valid; an array element
+    is written items[0]) and an assert path that may select several values and has no `each`
+  * a regular expression holding {{...}} that is invalid as written (it is filled in first)
 
   * a 2xx response other than 204 with no expected body — an omitted body expects an EMPTY
     response, so the test fails when the service sends one (a 204 normally has none)
@@ -28,7 +39,10 @@ verify-suite.sh's job, not this script's.
 Usage:
     python3 check-testcases.py [TEST_PROJECT_DIR]      # defaults to the current directory
 
-Exit code 1 when any ERROR is reported; warnings never fail the run. YAML is read the way ConfIT reads it:
+Exit code 1 when any ERROR is reported; warnings never fail the run. An ERROR is reported only where ConfIT itself
+rejects the file. Case is folded only where ConfIT folds it: a key bound to a model property, the HTTP method,
+matcher mode / arrayOrder and fault names; `api`, `api.request`, `api.response`, `depends`, operators, matcher names
+and generators are read with case. YAML is read the way ConfIT reads it:
 unquoted scalars are true/false, null, numbers or text (never yes/no/on/off, dates, 0x1F or 1_000), `<<` is a plain
 key and a key written twice is a warning. PyYAML is used when installed; otherwise a bundled subset reader handles
 the YAML dialect the ConfIT DSL uses, and says "cannot read this" (a warning) apart from "ConfIT rejects this" (an
@@ -411,10 +425,17 @@ DOTNET_CONSTRUCTS = ("(?<", "(?'", "(?-", "(?>", "\\p", "\\k")      # forms .NET
 
 
 def regex_problem(path, name, report, where, regex):
+    """A regular expression ConfIT would reject. One that holds {{variable}} is filled in before ConfIT looks at it, so
+    as written it can only be a warning; an empty one is not checked (PatternRules skips it)."""
+    if blank(regex):
+        return
     try:
         re.compile(str(regex))
     except re.error as error:
-        if any(marker in str(error) for marker in DOTNET_ONLY_REGEX) or any(c in str(regex) for c in DOTNET_CONSTRUCTS):
+        if "{{" in str(regex):
+            report.warn(path, name, "%s: '%s' is not a valid regular expression as written (%s); {{...}} is filled "
+                                    "in before it is checked" % (where, regex, error))
+        elif any(marker in str(error) for marker in DOTNET_ONLY_REGEX) or any(c in str(regex) for c in DOTNET_CONSTRUCTS):
             report.warn(path, name, "%s: Python cannot read '%s' (%s); .NET, which runs it, also accepts named groups, "
                                     "\\p{..} and inline flags — check it" % (where, regex, error))
         else:
@@ -558,6 +579,20 @@ def find_suite_config(root):
     return None
 
 
+def bound_config(cfg, strays):
+    """suite.config.yaml with the keys inside `component:` and each environment of `integration:` in the model's
+    spelling (the section names and the environment names are read with case, so they stay as written)."""
+    classes = model_classes()
+    bound = dict(cfg)
+    if isinstance(cfg.get("component"), dict):
+        bound["component"] = bind(cfg["component"], "ComponentConfig", classes, "component", strays)
+    if isinstance(cfg.get("integration"), dict):
+        bound["integration"] = {
+            env: bind(section, "IntegrationConfig", classes, "integration.%s" % env, strays)
+            for env, section in cfg["integration"].items()}
+    return bound
+
+
 def read_suite(root, report):
     """Returns (kind, mock_url, folders, filter_strategy, config_path). A suite.config.yaml that cannot be read is an
     ERROR when ConfIT rejects it too (always with PyYAML, which reads what ConfIT reads); with the bundled reader it is
@@ -579,6 +614,10 @@ def read_suite(root, report):
         return None, None, {}, None, path
     for note in notes:
         report.warn(path, "", note)
+    strays = []
+    cfg = bound_config(cfg, strays)
+    for where, key, known in strays:
+        report.warn(path, "", stray_key_note(where, key, known))
     if "component" in cfg:
         section = cfg["component"] or {}
         kind = "component"
@@ -606,6 +645,7 @@ def order_hooks(files, config_path):
         return files
     if not isinstance(cfg, dict):
         return files
+    cfg = bound_config(cfg, [])
     component, integration = cfg.get("component"), cfg.get("integration")
     sections = [component] if isinstance(component, dict) else []
     if isinstance(integration, dict):
@@ -653,6 +693,18 @@ def cases_of(data):
     # A step is marked as TestReader marks it: it ignores the tag filter, so it needs no tags.
     return ([(k, v) for k, v in data.items() if k != TEARDOWN_KEY]
             + [(k, dict(v, **{"$teardown": True}) if isinstance(v, dict) else v) for k, v in steps.items()])
+
+
+def bound_cases(path, cases, report):
+    """The file's tests with their keys in the model's spelling; a key the model does not have is a warning."""
+    classes = model_classes()
+    bound = []
+    for name, case in cases:
+        strays = []
+        bound.append((name, bind(case, "TestCase", classes, "", strays)))
+        for where, key, known in strays:
+            report.warn(path, name, stray_key_note(where, key, known))
+    return bound
 
 
 def discover(root, report):
@@ -704,7 +756,7 @@ def discover(root, report):
             for case_name, case in data.items():
                 if not (isinstance(case, dict) and "api" in case):
                     report.error(path, case_name, "not a valid test case — missing an 'api' section")
-        found += [(path, cases_of(data)) for path, data in test_shaped]
+        found += [(path, bound_cases(path, cases_of(data), report)) for path, data in test_shaped]
     return sorted(found, key=lambda item: (os.path.dirname(item[0]), os.path.basename(item[0])))
 
 
@@ -712,38 +764,178 @@ def discover(root, report):
 
 VAR_REF = re.compile(r"\{\{\s*([A-Za-z_][^.{}$]*?)(?:\.([A-Za-z_][\w]*))?\s*\}\}")
 
-# Built-in matcher names are read from the library rather than hardcoded here, so adding a
-# matcher upstream never leaves this checker rejecting valid tests.
+# The vocabulary (matcher, generator, fault, setting and operator names, the HTTP methods and the keys of the model
+# classes) is read from the library's own source, never kept in a list here, so a name added upstream never leaves
+# this checker rejecting a valid test. A source that is not there (the tool run outside the repository) leaves its
+# checks out; a source that is there and yields no names is an error, because the reader no longer fits the file.
+LIBRARY_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+SOURCE_PROBLEMS = {}            # source path -> what is wrong with it, reported by main()
+NAME_ENTRY = r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*='
+
+
+def library_names(source, pattern=NAME_ENTRY, block=None):
+    """The names `pattern` finds in a library source file (inside the first match of `block`, a regex with one group,
+    when given), in file order; None when the file is not there or yields none (the latter is recorded as a problem)."""
+    path = os.path.join(LIBRARY_ROOT, source)
+    if not os.path.isfile(path):
+        return None
+    text = read_text(path)
+    if block is not None:
+        found = re.search(block, text, re.S)
+        text = found.group(1) if found else ""
+    names = list(dict.fromkeys(re.findall(pattern, text)))
+    if not names:
+        SOURCE_PROBLEMS[path] = ("no names could be read from this file (%s); the checker's reader no longer "
+                                 "fits it — fix tools/check-testcases.py" % ("inside " + block if block else pattern))
+        return None
+    return names
+
+
 SEMANTIC_SOURCE = "src/ConfIT/Matching/SemanticMatcher.cs"
 
 
 def builtin_matchers():
-    """Names from SemanticMatcher's BuiltIns dictionary, or None when source is unavailable."""
-    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    path = os.path.join(root, SEMANTIC_SOURCE)
-    if not os.path.isfile(path):
-        return None
-    text = open(path, encoding="utf-8-sig").read()
-    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', text)
-    return set(names) or None
+    """Names from SemanticMatcher's BuiltIns dictionary, or None when the source is unavailable."""
+    names = library_names(SEMANTIC_SOURCE)
+    return set(names) if names else None
 
 
-# Generator names are read from the library for the same reason: {{$name}} references are validated
-# against the dictionary in ValueGenerators.cs, never against a list kept here.
+# {{$name}} references are validated against the dictionary in ValueGenerators.cs.
 GENERATOR_SOURCE = "src/ConfIT/Variable/ValueGenerators.cs"
 
 GEN_REF = re.compile(r"\{\{(\s*)\$([A-Za-z][A-Za-z0-9]*)(\([^}]*\))?(\s*)\}\}")
 
 
 def builtin_generators():
-    """Names from ValueGenerators' dictionary, or None when source is unavailable."""
-    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    path = os.path.join(root, GENERATOR_SOURCE)
-    if not os.path.isfile(path):
+    """Names from ValueGenerators' dictionary, or None when the source is unavailable."""
+    names = library_names(GENERATOR_SOURCE)
+    return set(names) if names else None
+
+
+# The HTTP methods are the cases of the switch in RequestMethod.Parse, which upper-cases the text first.
+METHOD_SOURCE = "src/ConfIT/Runner/RequestMethod.cs"
+
+
+def request_methods():
+    """Method names from RequestMethod.Parse's switch (upper case), or None when the source is unavailable."""
+    return library_names(METHOD_SOURCE, r'"([A-Z]+)"\s*=>')
+
+
+# ---------------------------------------------------------------------------------- the model's keys
+#
+# ConfIT binds a test file to the classes of src/ConfIT/Model and src/ConfIT/Config with Newtonsoft, which matches
+# a key to a property without regard to case; a key no property has is ignored. The same classes give this checker
+# the keys each mapping knows (a property whose type is another class is a nested mapping, anything else — a
+# Dictionary, a JToken, a string — is free-form and never looked into). A few keys are read by hand before the
+# binding, and those are case-sensitive: see READ_WITH_CASE.
+MODEL_SOURCES = ("src/ConfIT/Model", "src/ConfIT/Config")
+READ_WITH_CASE = {
+    "TestCase": ("api", "depends"),         # TestCaseResolver.FromDefinition reads `api`; DependencyValidator reads `depends`
+    "TestApi": ("request", "response"),     # FromDefinition reads api["request"] and api["response"]
+}
+HEADER_RULES_CHECKED_SEPARATELY = ("HeaderMatcher",)    # check_header_rules already names a key it does not know
+CLASS_DECLARATION = re.compile(r"^\s*(?:public|internal)\s+(?:(?:sealed|abstract|static|partial)\s+)*class\s+(\w+)\s*(?::\s*(\w+))?")
+PROPERTY_DECLARATION = re.compile(r"^\s*public\s+([\w<>,.?\[\] ]+?)\s+(\w+)\s*\{\s*get;\s*(?:set|init);\s*\}")
+ATTRIBUTE_LINE = re.compile(r'^\s*\[(\w+)(?:\(\s*"([^"]*)"\s*\))?\]')
+LIST_OF = re.compile(r"(?:List|IList|IReadOnlyList|IEnumerable)<(\w+)>")
+
+
+class ModelClass:
+    def __init__(self, base):
+        self.base = base
+        self.members = {}               # lower-case key -> (key as written in a test file, class of its value or None)
+        self.open = False               # takes keys no property has (Newtonsoft's [JsonExtensionData])
+
+
+def model_classes():
+    """{class name: ModelClass} read from the model folders; None when they are not there."""
+    classes, found = {}, False
+    for folder in MODEL_SOURCES:
+        for base, _, files in os.walk(os.path.join(LIBRARY_ROOT, folder)):
+            for name in sorted(files):
+                if name.endswith(".cs"):
+                    found = True
+                    _read_classes(read_text(os.path.join(base, name)), classes)
+    if not found:
         return None
-    text = open(path, encoding="utf-8-sig").read()
-    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', text)
-    return set(names) or None
+    for info in classes.values():       # a property's type names a class, or nothing the checker looks into
+        info.members = {key: (written, kind if kind in classes else None) for key, (written, kind) in info.members.items()}
+    if not classes:
+        SOURCE_PROBLEMS[os.path.join(LIBRARY_ROOT, MODEL_SOURCES[0])] = (
+            "no classes could be read from these folders; the checker's reader no longer fits them — "
+            "fix tools/check-testcases.py")
+        return None
+    return classes
+
+
+def _read_classes(text, classes):
+    current, attributes = None, {}
+    for line in text.splitlines():
+        declared = CLASS_DECLARATION.match(line)
+        if declared:
+            current = classes.setdefault(declared.group(1), ModelClass(declared.group(2)))
+            attributes = {}
+            continue
+        attribute = ATTRIBUTE_LINE.match(line)
+        if attribute:
+            attributes[attribute.group(1)] = attribute.group(2)
+            continue
+        prop = PROPERTY_DECLARATION.match(line)
+        if prop and current is not None:
+            kind, name = prop.group(1).strip().rstrip("?"), prop.group(2)
+            if "JsonExtensionData" in attributes:
+                current.open = True
+            else:
+                written = attributes.get("JsonProperty") or name[:1].lower() + name[1:]
+                element = LIST_OF.fullmatch(kind)
+                current.members[written.lower()] = (written, (element.group(1) if element else kind))
+        if prop or line.strip() and not line.strip().startswith("//"):
+            attributes = {}
+
+
+def known_keys(classes, kind):
+    """(keys as written, open) of a class and the classes it derives from."""
+    keys, is_open = {}, False
+    while kind in classes:
+        info = classes[kind]
+        for lower, member in info.members.items():
+            keys.setdefault(lower, member)
+        is_open = is_open or info.open
+        kind = info.base
+    return keys, is_open
+
+
+def bind(value, kind, classes, where, strays):
+    """A copy of `value` (a mapping, or a list of them) with the keys ConfIT matches without regard to case written
+    the way the model spells them, so the checks below look a key up in one spelling. A key no property has goes into
+    `strays` as (where, key, the keys the mapping knows); a key ConfIT reads with case, written in other case, stays
+    as it was written, because ConfIT does not see it there."""
+    if isinstance(value, list):
+        return [bind(item, kind, classes, "%s[%d]" % (where, number), strays) for number, item in enumerate(value)]
+    if not isinstance(value, dict) or classes is None or kind not in classes:
+        return value
+    members, is_open = known_keys(classes, kind)
+    exact = READ_WITH_CASE.get(kind, ())
+    bound = {}
+    for key, item in value.items():
+        member = members.get(key.lower()) if isinstance(key, str) else None
+        if member is None:
+            if not is_open and kind not in HEADER_RULES_CHECKED_SEPARATELY and isinstance(key, str) and not key.startswith("$"):
+                strays.append((where, key, sorted(written for written, _ in members.values())))
+            bound[key] = item
+        elif member[0] in exact and key != member[0]:
+            bound[key] = item
+        else:
+            bound[member[0]] = bind(item, member[1], classes, "%s.%s" % (where, member[0]) if where else member[0], strays)
+    return bound
+
+
+def stray_key_note(where, key, known):
+    import difflib
+    near = difflib.get_close_matches(key.lower(), [name.lower() for name in known], n=1, cutoff=0.6)
+    hint = ("did you mean '%s'?" % next(name for name in known if name.lower() == near[0])
+            if near else "it knows %s" % ", ".join(known))
+    return "unknown key '%s' under %s — ConfIT does not read it (%s)" % (key, where or "the test", hint)
 
 
 def custom_matchers(root):
@@ -789,6 +981,20 @@ def usually_has_body(status):
     except (TypeError, ValueError):
         return False
     return 200 <= code < 300 and code != 204
+
+
+def blank(value):
+    """Whether ConfIT's string.IsNullOrWhiteSpace holds for the value as the model reads it (a text)."""
+    return value is None or not str(value).strip()
+
+
+def check_method(path, name, where, method, report):
+    """The method must be one RequestMethod.Parse knows, in any case (it upper-cases the text, and does not trim it)."""
+    methods = request_methods()
+    if "{{" in str(method):
+        return                                  # filled in before the method is read
+    if methods is not None and not blank(method) and str(method).upper() not in methods:
+        report.error(path, name, "%s: '%s' is not supported; use %s" % (where, method, ", ".join(methods[:-1]) + " or " + methods[-1]))
 
 
 def whole_milliseconds(value):
@@ -839,8 +1045,9 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
                 report.error(path, name, "api.request.graphql must be a mapping")
             elif not graphql.get("query") and not graphql.get("queryFromFile"):
                 report.error(path, name, "graphql block sets neither 'query' nor 'queryFromFile'")
-        elif not request.get("method"):
+        elif blank(request.get("method")):
             report.error(path, name, "api.request.method is missing")
+        check_method(path, name, "api.request.method", request.get("method"), report)
         if not request.get("path"):
             report.error(path, name, "api.request.path is missing")
 
@@ -889,12 +1096,8 @@ FAULT_SOURCE = "src/ConfIT/Runner/Mock/MockFault.cs"
 
 def mock_faults():
     """Names from MockFault's Kinds dictionary, or None when the source is unavailable."""
-    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    path = os.path.join(root, FAULT_SOURCE)
-    if not os.path.isfile(path):
-        return None
-    names = re.findall(r'\["([A-Za-z][A-Za-z0-9_]*)"\]\s*=', open(path, encoding="utf-8-sig").read())
-    return set(names) or None
+    names = library_names(FAULT_SOURCE)
+    return set(names) if names else None
 
 
 def check_mock_response(path, name, response, where, report):
@@ -909,7 +1112,7 @@ def check_mock_response(path, name, response, where, report):
         report.error(path, name, "%s: delayMs must be a whole number, 0 or more, got '%s'" % (where, response["delayMs"]))
     if fault is not None:
         faults = mock_faults()
-        if not isinstance(fault, str) or (faults is not None and fault.lower() not in {f.lower() for f in faults}):
+        if not isinstance(fault, str) or (faults is not None and fault.strip().lower() not in {f.lower() for f in faults}):
             report.error(path, name, "%s: fault '%s' is not supported; use %s (a connection reset is not offered)"
                          % (where, fault, " or ".join(sorted(faults)) if faults else "a supported fault"))
         if response.get("body") is not None or response.get("bodyText") is not None or response.get("bodyFromFile"):
@@ -922,6 +1125,24 @@ def check_mock_response(path, name, response, where, report):
     if (response.get("contentType") is not None and isinstance(headers, dict)
             and any(str(key).strip().lower() == "content-type" for key in headers)):
         report.error(path, name, "%s: has both 'contentType' and a Content-Type header; use one" % where)
+
+
+def check_stub_request(path, name, where, interaction, report):
+    """What a stub's request must say (MockInteractionRules.Validate): a method and a path, whether or not there is an
+    answer; a method ConfIT cannot send only when there is one, because a stub with no response is left out. An
+    interaction with no request at all is left out silently."""
+    request = interaction.get("request")
+    if not isinstance(request, dict):
+        return
+    graphql = isinstance(request.get("graphql"), dict)          # a graphql request without a method is a POST
+    if blank(request.get("method")) and not graphql:
+        report.error(path, name, "%s: request.method is missing; use GET, PUT, PATCH, POST or DELETE" % where)
+    if blank(request.get("path")):
+        report.error(path, name, "%s: request.path is missing; a stub matches a path" % where)
+    answers = interaction.get("response") is not None or (isinstance(interaction.get("responses"), list)
+                                                          and len(interaction["responses"]) > 0)
+    if answers:
+        check_method(path, name, where + ".request.method", request.get("method"), report)
 
 
 def check_mock(path, name, mock, report):
@@ -938,6 +1159,7 @@ def check_mock(path, name, mock, report):
         where = "mock.interactions[%d]" % index
         has_response = interaction.get("response") is not None
         responses = interaction.get("responses")
+        check_stub_request(path, name, where, interaction, report)
         if has_response and responses is not None:
             report.error(path, name, "%s has both 'response' and 'responses' — use one of them" % where)
         if has_response:
@@ -1017,13 +1239,8 @@ MATCH_SETTINGS_SOURCE = "src/ConfIT/Matching/MatchSettings.cs"
 
 
 def allowed_setting_values(dictionary):
-    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    path = os.path.join(root, MATCH_SETTINGS_SOURCE)
-    if not os.path.isfile(path):
-        return None
-    block = re.search(dictionary + r"\s*=\s*new[^{]*\{(.*?)\};", open(path, encoding="utf-8-sig").read(), re.S)
-    names = re.findall(r'\["([A-Za-z]+)"\]', block.group(1)) if block else []
-    return [name.lower() for name in names] or None
+    names = library_names(MATCH_SETTINGS_SOURCE, r'\["([A-Za-z]+)"\]', dictionary + r"\s*=\s*new[^{]*\{(.*?)\};")
+    return [name.lower() for name in names] if names else None
 
 
 def check_match_settings(path, name, matcher, report):
@@ -1032,7 +1249,7 @@ def check_match_settings(path, name, matcher, report):
             continue
         allowed = allowed_setting_values(dictionary)
         value = matcher[key]
-        if allowed is not None and (not isinstance(value, str) or value.lower() not in allowed):
+        if allowed is not None and (not isinstance(value, str) or value.strip().lower() not in allowed):
             report.error(path, name, "matcher.%s: '%s' is not one of [%s]" % (key, value, ", ".join(allowed)))
 
 
@@ -1043,12 +1260,7 @@ VARIABLE_ONLY = re.compile(r"^\{\{[^}]+\}\}$")
 
 
 def assertion_operators():
-    root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    path = os.path.join(root, ASSERT_OPERATORS_SOURCE)
-    if not os.path.isfile(path):
-        return None
-    block = re.search(r"Operators\s*=\s*new\(\)\s*\{(.*?)\n    \};", open(path, encoding="utf-8-sig").read(), re.S)
-    return re.findall(r'\["([A-Za-z]+)"\]\s*=', block.group(1)) if block else None
+    return library_names(ASSERT_OPERATORS_SOURCE, r'\["([A-Za-z]+)"\]\s*=', r"Operators\s*=\s*new\(\)\s*\{(.*?)\n    \};")
 
 
 def check_assertions(path, name, assertions, report):
@@ -1072,8 +1284,8 @@ def check_assertions(path, name, assertions, report):
             report.warn(path, name, "%s.path '%s' starts outside the response document — it holds only $.body, "
                                     "$.bodyText, $.headers and $.statusCode" % (where, target))
         elif ("[*]" in target or ".." in target or "?(" in target) and entry.get("each") is not True and not only_exists:
-            report.error(path, name, "%s: '%s' can select several values — add 'each: true' so every one is checked"
-                         % (where, target))
+            report.warn(path, name, "%s: '%s' can select several values — when it does, the test fails unless "
+                                    "'each: true' is set so every one is checked" % (where, target))
         if "each" in entry and not isinstance(entry["each"], bool):
             report.error(path, name, "%s.each must be true or false" % where)
         used = [key for key in entry if key not in ("path", "each")]
@@ -1171,12 +1383,16 @@ def check_matchers(path, name, case, known, report):
                 report.error(path, name, "matcher.semantic['%s']: wildcards are not supported by semantic "
                                          "matchers — use ignore or pattern for per-element fields" % field)
             elif any(seg.isdigit() for seg in str(field).split("__")):
-                report.error(path, name, "matcher.semantic['%s']: array indexes do not resolve in semantic "
-                                         "paths — assert the element literally, or use pattern/ignore" % field)
+                report.warn(path, name, "matcher.semantic['%s']: a digit segment is read as an object key (an array "
+                                        "element is written items[0]); fine for a key such as errors__404" % field)
 
     check_header_rules(path, name, matcher.get("headers"), known, report)
     check_match_settings(path, name, matcher, report)
     check_assertions(path, name, matcher.get("assert"), report)
+
+    patterns = matcher.get("pattern")
+    for field, regex in (patterns.items() if isinstance(patterns, dict) else ()):
+        regex_problem(path, name, report, "matcher.pattern['%s']" % field, regex)
 
     for kind in ("ignore", "pattern"):
         block = matcher.get(kind)
@@ -1291,6 +1507,7 @@ def flatten(files):
 def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     report = Report()
+    SOURCE_PROBLEMS.clear()
 
     kind, mock_url, folders, strategy, config_path = read_suite(root, report)
     if kind is None and not any(item[1] == config_path for item in report.items):
@@ -1318,6 +1535,9 @@ def main():
 
     check_duplicate_names(files, report)
     check_variables(files, report)
+
+    for source, problem in SOURCE_PROBLEMS.items():
+        report.error(source, "", problem)
 
     print("checked %d test file(s), %d test(s)"
           % (len(files), sum(len(cases) for _, cases in files)))

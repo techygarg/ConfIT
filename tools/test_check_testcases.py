@@ -633,8 +633,198 @@ class YamlReadingTests(CheckerCase):
              {"config": "component:\n  api:\n    url: http://x\n    url: http://y\n"}),
             ("suite.config.yaml a reader limit", {"Get_User": dict(valid_test(), tags=["smoke"])},
              {BUNDLED: [("WARN", "the built-in YAML reader could not read suite.config.yaml")], PYYAML: []},
-             {"config": "component:\n  api:\n    url: http://x\n  notes: |2\n     text\n"}),
+             {"config": "component:\n  api:\n    url: http://x\n  startup:\n    settings: |2\n       text\n"}),
         ])
+
+
+# --------------------------------------------------------------------------- what the library reads, and how
+
+
+def rename(path, new_key):
+    """An edit of a valid test: the key at the dotted path is written as `new_key`, in the same place."""
+    def mutate(test):
+        node = test
+        keys = path.split(".")
+        for key in keys[:-1]:
+            node = node[key]
+        items = [(new_key if key == keys[-1] else key, value) for key, value in node.items()]
+        node.clear()
+        node.update(items)
+    return mutate
+
+
+def with_stub_request(**request):
+    return with_mock({"request": request, "response": {"statusCode": 200}})
+
+
+def without_an_answer(**request):
+    return with_mock({"request": request})
+
+
+class CaseTests(CheckerCase):
+    """Case is folded where ConfIT folds it (a key bound to a model property, the HTTP method, mode / arrayOrder and
+    fault names) and nowhere else: a spelling ConfIT does not see must not pass here."""
+
+    def test_keys_bound_to_the_model_ignore_case(self):
+        self.run_table([
+            ("StatusCode",        rename("api.response.statusCode", "StatusCode"), []),
+            ("Tags",              rename("tags", "Tags"), []),
+            ("Method and Path",   edit(rename("api.request.method", "Method"), rename("api.request.path", "Path")), []),
+            ("Matcher, Mode",     edit(matcher(Mode="subset"), rename("api.response.matcher.Mode", "MODE")), []),
+            ("an assert entry",   matcher(**{"assert": [{"Path": "$.body.id", "Each": True, "gt": 0}]}), []),
+            ("a mock stub",       with_mock({"Request": {"Method": "get", "Path": "/o"}, "Response": {"StatusCode": 200}}), []),
+        ])
+
+    def test_keys_read_by_hand_are_case_sensitive(self):
+        # TestCaseResolver reads api, api.request and api.response with case, so ConfIT rejects these spellings
+        self.run_table([
+            ("Api",               None, [("ERROR", "not a valid test case — missing an 'api' section")],
+             {"files": {"TestCase/other.yaml": yaml_text({"Other": {"Api": valid_test()["api"]}}),
+                        "TestCase/tests.yaml": yaml_text({"Get_User": valid_test()})}}),
+            ("Request",           rename("api.request", "Request"), [("ERROR", "api.request is missing")]),
+            ("Response",          rename("api.response", "Response"), [("ERROR", "api.response is missing")]),
+        ])
+
+    def test_depends_is_checked_as_ConfIT_checks_it(self):
+        # DependencyValidator reads `depends` with case: a `Depends` ConfIT binds but does not check at load
+        unknown = valid_test()
+        unknown["Depends"] = ["Nobody"]
+        self.run_table([("Depends", {"First": valid_test(), "Second": unknown}, [])])
+
+    def test_a_name_ConfIT_compares_with_case_is_not_folded(self):
+        self.run_table([
+            ("semantic matcher",  matcher(semantic={"id": "isuuid"}), [("ERROR", "'isuuid' is not a built-in matcher")]),
+            ("assert operator",   assertion(GT=0), [("ERROR", "'GT' is not an assertion operator")]),
+            ("generator",         set_in("api.request.path", "/u/{{$UUID}}"), [("ERROR", "{{$UUID}} — unknown generator")]),
+        ])
+
+    def test_method_mode_and_fault_names(self):
+        self.run_table([
+            ("method in lower case", set_in("api.request.method", "get"), []),
+            ("method with a space", set_in("api.request.method", " GET"), [("ERROR", "' GET' is not supported")]),
+            ("method TRACE",        set_in("api.request.method", "TRACE"),
+             [("ERROR", "api.request.method: 'TRACE' is not supported; use GET, PUT, PATCH, POST or DELETE")]),
+            ("method HEAD on graphql", edit(set_in("api.request.method", "HEAD"), set_in("api.request.graphql", {"query": "{a}"})),
+             [("ERROR", "'HEAD' is not supported")]),
+            ("method from a variable", edit(set_in("api.request.method", "{{verb}}"), set_in("vars", {"verb": "GET"})), []),
+            ("mode trimmed",        matcher(mode=" Subset "), []),
+            ("fault in other case", mock_response(fault=" EmptyResponse ", statusCode=None), []),
+        ])
+
+
+class StubRequestTests(CheckerCase):
+    """MockInteractionRules.Validate: what a stub's request must say, and when a method is looked at."""
+
+    def test_stub_requests(self):
+        self.run_table([
+            ("method TRACE, answered", with_stub_request(method="TRACE", path="/o"),
+             [("ERROR", "mock.interactions[0].request.method: 'TRACE' is not supported")]),
+            ("method TRACE, no answer", without_an_answer(method="TRACE", path="/o"), []),
+            ("no method, no answer", without_an_answer(path="/o"),
+             [("ERROR", "mock.interactions[0]: request.method is missing; use GET, PUT, PATCH, POST or DELETE")]),
+            ("no path, no answer",  without_an_answer(method="GET"),
+             [("ERROR", "mock.interactions[0]: request.path is missing; a stub matches a path")]),
+            ("no method, answered", with_stub_request(path="/o"), [("ERROR", "request.method is missing")]),
+            ("graphql needs no method", with_stub_request(path="/g", graphql={"query": "{a}"}), []),
+            ("no request at all",   with_mock({"response": {"statusCode": 200}}), []),
+            ("a valid stub",        with_stub_request(method="delete", path="/o"), []),
+        ])
+
+
+class PatternTests(CheckerCase):
+    def test_patterns(self):
+        self.run_table([
+            ("invalid pattern",    matcher(pattern={"id": "("}), [("ERROR", "matcher.pattern['id']: '(' is not a valid regular expression")]),
+            ("valid pattern",      matcher(pattern={"id": "^[0-9]+$"}), []),
+            ("empty pattern",      matcher(pattern={"id": ""}), []),
+            ("pattern with a variable", edit(matcher(pattern={"id": "^{{prefix}}("}), set_in("vars", {"prefix": "x"})),
+             [("WARN", "is not a valid regular expression as written")]),
+            ("pattern with a .NET group", matcher(pattern={"id": "(?<n>[0-9]+)"}), [("WARN", "Python cannot read")]),
+            ("matches with a variable", edit(assertion(matches="^({{prefix}}"), set_in("vars", {"prefix": "x"})), [("WARN", "is not a valid regular expression as written")]),
+        ])
+
+
+class FormerFalseErrorTests(CheckerCase):
+    """Two things the checker used to call an error that ConfIT accepts."""
+
+    def test_digit_segment_and_several_values(self):
+        self.run_table([
+            ("a digit segment, an object key", matcher(semantic={"errors__404": "isNotEmpty"}),
+             [("WARN", "a digit segment is read as an object key (an array element is written items[0])")]),
+            ("items[0] as written", matcher(semantic={"items[0]__id": "isUuid"}), []),
+            ("[*] without each",    matcher(**{"assert": [{"path": "$.body.items[*].id", "gt": 0}]}),
+             [("WARN", "can select several values — when it does, the test fails unless 'each: true' is set")]),
+            ("[*] with each",       matcher(**{"assert": [{"path": "$.body.items[*].id", "each": True, "gt": 0}]}), []),
+            ("[*] with exists only", matcher(**{"assert": [{"path": "$.body.items[*].id", "exists": True}]}), []),
+        ])
+
+
+class UnknownKeyTests(CheckerCase):
+    """A key no model class has is a warning with the nearest name; free-form maps are not looked into."""
+
+    def test_unknown_keys(self):
+        self.run_table([
+            ("a near miss",       matcher(ignores=["a"]),
+             [("WARN", "unknown key 'ignores' under api.response.matcher — ConfIT does not read it (did you mean 'ignore'?)")]),
+            ("under the test",    set_in("description", "x"),
+             [("WARN", "unknown key 'description' under the test — ConfIT does not read it (it knows ")]),
+            ("under a stub",      with_mock(stub(verfy={"count": 1})), [("WARN", "unknown key 'verfy' under mock.interactions[0]")]),
+            ("a reserved name",   set_in("$hook", True), []),
+            ("assert operators",  assertion(gt=0, startsWith="a", bigger=1), [("ERROR", "'bigger' is not an assertion operator")]),
+            ("free-form maps",    edit(set_in("api.request.headers", {"X-Any": "1"}), set_in("api.request.params", {"q": "1"}),
+                                       set_in("api.request.body", {"anything": 1}), set_in("api.response.body", {"anything": 2}),
+                                       set_in("api.response.extract", {"anything": "$.body.id"}),
+                                       set_in("vars", {"anyVar": 1}),
+                                       set_in("api.response.matcher", {"pattern": {"anything": "x"},
+                                                                       "semantic": {"anything": "isNotEmpty"},
+                                                                       "headers": {"pattern": {"X-Any": "x"}}})), []),
+        ])
+
+    def test_unknown_keys_of_suite_config(self):
+        self.run_table([
+            ("a near miss",       valid_test_file(), [("WARN", "unknown key 'filtr' under component — ConfIT does not read it (did you mean 'filter'?)")],
+             {"config": {"component": dict(COMPONENT_CONFIG["component"], filtr={"strategy": "tags"})}}),
+            ("free-form names",   valid_test_file(), [],
+             {"config": {"component": dict(COMPONENT_CONFIG["component"], startup={"env": {"ANY_NAME": "1"}})}}),
+            ("environment names", valid_test_file(), [],
+             {"config": {"integration": {"default": "any-name", "any-name": {"api": {"url": "http://x"}}}}}),
+        ])
+
+
+class LibrarySourceTests(unittest.TestCase):
+    """The names come from the library's source: absent source means the check is left out, a source that is there and
+    yields no names is an error."""
+
+    def run_against(self, files):
+        library = tempfile.mkdtemp(prefix="confit-tools-test-library-")
+        suite = Suite({"Get_User": dict(valid_test(), description="x", api=dict(
+            valid_test()["api"], request={"method": "TRACE", "path": "/a"}))})
+        try:
+            for relative, text in files.items():
+                path = os.path.join(library, relative)
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(text)
+            with mock.patch.object(CHECK, "LIBRARY_ROOT", library):
+                return run_checker(suite.directory, MODES[0]), library
+        finally:
+            suite.remove()
+            shutil.rmtree(library, ignore_errors=True)
+
+    def test_no_source_leaves_the_checks_out(self):
+        (code, findings, output), _ = self.run_against({})
+        self.assertEqual((0, []), (code, findings), output)
+
+    def test_a_source_with_no_names_is_an_error(self):
+        sources = {
+            "src/ConfIT/Runner/RequestMethod.cs": "internal static class RequestMethod { }",
+            "src/ConfIT/Model/TestCase.cs": "public class Other { public int X { get; set; } }",
+        }
+        (code, findings, output), library = self.run_against(sources)
+        self.assertEqual(1, code, output)
+        self.assertIn(("ERROR", "no names could be read from this file"), [(level, text[:len("no names could be read from this file")])
+                                                                          for level, text in findings], output)
+        self.assertIn(os.path.join("src", "ConfIT", "Runner", "RequestMethod.cs"), output)
 
 
 # ----------------------------------------------------------------------------------- the example suites
