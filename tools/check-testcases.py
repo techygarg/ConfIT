@@ -1558,13 +1558,16 @@ def check_variables(files, report):
                                  % (reference, sources[0][1]))
 
 
-def stored_names(case):
-    """The variable names a test puts in the store: its `extract` keys and its `vars` keys."""
-    names = set()
-    for block in (((case.get("api") or {}).get("response") or {}).get("extract"), case.get("vars")):
-        if isinstance(block, dict):
-            names |= set(block)
-    return names
+def shared_names(first, second):
+    """The variable names two tests of one name both store. VariableStore keeps extracted values and `vars` apart, so
+    only `extract` with `extract` and `vars` with `vars` collide."""
+    def keys(block):
+        return set(block) if isinstance(block, dict) else set()
+
+    def extract(case):
+        return keys(((case.get("api") or {}).get("response") or {}).get("extract"))
+
+    return sorted((extract(first) & extract(second)) | (keys(first.get("vars")) & keys(second.get("vars"))))
 
 
 def check_duplicate_names(files, report):
@@ -1576,7 +1579,7 @@ def check_duplicate_names(files, report):
             seen[name] = (path, case)
             continue
         first_path, first_case = seen[name]
-        shared = sorted(stored_names(first_case) & stored_names(case))
+        shared = shared_names(first_case, case)
         if shared:
             report.error(path, name, "duplicate test name — also defined in %s, and both store '%s': the second fails "
                                      "with VariableCollisionException" % (os.path.basename(first_path), "', '".join(shared)))

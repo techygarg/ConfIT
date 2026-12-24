@@ -26,7 +26,7 @@ The result is test files that anyone on the team can read, review, and add to â€
 
 ## What It Does
 
-**One format, two test levels.** The same JSON or YAML definition works in a component suite (service runs in-process, dependencies mocked via WireMock) and an integration suite (real services, real network). The same format works in both; an integration test leaves out the `mock:` block, and the mode is chosen in configuration.
+**One format, two test levels.** The same JSON or YAML format describes a component test (the service runs in-process or as a started process, its dependencies mocked via WireMock) and an integration test (real services, real network). An integration test leaves out the `mock:` block; everything else is written the same way, and the suite's configuration chooses the mode.
 
 **Rich assertions, no assertion code.** The `matcher` block handles dynamic fields declaratively:
 - `ignore` â€” exclude fields from comparison (IDs, timestamps)

@@ -371,6 +371,15 @@ class SuiteConfigTests(CheckerCase):
             self.assert_case(mode, "duplicate name, same variable", {"Get_User": extracting},
                              [("ERROR", "both store 'uid'")],
                              files={"TestCase/zz.yaml": yaml_text({"Get_User": extracting})})
+            # ...but not when one extracts it and the other declares it in vars: ConfIT keeps the two apart
+            declaring = valid_test()
+            declaring["vars"] = {"uid": 1}
+            self.assert_case(mode, "duplicate name, extract and vars", {"Get_User": extracting},
+                             [("WARN", "duplicate test name")],
+                             files={"TestCase/zz.yaml": yaml_text({"Get_User": declaring})})
+            self.assert_case(mode, "duplicate name, same vars", {"Get_User": declaring},
+                             [("ERROR", "both store 'uid'")],
+                             files={"TestCase/zz.yaml": yaml_text({"Get_User": declaring})})
 
     def test_a_yaml_file_that_does_not_parse(self):
         broken = "Get_User:\n  api:\n    request: [unterminated\n"
