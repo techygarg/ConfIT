@@ -39,7 +39,7 @@ public static class TestReader
             .ToList();
         // The markers TestReader puts on teardown steps are not for a test to set: one would skip its filter.
         foreach (var (name, token) in tests)
-            if (token is JObject test && (test.ContainsKey("$teardown") || test.ContainsKey("$teardownFor")))
+            if (token is JObject test && (test.ContainsKey(TestCase.TeardownKey) || test.ContainsKey(TestCase.TeardownForKey)))
                 throw new InvalidDataException(
                     $"Test '{name}' in '{filePath}' sets $teardown or $teardownFor, which mark teardown steps; " +
                     "put cleanup steps under the file's 'teardown:' key instead.");
@@ -80,8 +80,8 @@ public static class TestReader
                     $"Teardown step '{step.Name}' in '{filePath}' has the same name as a test in that file; " +
                     "rename the step.");
 
-            token["$teardown"]    = true;
-            token["$teardownFor"] = new JArray(testNames);
+            token[TestCase.TeardownKey]    = true;
+            token[TestCase.TeardownForKey] = new JArray(testNames);
             marked.Add((step.Name, token));
         }
 
