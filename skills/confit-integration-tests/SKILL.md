@@ -94,12 +94,12 @@ python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
 Errors are what ConfIT itself would reject: `depends:` naming an unknown or later test,
-`{{variables}}` that are never extracted, unknown or malformed matcher names, a `mock:` block in an
-integration suite, an HTTP method ConfIT cannot send, a stub request with no method or path, and an
-invalid regular expression in `matcher.pattern`. Warnings are a key ConfIT does not read (with the
-nearest known name) and a `2xx` other than `204` with no expected body, since an omitted `body`
-expects an empty response. It reads YAML and folds case the way ConfIT does; the full list is in
-`<root>/doc/ai-skills.md`.
+`{{variables}}` that are never extracted, unknown or malformed matcher names, `verify` or
+`mock.strict` in an integration suite, an HTTP method ConfIT cannot send, and an invalid regular
+expression in `matcher.pattern`. Warnings are a `mock:` block (the stubs are ignored), a key ConfIT
+does not read (with the nearest known name) and a `2xx` other than `204` with no expected body,
+since an omitted `body` expects an empty response. It reads YAML and folds case the way ConfIT does;
+the full list is in `<root>/doc/ai-skills.md`.
 After adding a file, `bash <root>/tools/verify-suite.sh <path to test project>` reports any test or
 fixture file that will not reach the output directory.
 

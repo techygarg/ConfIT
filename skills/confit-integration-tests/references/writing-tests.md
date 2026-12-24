@@ -37,7 +37,7 @@ Two consequences:
 |---|---|
 | `tags` | strings; matched against the filter env var. When the filter variable is set, an **untagged test is skipped**; unset or empty, everything runs. Also how you separate read-only from write tests |
 | `depends` | prerequisite test names — same file, defined earlier. Skips instead of failing when one did not pass |
-| `mock` | **not for this suite** — an integration suite has no mock server: stubs are ignored, and `verify` or `mock.strict` fails the test (`tools/check-testcases.py` reports any `mock:` block) |
+| `mock` | **not for this suite** — an integration suite has no mock server: stubs are ignored, and `verify` or `mock.strict` fails the test (`tools/check-testcases.py` warns about a `mock:` block and reports `verify` or `mock.strict` as an error) |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
 | `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `bodyText` (the raw text, exactly), `headers`, `matcher`, `extract` |

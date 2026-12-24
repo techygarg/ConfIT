@@ -5,13 +5,15 @@ check-testcases.py — static validation of ConfIT test definition files.
 Catches, without a build or a test run, the errors ConfIT raises at load time or on the
 first failing assertion:
 
-  * depends: naming an unknown test, a later test, or a test in another file; duplicate test names
+  * depends: naming an unknown test, a later test, or a test in another file; two files that
+    name a test alike and both store a variable of the same name
   * {{variables}} that are never extracted, extracted later, or ambiguous; unknown {{$generators}}
   * graphql blocks with neither query nor queryFromFile
   * bodyFromFile / queryFromFile pointing at a file that does not exist
-  * mock: blocks in an integration suite, or with no mock server configured; mock responses with an
-    unknown fault or an impossible combination (body with bodyText, fault with a body, ...), and
-    verify blocks with no count
+  * `mock.strict: true` or a `verify`, in a suite that runs no mock server (an integration suite, or a
+    component suite with no component.mock.url): ConfIT fails the test before its request. Mock responses
+    with an unknown fault or an impossible combination (body with bodyText, fault with a body, ...),
+    and verify blocks with no count
   * unknown semantic matchers, assertion operators and matcher mode / arrayOrder values, and
     assertion operands of the wrong kind
   * an HTTP method ConfIT cannot send (a request, or a stub that has a response), a stub request with
@@ -28,6 +30,10 @@ and warns about:
   * a digit segment in a semantic path (an object key such as errors__404 is valid; an array element
     is written items[0]) and an assert path that may select several values and has no `each`
   * a regular expression holding {{...}} that is invalid as written (it is filled in first)
+  * a `mock:` block in a suite that runs no mock server (ConfIT ignores the stubs, so the test calls the real
+    dependency), a mock response with no statusCode and no fault (the stub answers `HTTP/1.1 0`, which an HTTP
+    client refuses), a bodyText that is not text, and a test name used in two files (ConfIT runs both; it is an
+    error only when both store a variable of the same name)
 
   * a 2xx response other than 204 with no expected body — an omitted body expects an EMPTY
     response, so the test fails when the service sends one (a 204 normally has none)
@@ -1078,6 +1084,26 @@ def check_pacing(path, name, api, request, report):
         check("api.request.timeoutMs", request["timeoutMs"], 1)
 
 
+def check_mock_without_server(path, name, mock, suite_kind, report):
+    """A `mock:` block in a suite that starts no mock server (an integration suite, or a component suite with no
+    component.mock.url). ConfIT leaves the stubs alone there, as it always has: the test runs against the real
+    dependency. It cannot leave a call check alone, because nothing would count the calls: `mock.strict: true` or any
+    `verify` fails the test before its request (MockResponseRules.RejectCallChecksWithoutAServer)."""
+    where = ("an integration suite" if suite_kind == "integration"
+             else "a suite whose suite.config.yaml sets no component.mock.url")
+    interactions = mock.get("interactions") if isinstance(mock, dict) else None
+    check = ("mock.strict" if isinstance(mock, dict) and mock.get("strict") is True
+             else "verify" if isinstance(interactions, list)
+             and any(isinstance(item, dict) and item.get("verify") is not None for item in interactions)
+             else None)
+    if check:
+        report.error(path, name, "%s checks the calls the service makes, but %s runs no mock server to record them; "
+                                 "ConfIT fails the test before its request. Remove it, or set component.mock.url" % (check, where))
+    else:
+        report.warn(path, name, "'mock:' block in %s: no mock server runs there, so ConfIT ignores the stubs and the "
+                                "test calls the real dependency" % where)
+
+
 def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, root, report):
     api = case.get("api")
     if not isinstance(api, dict):
@@ -1118,20 +1144,18 @@ def check_structure(path, name, case, suite_kind, mock_url, folders, strategy, r
             "exception)." % status)
 
     if "bodyText" in response and not isinstance(response["bodyText"], str):
-        report.error(path, name, "api.response.bodyText must be text (the raw response text, compared exactly) — "
-                                 "quote it")
+        report.warn(path, name, "api.response.bodyText is not text: ConfIT reads the value as written (42 is '42') but "
+                                "YAML may have changed its spelling (1.50 is 1.5) — quote it")
     for mock_only in ("delayMs", "fault", "contentType"):
         if mock_only in response:
             report.error(path, name, "api.response.%s applies to mock responses only; remove it from the test's own "
                                      "expectation" % mock_only)
 
-    if case.get("mock") is not None:
-        if suite_kind == "integration":
-            report.error(path, name, "'mock:' block in an integration suite — no mock server runs there")
-        elif suite_kind == "component" and not mock_url:
-            report.error(path, name, "'mock:' block but suite.config.yaml sets no component.mock.url")
-
-    check_mock(path, name, case.get("mock"), report)
+    mock = case.get("mock")
+    if mock is not None and (suite_kind == "integration" or (suite_kind == "component" and not mock_url)):
+        check_mock_without_server(path, name, mock, suite_kind, report)
+    else:
+        check_mock(path, name, mock, report)
 
     if strategy == "tags" and not case.get("tags") and not case.get("$teardown") and not case.get("$hook"):
         report.warn(path, name, "no 'tags:' — this test is skipped whenever the tag filter is active")
@@ -1156,7 +1180,8 @@ def check_mock_response(path, name, response, where, report):
         return
     fault = response.get("fault")
     if fault is None and response.get("statusCode") is None:
-        report.error(path, name, "%s: a mock response needs a 'statusCode' (or a 'fault')" % where)
+        report.warn(path, name, "%s: a mock response has no 'statusCode' (and no 'fault'): ConfIT does not check it, "
+                                "but the stub then answers 'HTTP/1.1 0', which an HTTP client refuses" % where)
     if "delayMs" in response and (not whole_milliseconds(response["delayMs"]) or response["delayMs"] < 0):
         report.error(path, name, "%s: delayMs must be a whole number, 0 or more, got '%s'" % (where, response["delayMs"]))
     if fault is not None:
@@ -1167,7 +1192,8 @@ def check_mock_response(path, name, response, where, report):
         if response.get("body") is not None or response.get("bodyText") is not None or response.get("bodyFromFile"):
             report.error(path, name, "%s: 'fault' cannot be combined with 'body' or 'bodyText'; a faulted call has no body" % where)
     if response.get("bodyText") is not None and not isinstance(response["bodyText"], str):
-        report.error(path, name, "%s: bodyText must be text — quote it" % where)
+        report.warn(path, name, "%s: bodyText is not text: ConfIT reads the value as written (42 is '42') but YAML "
+                                "may have changed its spelling (1.50 is 1.5) — quote it" % where)
     if response.get("bodyText") is not None and (response.get("body") is not None or response.get("bodyFromFile")):
         report.error(path, name, "%s: has both 'body' and 'bodyText'; a stub returns one body" % where)
     headers = response.get("headers")
@@ -1521,24 +1547,42 @@ def check_variables(files, report):
                 if prefix in mine:                            # a test's own var wins over the store
                     continue
                 sources = extracted.get(prefix, [])
+                before = [s for s in sources if s[0] < position]     # only what has run by now can make a name ambiguous
                 if not sources:
                     report.error(path, name, "%s is never extracted by any test" % reference)
-                elif len(sources) > 1:
+                elif len(before) > 1:
                     report.error(path, name, "%s is extracted by %s — ambiguous; use {{TestName.%s}}"
-                                 % (reference, " and ".join(s[1] for s in sources), prefix))
-                elif sources[0][0] >= position:
+                                 % (reference, " and ".join(s[1] for s in before), prefix))
+                elif not before:
                     report.error(path, name, "%s is extracted by '%s', which runs later"
                                  % (reference, sources[0][1]))
 
 
+def stored_names(case):
+    """The variable names a test puts in the store: its `extract` keys and its `vars` keys."""
+    names = set()
+    for block in (((case.get("api") or {}).get("response") or {}).get("extract"), case.get("vars")):
+        if isinstance(block, dict):
+            names |= set(block)
+    return names
+
+
 def check_duplicate_names(files, report):
+    """A test name used in two files: ConfIT runs both. They share one result for `depends` and one set of
+    variables, and the second fails with VariableCollisionException when both store a variable of the same name."""
     seen = {}
-    for path, name, _ in flatten(files):
-        if name in seen:
-            report.error(path, name, "duplicate test name — also defined in %s"
-                         % os.path.basename(seen[name]))
+    for path, name, case in flatten(files):
+        if name not in seen:
+            seen[name] = (path, case)
+            continue
+        first_path, first_case = seen[name]
+        shared = sorted(stored_names(first_case) & stored_names(case))
+        if shared:
+            report.error(path, name, "duplicate test name — also defined in %s, and both store '%s': the second fails "
+                                     "with VariableCollisionException" % (os.path.basename(first_path), "', '".join(shared)))
         else:
-            seen[name] = path
+            report.warn(path, name, "duplicate test name — also defined in %s: ConfIT runs both, and they share one "
+                                    "result for 'depends' and one set of variables" % os.path.basename(first_path))
 
 
 def flatten(files):

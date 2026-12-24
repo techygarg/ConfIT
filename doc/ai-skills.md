@@ -115,9 +115,9 @@ python3 tools/check-testcases.py path/to/TestProject
 
 It reports as **errors** what ConfIT itself would reject, at load time or on the first failing assertion:
 
-- `depends:` naming an unknown or later test, duplicate test names, and `{{variables}}` that are never extracted, extracted later or ambiguous; an unknown `{{$generator}}`
+- `depends:` naming an unknown or later test, two files with a test of one name that both store a variable of the same name, and `{{variables}}` that are never extracted, extracted later or ambiguous; an unknown `{{$generator}}`
 - `bodyFromFile` or `queryFromFile` pointing at a missing file, and a `graphql` block with neither query
-- a `mock:` block in an integration suite or in a suite with no mock server, an impossible mock response (`body` with `bodyText`, `fault` with a body, an unknown fault) and a `verify` with no count
+- `mock.strict` or a `verify` in a suite that runs no mock server (an integration suite, or a component suite with no `mock.url`), an impossible mock response (`body` with `bodyText`, `fault` with a body, an unknown fault) and a `verify` with no count
 - an unknown semantic matcher or assertion operator, a bad operand, an unknown `mode` or `arrayOrder`, a `*` in a `semantic` path or as the last segment of an `ignore` or `pattern` path
 - an HTTP method ConfIT cannot send, a stub request with no method or path, and an invalid regular expression in `matcher.pattern`, `matcher.headers.pattern` or an `assert` `matches`
 - `api.retry`, `delayBeforeMs`, `delayAfterMs` or `request.timeoutMs` that is not a whole number, and a file that cannot be read
@@ -125,6 +125,7 @@ It reports as **errors** what ConfIT itself would reject, at load time or on the
 It reports as **warnings** what is probably a mistake but does not fail the run:
 
 - a key no ConfIT model class has (`matcher.ignores`), with the nearest known name, and a key written twice in one mapping
+- a `mock:` block in a suite that runs no mock server (ConfIT ignores the stubs, so the test calls the real dependency), a mock response with no `statusCode` and no `fault` (the stub answers `HTTP/1.1 0`, which an HTTP client refuses), and a test name used in two files (ConfIT runs both)
 - a `2xx` response other than `204` with no expected body, since an omitted `body` expects an empty response
 - a digit segment in a `semantic` path (an object key such as `errors__404` is fine; an array element is written `items[0]`), and an `assert` path that may select several values with no `each`
 - an untagged test in a suite that filters by tag

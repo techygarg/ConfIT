@@ -9,7 +9,7 @@ There are three ways to wire a ConfIT test suite, ordered from least to most cod
 
 All three give `BaseTest` the same kind of context, but only a bootstrapped suite runs `hooks:`; the other two ignore that block without an error.
 
-> **Learn from the examples.** Most capabilities in these docs are demonstrated by a test in one of the three suites under [`example/`](../example) (component, AppLauncher and integration), and CI runs all of them. The C# extension points (custom matchers, processors, `BaseTest` overrides) are not. They are the quickest way to see a feature in use, and a passing example is proof that the library does what it shows.
+> **Learn from the examples.** Most capabilities in these docs are demonstrated by a test in one of the three suites under [`example/`](../example) (component, AppLauncher and integration), and CI runs all of them. The C# extension points (custom matchers, processors, `BaseTest` overrides) are not. The examples are the quickest way to see a feature in use, and a passing example is proof that the library does what it shows.
 
 ---
 

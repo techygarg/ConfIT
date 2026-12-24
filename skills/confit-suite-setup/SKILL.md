@@ -52,7 +52,8 @@ Two questions settle it:
 
 Both component modes can stub outbound dependencies with WireMock. Integration suites cannot: a
 test's stubs are ignored there, and one that uses `verify` or `mock.strict` fails.
-`tools/check-testcases.py` reports any `mock:` block in an integration suite as an error.
+`tools/check-testcases.py` warns about a `mock:` block in an integration suite, and reports `verify` or
+`mock.strict` there as an error.
 
 When the user wants both a fast inner loop and a real-environment check, that is two projects,
 not one suite. The test definitions are largely portable between them minus the `mock:` blocks.

@@ -397,7 +397,7 @@ Expected: {"name": "alice", "status": "active"}
 
 These are printed before any matcher processing, so they reflect what the API actually returned and what your test definition says. Check here first before digging into individual field failures.
 
-**Enable mock server logs for component tests.** If a component test fails and the error looks like an unexpected response rather than a field mismatch, the mock may not have matched the incoming request. Set `enableLogs: true` under `component.mock` in `suite.config.yaml` (the `EnableMockServerLogs` property of `SuiteConfig`, when you wire it by hand) to see WireMock's incoming request log. With `strict: true` on the test's `mock:` block an unmatched call fails the test and names the closest stub. This shows exactly what request arrived and why the mock responded the way it did.
+**Enable mock server logs for component tests.** If a component test fails and the error looks like an unexpected response rather than a field mismatch, the mock may not have matched the incoming request. Set `enableLogs: true` under `component.mock` in `suite.config.yaml` (the `EnableMockServerLogs` property of `SuiteConfig`, when you wire it by hand) to see WireMock's incoming request log. The log shows exactly what request arrived and why the mock responded the way it did. With `strict: true` on the test's `mock:` block an unmatched call also fails the test and names the closest stub.
 
 **`<missing>` usually means the API is not returning a field.** Verify the API response schema. Check the "Actual:" body above the failure to confirm the field is absent.
 

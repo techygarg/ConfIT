@@ -269,7 +269,7 @@ class StructureTests(CheckerCase):
             ("no response",       drop("api.response"),           [("ERROR", "api.response is missing")]),
             ("no status code",    drop("api.response.statusCode"), [("ERROR", "api.response.statusCode is missing")]),
             ("bodyText a number", set_in("api.response.bodyText", 5),
-                                  [("ERROR", "api.response.bodyText must be text")]),
+                                  [("WARN", "api.response.bodyText is not text")]),
             ("bodyText a text",   set_in("api.response.bodyText", "five"), []),
             ("delayMs on the response", set_in("api.response.delayMs", 5),
                                   [("ERROR", "api.response.delayMs applies to mock responses only")]),
@@ -319,10 +319,23 @@ def valid_test_file():
 class SuiteConfigTests(CheckerCase):
     def test_mock_needs_a_mock_server(self):
         self.run_table([
-            ("mock in an integration suite", with_mock(), [("ERROR", "'mock:' block in an integration suite")],
+            ("mock in an integration suite", with_mock(),
+             [("WARN", "'mock:' block in an integration suite: no mock server runs there, so ConfIT ignores the stubs")],
              {"config": INTEGRATION_CONFIG}),
-            ("mock without component.mock.url", with_mock(), [("ERROR", "sets no component.mock.url")],
+            ("mock without component.mock.url", with_mock(),
+             [("WARN", "sets no component.mock.url: no mock server runs there")],
              {"config": {"component": {"api": {"url": "http://x"}}}}),
+            ("strict in an integration suite", with_mock(strict=True),
+             [("ERROR", "mock.strict checks the calls the service makes, but an integration suite runs no mock server")],
+             {"config": INTEGRATION_CONFIG}),
+            ("verify in an integration suite", with_mock(stub(verify={"count": 1})),
+             [("ERROR", "verify checks the calls the service makes, but an integration suite runs no mock server")],
+             {"config": INTEGRATION_CONFIG}),
+            ("verify without component.mock.url", with_mock(stub(verify={"count": 1})),
+             [("ERROR", "verify checks the calls the service makes")],
+             {"config": {"component": {"api": {"url": "http://x"}}}}),
+            ("a stub ConfIT ignores is not checked", with_mock(stub(request={"path": "/orders"})),
+             [("WARN", "no mock server runs there")], {"config": INTEGRATION_CONFIG}),
             ("mock with a mock url", with_mock(), []),
         ])
 
@@ -350,8 +363,14 @@ class SuiteConfigTests(CheckerCase):
             self.assert_case(mode, "no tests", None, [("ERROR", "declares a 'component:' section but no test definition files")])
             # a duplicate test name in two files
             self.assert_case(mode, "duplicate name", {"Get_User": valid_test()},
-                             [("ERROR", "duplicate test name")],
+                             [("WARN", "duplicate test name — also defined in tests.yaml: ConfIT runs both")],
                              files={"TestCase/zz.yaml": yaml_text({"Get_User": valid_test()})})
+            # ...and an error when both store a variable of one name: the second fails with VariableCollisionException
+            extracting = valid_test()
+            extracting["api"]["response"]["extract"] = {"uid": "$.body.id"}
+            self.assert_case(mode, "duplicate name, same variable", {"Get_User": extracting},
+                             [("ERROR", "both store 'uid'")],
+                             files={"TestCase/zz.yaml": yaml_text({"Get_User": extracting})})
 
     def test_a_yaml_file_that_does_not_parse(self):
         broken = "Get_User:\n  api:\n    request: [unterminated\n"
@@ -371,13 +390,13 @@ class MockTests(CheckerCase):
             ("fault and body",     mock_response(fault="emptyResponse", body={"a": 1}),
                                    [("ERROR", "'fault' cannot be combined with 'body' or 'bodyText'")]),
             ("body and bodyText",  mock_response(body={"a": 1}, bodyText="a"), [("ERROR", "has both 'body' and 'bodyText'")]),
-            ("bodyText a number",  mock_response(bodyText=5), [("ERROR", "bodyText must be text")]),
+            ("bodyText a number",  mock_response(bodyText=5), [("WARN", "bodyText is not text")]),
             ("delayMs negative",   mock_response(delayMs=-1), [("ERROR", "delayMs must be a whole number, 0 or more")]),
             ("delayMs valid",      mock_response(delayMs=20), []),
             ("contentType and header", mock_response(contentType="text/plain", headers={"Content-Type": "text/plain"}),
                                    [("ERROR", "has both 'contentType' and a Content-Type header")]),
             ("no status code",     with_mock(stub(response={"body": {"a": 1}})),
-                                   [("ERROR", "a mock response needs a 'statusCode'")]),
+                                   [("WARN", "a mock response has no 'statusCode' (and no 'fault'): ConfIT does not check it")]),
             ("response and responses", with_mock(stub(responses=[{"statusCode": 200}])),
                                    [("ERROR", "has both 'response' and 'responses'")]),
             ("responses empty",    with_mock({"request": {"method": "GET", "path": "/o"}, "responses": []}),
@@ -509,6 +528,7 @@ class DependsAndVariablesTests(CheckerCase):
             ("never extracted",      {"First": using("uid")}, [("ERROR", "{{uid}} is never extracted by any test")]),
             ("extracted later",      {"First": using("uid"), "Second": extracting("uid")}, [("ERROR", "which runs later")]),
             ("ambiguous",            {"A": extracting("uid"), "B": extracting("uid"), "C": using("uid")}, [("ERROR", "ambiguous")]),
+            ("a second one only later", {"A": extracting("uid"), "B": using("uid"), "C": extracting("uid")}, []),
             ("qualified, valid",     {"A": extracting("uid"), "B": using("A.uid")}, []),
             ("qualified, missing",   {"A": valid_test(), "B": using("A.uid")}, [("ERROR", "test 'A' neither extracts nor declares 'uid'")]),
             ("qualified, later",     {"A": using("B.uid"), "B": extracting("uid")}, [("ERROR", "defined by a test that runs later")]),
