@@ -85,7 +85,8 @@ the wrong reason. That is a suite wiring defect: hand it to `confit-suite-setup`
 WireMock matches on **every field the interaction declares**. An over-specified stub — a header
 the client does not actually send, a query param it omits — simply never matches, and the request
 falls through to a `404`. The test then fails on an unexpected status with nothing pointing at the
-mock.
+mock, unless the test sets `mock.strict: true`: add it and the failure names each unmatched call and
+the closest stub.
 
 So: declare the least that uniquely identifies the call, and widen only when two stubs collide.
 The three `/api/demo` stubs above are distinguished by path shape, query param and body
@@ -112,8 +113,10 @@ mock:
       response: { statusCode: 200, body: *valid }
 ```
 
-Body matching is structural and ignores key order, but it is whole: the stub's `body` must equal
-everything the service sends, so list every field or leave `body` out to accept any. `Content-Type: application/json` is added to every mock response automatically.
+A stub's `body` is compared exactly: it must equal everything the service sends, so list every field
+or leave `body` out to accept any. Text is compared as written, and names and values are case-sensitive;
+only key order does not matter, and two spellings of one instant are the same. A mock response is sent
+as `application/json` unless the stub sets `contentType` or its own `Content-Type` header.
 
 ---
 
@@ -131,7 +134,8 @@ cannot see inside. **Let the service tell you what it calls.**
        enableLogs: true
    ```
 
-2. Write the test with **no `mock:` block at all**, and run it.
+2. Write the test with **no `mock:` block at all**, and run it. (Or write only `mock: { strict: true }`:
+   the failure then lists every outbound call, `Unmatched outbound request: GET /api/anything — no stubs are registered`.)
 
 3. WireMock answers every unmatched call with `404` and logs it. Read the log:
 

@@ -2,8 +2,8 @@ using System.IO;
 using System.Text.RegularExpressions;
 using ConfIT.Config.AuthProvider;
 using ConfIT.Matching;
+using ConfIT.Model;
 using ConfIT.Reader;
-using ConfIT.Runner.Boot;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using YamlDotNet.Core;
@@ -80,7 +80,7 @@ public static class SuiteConfiguration
         }
 
         ValidateFilter(cfg.Filter, "component", filePath);
-        ValidateAuth(cfg.Auth, "component", filePath);
+        AuthProviders.Validate(cfg.Auth, "component", filePath);
         MatchSettings.Validate(cfg.Matcher?.Mode, cfg.Matcher?.ArrayOrder, "component.matcher", filePath);
     }
 
@@ -89,37 +89,16 @@ public static class SuiteConfiguration
         Validate.Required(cfg.Api?.Url, $"integration.{env}.api.url", filePath);
         Validate.HttpUrl(cfg.Api?.Url, $"integration.{env}.api.url", filePath);
         ValidateFilter(cfg.Filter, $"integration.{env}", filePath);
-        ValidateAuth(cfg.Auth, $"integration.{env}", filePath);
+        AuthProviders.Validate(cfg.Auth, $"integration.{env}", filePath);
         MatchSettings.Validate(cfg.Matcher?.Mode, cfg.Matcher?.ArrayOrder, $"integration.{env}.matcher", filePath);
-    }
-
-    private static void ValidateAuth(AuthConfig? auth, string section, string filePath)
-    {
-        if (auth is null) return;
-        Validate.OneOf(auth.Type, $"{section}.auth.type", filePath,
-            "bearer", "oauth2-client-credentials", "api-key");
-        switch (auth.Type)
-        {
-            case "bearer":
-                Validate.Required(auth.Token, $"{section}.auth.token", filePath);
-                break;
-            case "oauth2-client-credentials":
-                Validate.Required(auth.TokenUrl,     $"{section}.auth.tokenUrl",     filePath);
-                Validate.Required(auth.ClientId,     $"{section}.auth.clientId",     filePath);
-                Validate.Required(auth.ClientSecret, $"{section}.auth.clientSecret", filePath);
-                break;
-            case "api-key":
-                Validate.Required(auth.HeaderKey, $"{section}.auth.headerKey", filePath);
-                Validate.Required(auth.Value,     $"{section}.auth.value",     filePath);
-                break;
-        }
     }
 
     private static void ValidateFilter(FilterConfig? filter, string parent, string filePath)
     {
         if (filter is null) return;
         Validate.Required(filter.Strategy, $"{parent}.filter.strategy", filePath);
-        Validate.OneOf(filter.Strategy!, $"{parent}.filter.strategy", filePath, "tags", "tests");
+        Validate.OneOf(filter.Strategy!, $"{parent}.filter.strategy", filePath,
+            FilterConfig.TagsStrategy, FilterConfig.TestsStrategy);
         Validate.Required(filter.EnvVariable, $"{parent}.filter.envVariable", filePath);
     }
 
@@ -183,7 +162,7 @@ public static class SuiteConfiguration
         catch (JsonException exception) when (JsonText.KeyOf(exception) is not null)
         {
             // The line and position refer to a JSON copy of the section, not to the file, so only the key is kept.
-            throw ConfigError(filePath, $"'{section}.{JsonText.KeyOf(exception)}' has the wrong type: {exception.Message.Split(" Path '")[0]}");
+            throw ConfigError(filePath, $"'{section}.{JsonText.KeyOf(exception)}' has the wrong type: {JsonText.ReasonOf(exception)}");
         }
     }
 

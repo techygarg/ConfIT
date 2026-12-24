@@ -99,7 +99,7 @@ RetryAfterTimeout_SlowFirstRead:
 
 ## Step 5 (rarely): pause with `delayBeforeMs` and `delayAfterMs`
 
-Polling is better than sleeping, but a fixed pause has its place: `delayBeforeMs` waits once before the first attempt, `delayAfterMs` waits once after the test (passed or failed) so work it started can settle before the next test. They are not counted in the test's reported duration.
+Polling is better than sleeping, but a fixed pause has its place: `delayBeforeMs` waits once before the first attempt, `delayAfterMs` waits once after the test (passed or failed) so work it started can settle before the next test. The `delayBeforeMs` wait is part of the test's reported duration; the `delayAfterMs` wait is not.
 
 ```yaml
 GetJob_WithDelaysAndATimeoutThatIsNotHit:

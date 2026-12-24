@@ -2,7 +2,7 @@
 
 By default every test in a suite runs. Filtering lets you run a targeted subset without changing the test files — useful for smoke pipelines, debugging a single failing test, or separating fast and slow groups.
 
-A filtered-out test is **skipped**, not failed. It does not affect the suite's pass/fail result and appears in the summary with a `⏭` marker.
+A filtered-out test is skipped by ConfIT, not by the test runner: xUnit counts it as **passed**. A filter that matches nothing (a mistyped tag) is therefore a green run that tested nothing. The suite summary shows what really ran, with a `⏭` marker on each skipped test. `dotnet test` prints that summary only from `--logger "console;verbosity=normal"` up (the `make` default is `minimal`, which hides it).
 
 ---
 
@@ -133,11 +133,13 @@ The match is **case-insensitive**. `TEST_NAMES=shouldcreateauser` matches `Shoul
 
 All other tests are skipped. Tests with no matching name are not failed.
 
+A test whose `depends:` names a test the filter leaves out is skipped too, so select the whole chain: `TEST_NAMES=CreateUser,GetUser`. See [Filter-skipped tests and dependencies](./test-dependency-graph.md#filter-skipped-tests-and-dependencies).
+
 ---
 
 ## No Filter — Running Everything
 
-When `filter:` is absent from `suite.config.yaml`, or when the env var is not set, `TestFilter` is `null` and every test runs. This is the correct default for a full CI run.
+When `filter:` is absent from `suite.config.yaml`, `TestFilter` is `null` and every test runs. When the block is there and the env var is not set, the filter is empty and every test runs too. This is the correct default for a full CI run.
 
 ```bash
 # Run all tests — env var not set

@@ -19,7 +19,7 @@ Component and integration tests share a large common surface — how tests are d
 
 - **Readable test definitions.** A JSON or YAML file is easier to scan than C# test code, and easier for QA and non-engineers to contribute to.
 - **No repeated boilerplate.** Adding a test is editing a file — not creating a new class, wiring up a factory, and writing assertions by hand.
-- **One format across both test levels.** The same test definition works in a component suite (with mocks) and an integration suite (without) by changing only the fixture configuration.
+- **One format across both test levels.** The same format works in a component suite (with mocks) and an integration suite; an integration test leaves out the `mock:` block, and only the fixture configuration differs.
 - **Rich assertion model.** `ignore`, `pattern` regex, and `semantic` type-aware matchers handle dynamic fields declaratively; `assert` expressions (`startsWith`, `gt`, `count`, …) state facts a value can't, `mode: subset` and `arrayOrder: any` relax a comparison, and response headers, text and XML bodies are asserted too. One failure reports **everything** wrong with a response, and a failing test prints the request and a `curl` line.
 - **Declarative data flow.** `extract` captures values from responses; `{{inject}}` passes them forward — no C# required for the typical create-then-retrieve pattern. Generators (`{{$uuid}}`, `{{$randomEmail}}`, …) and per-test `vars` keep the data unique, so a suite can run twice against the same environment.
 - **Tests that wait, clean up and break things on purpose.** `api.retry` polls for work that settles later, with per-request timeouts and delays; a file's `teardown:` and suite setup/teardown hooks keep an environment clean; mock stubs can `verify` how often the service called them, answer differently on each call, fail the test on a call no stub matched, run slow, or drop the connection.
@@ -97,7 +97,7 @@ Codex has its own manifest; more agents are added over time. The skills read the
 
 ## Example Projects
 
-**The best way to understand ConfIT is to read its examples.** Every capability is demonstrated by a test in the component and integration suites, and `make ci` runs all of them. An example therefore does two jobs: it shows how a feature is used, and it proves the library does what it shows. When a page here is unclear, open the matching file in [`example/User.ComponentTests/TestCase/`](example/User.ComponentTests/TestCase) or [`example/User.IntegrationTests/TestCase/`](example/User.IntegrationTests/TestCase).
+**The best way to understand ConfIT is to read its examples.** Almost every capability is demonstrated by a test in one of the three example suites (component, AppLauncher and integration), and `make ci` runs all of them. An example therefore does two jobs: it shows how a feature is used, and it proves the library does what it shows. When a page here is unclear, open the matching file in [`example/User.ComponentTests/TestCase/`](example/User.ComponentTests/TestCase) or [`example/User.IntegrationTests/TestCase/`](example/User.IntegrationTests/TestCase).
 
 The `example/` directory contains working reference implementations of all three startup modes — see [`example/README.md`](example/README.md) for the mode-to-project map and what is demo-specific:
 
@@ -126,6 +126,7 @@ make help         # list all targets
 Filter at runtime without changing code:
 
 ```bash
-TEST_TAGS=smoke dotnet test    # tag filter
-TEST_NAMES=ShouldCreateAUser dotnet test    # name filter: needs filter.strategy: tests and envVariable: TEST_NAMES
+TEST_TAGS=lifecycle dotnet test example/User.ComponentTests    # tag filter (the examples use TEST_TAGS)
+# a name filter needs `filter: { strategy: tests, envVariable: TEST_NAMES }` in suite.config.yaml first,
+# then: TEST_NAMES=CreateUser,GetUserById dotnet test example/User.ComponentTests
 ```

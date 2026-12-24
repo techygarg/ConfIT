@@ -26,7 +26,7 @@ This has three practical consequences:
 
 In-process mode (`TestSuiteInitializer`) only works with .NET services — the test project must reference the application and boot it via ASP.NET Core's `TestServer`. Command mode removes that constraint entirely.
 
-Because `AppLauncher` runs any shell command, ConfIT can test APIs written in Go, Node.js, Python, Java, or any other language. The test definitions (JSON/YAML), matchers, mock interactions, and assertions are identical regardless of what is serving HTTP on the other end. The test project references only `ConfIT` — never the application under test.
+Because `AppLauncher` runs any shell command, ConfIT can test APIs written in Go, Node.js, Python, Java, or any other language. The test definitions (JSON/YAML), matchers, mock interactions, and assertions are identical regardless of what is serving HTTP on the other end. The test project references only `ConfIT` — never the application under test. The command must stay in the foreground: ConfIT treats its exit as a failed start (`docker compose up`, not `up -d`).
 
 ---
 
@@ -155,7 +155,7 @@ component:
 
 The `command` path is relative to the test output directory (e.g., `bin/Debug/net10.0/`). Use `--no-build` only after a separate pre-build step — see [Makefile Pre-Build Pattern](#makefile-pre-build-pattern).
 
-`suite.config.yaml` must be copied to the output directory:
+The package's build targets copy `suite.config.yaml` (and the `TestCase/` files) to the output directory. An explicit entry is needed only when you turned that off with `<ConfITCopyTestFiles>false</ConfITCopyTestFiles>`:
 
 ```xml
 <None Update="suite.config.yaml">
@@ -183,11 +183,11 @@ public class TestSuiteFixture : IDisposable
 }
 ```
 
-`ForCommand` blocks until the readiness probe passes (or throws `AppLauncherException` on timeout or premature exit). `Dispose` runs the teardown hook, prints the suite summary, then shuts down the process and waits for port release. A start that fails (readiness timeout, early exit) is stopped the same way, `stopCommand` included, and the error shows the app's last output lines.
+`ForCommand` blocks until the readiness probe passes (or throws `AppLauncherException` on timeout or premature exit). `Dispose` runs the teardown hook, prints the suite summary, then shuts down the process and waits for port release. A start that times out is stopped the same way, `stopCommand` included. If the command itself exited early, `stopCommand` is not run, so anything it left in the background stays up. Both errors show the app's last output lines.
 
 There is no `TestSuiteInitializer`, no `InitializeDb`, and no reference to `User.Api` anywhere in the fixture or project file.
 
-If you need to pass `CustomMatchers` or a non-standard config source, use the [adapter chain pattern](./suite-setup.md#adapter-chain-custom-wiring) with `AppLauncher.Start(cfg.ToAppLauncherConfig())` directly instead of `ForCommand`.
+Pass custom matchers as `ForCommand("suite.config.yaml", customMatchers: …)`. For a custom `IAuthTokenProvider`, use the [adapter chain pattern](./suite-setup.md#adapter-chain-custom-wiring) with `AppLauncher.Start(cfg.ToAppLauncherConfig())`.
 
 📄 Live example: [`User.ComponentTests.AppLauncher/SetUp/TestSuiteFixture.cs`](../example/User.ComponentTests.AppLauncher/SetUp/TestSuiteFixture.cs)
 
@@ -213,7 +213,7 @@ startup:
 
 **Critical:** on Unix, use `-sTCP:LISTEN` with `lsof`. Without it, `lsof -ti :5170` returns every process that has port 5170 open — including the **test runner itself**, which holds client connections to the same port. Killing the test runner causes an abrupt "test host crashed" failure. The `-sTCP:LISTEN` filter restricts the result to processes in the `LISTEN` state, which is only the server.
 
-In both cases `AppLauncher` waits for the port to be bindable before `Dispose()` returns, so the caller can immediately start the next service on the same port without a race.
+In both cases `AppLauncher` waits up to 5 seconds for the port to be free (the stop command also gets at most 5 seconds). If the port is still taken then, `Dispose()` returns without an error and the next start reports `Port … is already in use`.
 
 ---
 

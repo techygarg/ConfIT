@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The run checks the CHANGELOG [Unreleased] for compatibility or behaviour notes and whether doc/upgrading.md has an entry for each.
+The run checks the unreleased section of the CHANGELOG for compatibility or behaviour notes and whether doc/upgrading.md has an entry for each.

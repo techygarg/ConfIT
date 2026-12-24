@@ -11,5 +11,5 @@ Currently, we will support with security updates.
 
 
 ## Reporting a Vulnerability
-If you come across a security issue in the code base, please raiase a bug with '**Security Issue | Heading of the issue**'.
-We will try to responsd in 48 hrs time frame.
+If you come across a security issue in the code base, please raise a bug with '**Security Issue | Heading of the issue**'.
+We will try to respond in 48 hrs time frame.

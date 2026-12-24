@@ -110,6 +110,7 @@ curl:
   curl -X 'POST' 'http://localhost:5170/api/user?source=import' -H 'Authorization: ***' -H 'Content-Type: application/json; charset=utf-8' --data-raw '{ "name": "alice", "email": "alice@example.com" }'
 ```
 
+- **A JSON body is printed as sent, indented over several lines**, and so is the text after `--data-raw`; the samples on this page are shortened to one line.
 - **It is the request as sent**: variables injected, `params` encoded into the URL, the base address resolved to an absolute URL, and the headers that actually went out (including content headers and the client's defaults).
 - **After a transport failure there is no response**: the block says `none — the request failed after N ms`, and the exception that reaches the test runner is the original one (`HttpRequestException`, `TaskCanceledException`, ...).
 - **A failure before any request is sent** (an undefined `{{variable}}`, an unknown matcher) prints no block, and neither do passing or skipped tests.
@@ -131,7 +132,7 @@ curl:
 
 ## Several failures in one run
 
-A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each [assertion](./matchers-and-patterns.md#assertions-assert), each `semantic` matcher, each `pattern`, then the body diff.
+A response can be wrong in more than one way. ConfIT checks everything and reports it together in a single failure, instead of stopping at the first problem. One failure is the message on its own. Several get a count and numbered entries, in this order: the status code, each header, each [assertion](./matchers-and-patterns.md#assertions-assert), `bodyText`, each `semantic` matcher, each `pattern`, the array failures, then the body diff; the [mock checks](#mock-checks-verify-and-strict) come last.
 
 ```
 4 verification failures:
@@ -248,7 +249,7 @@ The request did not complete within 500 ms (api.request.timeoutMs)
 
 The exception is a `TimeoutException`. With `retry`, a timed-out attempt counts as an attempt and is tried again while attempts remain. Without `timeoutMs`, the HTTP client's own timeout applies and surfaces as the `TaskCanceledException` it raises.
 
-📄 Pinned by: [`ConfIT.UnitTest/Server/Http/TestHttpClientTimeoutTests.cs`](../test/ConfIT.UnitTest/Server/Http/TestHttpClientTimeoutTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/Runner/Http/TestHttpClientTimeoutTests.cs`](../test/ConfIT.UnitTest/Runner/Http/TestHttpClientTimeoutTests.cs)
 
 ---
 
@@ -275,7 +276,7 @@ The tail is `closest stub: <the stub>`, `no stubs are registered`, or `no stub c
 - **They are checked once, after the last attempt**, so a retried test counts every attempt's calls.
 - **A call the server logs late.** The mock server records a call just after it answers, so a failing check is read again for a moment before it is reported; a stub the service stopped waiting for (a delayed response it gave up on) can't be verified.
 
-📄 Pinned by: [`ConfIT.UnitTest/Server/Mock/MockVerificationTests.cs`](../test/ConfIT.UnitTest/Server/Mock/MockVerificationTests.cs) and [`ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/Runner/Mock/MockVerificationTests.cs`](../test/ConfIT.UnitTest/Runner/Mock/MockVerificationTests.cs) and [`ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockVerificationPipelineTests.cs)
 
 ---
 
@@ -306,7 +307,7 @@ Hook and cleanup steps are tests too, so their failures read like test failures;
   'teardown' is a reserved key in 'users.yaml': it holds the file's teardown steps (step name -> step). A test cannot be named 'teardown'; rename it.
   ```
 
-📄 Pinned by: [`ConfIT.UnitTest/Util/SuiteHooksTests.cs`](../test/ConfIT.UnitTest/Util/SuiteHooksTests.cs), [`ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs`](../test/ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs) and [`ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/SuiteHooksTests.cs`](../test/ConfIT.UnitTest/SuiteHooksTests.cs), [`ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs`](../test/ConfIT.UnitTest/Pipeline/BootstrappedSuiteLifecycleTests.cs) and [`ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/TeardownPipelineTests.cs)
 
 ---
 
@@ -340,13 +341,13 @@ A stub's definition names the interaction and the stub it matches:
 | `'fault' cannot be combined with 'body' or 'bodyText'; a faulted call has no body` | a body on a faulted call |
 | `has both 'contentType' and a Content-Type header; use one` | two spellings of one header |
 
-📄 Pinned by: [`ConfIT.UnitTest/Util/ExecutionPlanTests.cs`](../test/ConfIT.UnitTest/Util/ExecutionPlanTests.cs), [`ConfIT.UnitTest/Server/Mock/MockStubResponseTests.cs`](../test/ConfIT.UnitTest/Server/Mock/MockStubResponseTests.cs) and [`ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs)
+📄 Pinned by: [`ConfIT.UnitTest/Runner/ExecutionPlanTests.cs`](../test/ConfIT.UnitTest/Runner/ExecutionPlanTests.cs), [`ConfIT.UnitTest/Runner/Mock/MockStubResponseTests.cs`](../test/ConfIT.UnitTest/Runner/Mock/MockStubResponseTests.cs) and [`ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs`](../test/ConfIT.UnitTest/Pipeline/MockFieldsPipelineTests.cs)
 
 ---
 
 ## What the Matcher Pipeline Means for Failures
 
-Before the diff runs, ConfIT applies any matchers you have configured. `semantic` and `ignore` remove their fields from both sides; `pattern` removes its fields from the response only, so leave them out of the expected body. This means:
+Before the diff runs, ConfIT applies any matchers you have configured. `semantic`, `ignore` and `assert` remove their fields from both sides; `pattern` removes its fields from the response only, so leave them out of the expected body. This means:
 
 - A field that **passes** its semantic or pattern check is removed before the diff and will not appear in the failure output — even if the values were technically different. That is the intended behaviour.
 - A field that **fails** its semantic or pattern check is reported on its own line, above the `Response body mismatch:` block, and is also left out of that block, so it appears once.
@@ -378,7 +379,7 @@ At the end of a suite run, `TestResultCollector` prints a grouped summary:
 ──────────────────────────────────────────────────────
 ```
 
-The table prints once when the suite finishes, grouped by the source file each test came from. Failed test names are highlighted. This lets you see at a glance which file has failures without scrolling through all the per-test output.
+The table prints once when the suite finishes, grouped by the source file each test came from. `dotnet test` shows it only from `--logger "console;verbosity=normal"` up; with the default `minimal` logger it is not printed. Failed test names are highlighted. This lets you see at a glance which file has failures without scrolling through all the per-test output.
 
 See [suite-setup.md](suite-setup.md) for how to wire up `TestResultCollector` in your fixture.
 
@@ -396,7 +397,7 @@ Expected: {"name": "alice", "status": "active"}
 
 These are printed before any matcher processing, so they reflect what the API actually returned and what your test definition says. Check here first before digging into individual field failures.
 
-**Enable mock server logs for component tests.** If a component test fails and the error looks like an unexpected response rather than a field mismatch, the mock may not have matched the incoming request. Set `EnableMockServerLogs = true` in `SuiteConfig` to see WireMock's incoming request log. This shows exactly what request arrived and why the mock responded the way it did.
+**Enable mock server logs for component tests.** If a component test fails and the error looks like an unexpected response rather than a field mismatch, the mock may not have matched the incoming request. Set `enableLogs: true` under `component.mock` in `suite.config.yaml` (the `EnableMockServerLogs` property of `SuiteConfig`, when you wire it by hand) to see WireMock's incoming request log. The log shows exactly what request arrived and why the mock responded the way it did. With `strict: true` on the test's `mock:` block an unmatched call also fails the test and names the closest stub.
 
 **`<missing>` usually means the API is not returning a field.** Verify the API response schema. Check the "Actual:" body above the failure to confirm the field is absent.
 

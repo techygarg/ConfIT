@@ -1,6 +1,6 @@
+using System.IO;
 using System.Net;
 using ConfIT.Model;
-using ConfIT.Reporting;
 using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
@@ -8,11 +8,29 @@ namespace ConfIT.Matching;
 /// <summary>
 ///     Runs every check one test makes on a response and returns what failed, so a single run reports everything
 ///     that is wrong instead of the first thing. The status code is checked first but never stops the checks that
-///     follow: then the headers, the assertions, the exact response text, then the body. Later checks (call verification) are added here, in
-///     report order.
+///     follow: then the headers, the assertions, the exact response text, then the body. The mock server's call
+///     failures are not here: <c>AttemptRunner</c> adds them after the response failures. <see cref="ValidateMatcher" />
+///     checks the matcher block before the request is sent.
 /// </summary>
 internal static class ResponseVerifier
 {
+    /// <summary>
+    ///     Every mistake a matcher block alone can show, checked before the request so it is reported once and never
+    ///     retried. The class that runs these rules says what is valid, so a new kind of matcher is added here and not in
+    ///     the pipeline.
+    /// </summary>
+    /// <exception cref="ArgumentException">a matcher, pattern or assertion is malformed or unknown</exception>
+    /// <exception cref="InvalidDataException">the mode or array order is not one that exists</exception>
+    internal static void ValidateMatcher(Matcher? matcher, IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        MatchSettings.From(matcher);                                   // throws for a bad mode or arrayOrder
+        SemanticMatcher.ValidateSpecs(matcher?.Semantic, customMatchers);
+        SemanticMatcher.ValidateSpecs(matcher?.Headers?.Semantic, customMatchers);
+        AssertionEvaluator.Validate(matcher?.Assert);
+        PatternRules.Validate(matcher?.Pattern, "matcher.pattern");
+        PatternRules.Validate(matcher?.Headers?.Pattern, "matcher.headers.pattern");
+    }
+
     /// <param name="actual">What the service answered.</param>
     /// <param name="expectedBody">
     ///     The expected body. Passed on its own, not read from <paramref name="expected" />, because it is the
@@ -37,12 +55,14 @@ internal static class ResponseVerifier
             failures.Add($"Status code: expected {Describe(expected.StatusCode)}, " +
                          $"but the response was {Describe(actual.StatusCode)}");
 
+        // A null value asserts that the header is absent, which the model's `Dictionary<string, string>` does not say.
         failures.AddRange(HeaderVerifier.Verify(
-            expected.Headers, expected.Matcher?.Headers, actual.Headers, customMatchers, isSecretHeader));
+            expected.Headers?.ToDictionary(header => header.Key, header => (string?)header.Value),
+            expected.Matcher?.Headers, actual.Headers, customMatchers, isSecretHeader));
 
         if (expected.Matcher?.Assert is { Count: > 0 } rules)
             failures.AddRange(AssertionEvaluator.Evaluate(
-                rules, ResponseDocument.Create(actual.StatusCode, actual.Body.DeepClone(), actual.Headers, actual.BodyText),
+                rules, ResponseDocument.Create(actual with { Body = actual.Body.DeepClone() }),
                 isSecretHeader));
 
         if (expected.BodyText is not null && actual.BodyText != expected.BodyText)
@@ -57,9 +77,7 @@ internal static class ResponseVerifier
 
     // The raw text is shown JSON-escaped, so whitespace and line endings, which count, are visible.
     private static string BodyTextMismatch(string expected, string actual) =>
-        $"{TestColor.Error("Response bodyText mismatch:")}\n\n" +
-        $"  {TestColor.Expected("expected:")} {Escaped(expected)}\n" +
-        $"  {TestColor.Actual("actual:")}   {Escaped(actual)}";
+        MismatchText.Titled("Response bodyText mismatch:", MismatchText.ExpectedActual(Escaped(expected), Escaped(actual)));
 
     private static string Escaped(string text)
     {
@@ -71,6 +89,3 @@ internal static class ResponseVerifier
     private static string Describe(int statusCode) =>
         Enum.IsDefined(typeof(HttpStatusCode), statusCode) ? $"{statusCode} ({(HttpStatusCode)statusCode})" : $"{statusCode}";
 }
-
-/// <summary>The parts of a service's answer that are verified.</summary>
-internal sealed record ActualResponse(int StatusCode, JToken Body, ResponseHeaders Headers, string BodyText);

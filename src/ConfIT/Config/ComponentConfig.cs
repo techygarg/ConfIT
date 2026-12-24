@@ -1,5 +1,4 @@
 using ConfIT.Config.AuthProvider;
-using ConfIT.Runner.Boot;
 
 namespace ConfIT.Config;
 

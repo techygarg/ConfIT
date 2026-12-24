@@ -9,7 +9,7 @@ namespace ConfIT.Reporting;
 ///     Console.IsOutputRedirected is intentionally NOT checked — dotnet test
 ///     always redirects stdout through its pipe even when running in a real TTY.
 /// </summary>
-public static class TestColor
+internal static class TestColor
 {
     private static readonly bool Enabled =
         string.IsNullOrEmpty(Environment.GetEnvironmentVariable("NO_COLOR")) &&

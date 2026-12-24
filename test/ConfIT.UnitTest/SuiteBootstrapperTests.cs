@@ -1,4 +1,3 @@
-using ConfIT.Config;
 using static ConfIT.UnitTest.Config.ConfigTestHelper;
 
 namespace ConfIT.UnitTest;

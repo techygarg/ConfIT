@@ -1,9 +1,8 @@
-using ConfIT.Reader;
-using ConfIT.Reporting;
+using ConfIT.Model;
 
 namespace ConfIT.Matching;
 
-public static class DeltaFormatter
+internal static class DeltaFormatter
 {
     public static string Format(JToken delta)
     {
@@ -18,7 +17,7 @@ public static class DeltaFormatter
 
         return lines.Count == 0
             ? string.Empty
-            : TestColor.Error("Response body mismatch:") + "\n\n" + string.Join("\n\n", lines);
+            : MismatchText.Body(string.Join("\n\n", lines));
     }
 
     private static void Walk(JToken node, string path, List<string> lines)
@@ -63,18 +62,17 @@ public static class DeltaFormatter
                 break;
             case 1: // field in expected, not in actual → [expectedVal]
                 expected = FormatValue(arr[0]);
-                actual = TestColor.Subtle("<missing>");
+                actual = MismatchText.Sentinel("<missing>");
                 break;
             case 3: // field in actual, not in expected → [actualVal, 0, 0]
                 actual = FormatValue(arr[0]);
-                expected = TestColor.Subtle("<absent>");
+                expected = MismatchText.Sentinel("<absent>");
                 break;
             default:
                 return;
         }
 
-        lines.Add(
-            $"{TestColor.Emphasis(path)}\n  {TestColor.Expected("expected:")} {expected}\n  {TestColor.Actual("actual:")}   {actual}");
+        lines.Add(MismatchText.Field(path, expected, actual));
     }
 
     private static string FormatValue(JToken value)

@@ -1,0 +1,310 @@
+abstract class ConfIT.BaseTest : System.IDisposable
+  protected ConfIT.Config.SuiteConfig Config { get; }
+  protected System.Boolean ShouldSkipTheTest(System.String testName, ConfIT.Model.TestCase testCase)
+  protected System.Void Log(Newtonsoft.Json.Linq.JToken actualBody, Newtonsoft.Json.Linq.JToken expectedBody, ConfIT.Model.TestCase test)
+  protected ctor(ConfIT.Runner.Http.TestHttpClient httpClient, ConfIT.Config.SuiteConfig config, ConfIT.Contract.ITestProcessorFactory factory, ConfIT.Contract.ITestOutputLogger testOutputLogger, ConfIT.TestFilter filter, ConfIT.Reporting.TestResultCollector resultCollector = null)
+  protected ctor(ConfIT.TestSuiteContext context, ConfIT.Contract.ITestOutputLogger logger = null)
+  protected readonly ConfIT.Contract.ITestOutputLogger TestOutputLogger
+  protected readonly ConfIT.Contract.ITestProcessorFactory Factory
+  protected readonly ConfIT.Runner.Http.TestHttpClient HttpClient
+  protected readonly ConfIT.Runner.Mock.HttpMockServer HttpMockServer
+  protected readonly ConfIT.TestFilter Filter
+  protected virtual System.Threading.Tasks.Task Execute(System.String testName, ConfIT.Model.TestCase testCase, System.String sourceFile = null)
+  protected virtual System.Threading.Tasks.Task Execute(System.String testName, Newtonsoft.Json.Linq.JToken test, System.String sourceFile = null)
+  protected virtual System.Void Log(System.String msg)
+  protected virtual System.Void SaveApiResponse(System.String apiResponseFolder, System.String testName, Newtonsoft.Json.Linq.JToken response)
+  protected virtual System.Void Verify(System.Net.Http.HttpResponseMessage response, Newtonsoft.Json.Linq.JToken actualResponseBody, Newtonsoft.Json.Linq.JToken expectedResponseBody, ConfIT.Model.TestApi testApi)
+  public virtual System.Void Dispose()
+sealed class ConfIT.BootstrappedSuite : System.IDisposable
+  public ConfIT.TestSuiteContext Context { get; }
+  public System.IServiceProvider Services { get; }
+  public System.Void Dispose()
+sealed class ConfIT.ConfITAssertionException : System.Exception, System.Runtime.Serialization.ISerializable
+  public System.Collections.Generic.IReadOnlyList<System.String> Failures { get; }
+  public ctor(System.Collections.Generic.IReadOnlyList<System.String> failures)
+sealed class ConfIT.Config.ApiConfig
+  public System.String Url { get; set; }
+  public ctor()
+sealed class ConfIT.Config.AuthProvider.AuthConfig
+  public System.String ClientId { get; set; }
+  public System.String ClientSecret { get; set; }
+  public System.String HeaderKey { get; set; }
+  public System.String Scope { get; set; }
+  public System.String Token { get; set; }
+  public System.String TokenUrl { get; set; }
+  public System.String Type { get; set; }
+  public System.String Value { get; set; }
+  public ctor()
+sealed class ConfIT.Config.ComponentConfig
+  public ConfIT.Config.ApiConfig Api { get; set; }
+  public ConfIT.Config.AuthProvider.AuthConfig Auth { get; set; }
+  public ConfIT.Config.FilterConfig Filter { get; set; }
+  public ConfIT.Config.FolderConfig Folders { get; set; }
+  public ConfIT.Config.HooksConfig Hooks { get; set; }
+  public ConfIT.Config.MatcherConfig Matcher { get; set; }
+  public ConfIT.Config.MockConfig Mock { get; set; }
+  public ConfIT.Config.StartupConfig Startup { get; set; }
+  public System.Collections.Generic.List<System.String> RedactHeaders { get; set; }
+  public ctor()
+sealed class ConfIT.Config.FilterConfig
+  public System.String EnvVariable { get; set; }
+  public System.String Strategy { get; set; }
+  public ctor()
+sealed class ConfIT.Config.FolderConfig
+  public System.String RequestBody { get; set; }
+  public System.String Response { get; set; }
+  public System.String ResponseBody { get; set; }
+  public ctor()
+sealed class ConfIT.Config.HooksConfig
+  public System.String Setup { get; set; }
+  public System.String Teardown { get; set; }
+  public ctor()
+sealed class ConfIT.Config.IntegrationConfig
+  public ConfIT.Config.ApiConfig Api { get; set; }
+  public ConfIT.Config.AuthProvider.AuthConfig Auth { get; set; }
+  public ConfIT.Config.FilterConfig Filter { get; set; }
+  public ConfIT.Config.FolderConfig Folders { get; set; }
+  public ConfIT.Config.HooksConfig Hooks { get; set; }
+  public ConfIT.Config.MatcherConfig Matcher { get; set; }
+  public System.Collections.Generic.List<System.String> RedactHeaders { get; set; }
+  public ctor()
+sealed class ConfIT.Config.MatcherConfig
+  public System.String ArrayOrder { get; set; }
+  public System.String Mode { get; set; }
+  public ctor()
+sealed class ConfIT.Config.MockConfig
+  public System.Boolean EnableLogs { get; set; }
+  public System.String Url { get; set; }
+  public ctor()
+sealed class ConfIT.Config.StartupConfig
+  public ConfIT.Runner.Boot.ReadinessConfig Readiness { get; set; }
+  public System.Boolean IsCommand { get; }
+  public System.Boolean IsInProcess { get; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Env { get; set; }
+  public System.String Command { get; set; }
+  public System.String Mode { get; set; }
+  public System.String Settings { get; set; }
+  public System.String StopCommand { get; set; }
+  public const System.String CommandMode
+  public const System.String InProcessMode
+  public ctor()
+class ConfIT.Config.SuiteConfig
+  public System.Boolean EnableMockServerLogs { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> CustomMatchers { get; set; }
+  public System.Collections.Generic.List<System.String> RedactHeaders { get; set; }
+  public System.String ApiResponseFolder { get; set; }
+  public System.String ApiServerUrl { get; set; }
+  public System.String MatcherArrayOrder { get; set; }
+  public System.String MatcherMode { get; set; }
+  public System.String MockServerUrl { get; set; }
+  public System.String RequestBodyFolder { get; set; }
+  public System.String ResponseBodyFolder { get; set; }
+  public ctor()
+static class ConfIT.Config.SuiteConfiguration
+  public static ConfIT.Config.ComponentConfig LoadComponent(System.String filePath)
+  public static ConfIT.Config.IntegrationConfig LoadIntegration(System.String filePath, System.String environment = null)
+interface ConfIT.Contract.IAuthTokenProvider
+  public abstract System.String Token()
+  public virtual System.String HeaderKey()
+interface ConfIT.Contract.ITestOutputLogger
+  public abstract System.Void Log(System.String msg)
+interface ConfIT.Contract.ITestProcessor
+  public abstract System.Void After(ConfIT.Model.TestApi testApi, Newtonsoft.Json.Linq.JToken actualResponse)
+  public abstract System.Void Before(ConfIT.Model.TestApi testApi)
+interface ConfIT.Contract.ITestProcessorFactory
+  public abstract ConfIT.Contract.ITestProcessor GetTestProcessor(System.String testName)
+static class ConfIT.Extension.JTokenExtensions
+  public static ConfIT.Model.TestCase ToTestCase(Newtonsoft.Json.Linq.JToken jToken, System.String requestFolder, System.String responseFolder)
+static class ConfIT.Extension.StringExtensions
+  public static Newtonsoft.Json.Linq.JToken ReadJsonResponse(System.String testName, System.String responseFolderPath)
+static class ConfIT.Extension.SuiteConfigurationExtensions
+  public static ConfIT.Config.SuiteConfig ToSuiteConfig(ConfIT.Config.ComponentConfig config)
+  public static ConfIT.Config.SuiteConfig ToSuiteConfig(ConfIT.Config.IntegrationConfig config)
+  public static ConfIT.Contract.IAuthTokenProvider ToAuthTokenProvider(ConfIT.Config.ComponentConfig config)
+  public static ConfIT.Contract.IAuthTokenProvider ToAuthTokenProvider(ConfIT.Config.IntegrationConfig config)
+  public static ConfIT.Runner.Boot.AppLauncherConfig ToAppLauncherConfig(ConfIT.Config.ComponentConfig config)
+  public static ConfIT.TestFilter ToTestFilter(ConfIT.Config.ComponentConfig config)
+  public static ConfIT.TestFilter ToTestFilter(ConfIT.Config.IntegrationConfig config)
+sealed class ConfIT.Matching.MatchResult : System.IEquatable<ConfIT.Matching.MatchResult>
+  public System.Boolean Equals(ConfIT.Matching.MatchResult other)
+  public System.Boolean Passed { get; init; }
+  public System.Collections.Generic.IReadOnlyList<System.String> Failures { get; init; }
+  public System.String Description { get; init; }
+  public ctor(System.Boolean Passed, System.String Description)
+  public static ConfIT.Matching.MatchResult Ok { get; }
+  public virtual System.Int32 GetHashCode()
+static class ConfIT.Matching.ResultMatcher
+  public static ConfIT.Matching.MatchResult MatchResponseBody(Newtonsoft.Json.Linq.JToken actualResponse, Newtonsoft.Json.Linq.JToken expectedResponse, ConfIT.Model.Matcher matcher, System.Collections.Generic.IReadOnlyDictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers = null)
+sealed class ConfIT.Matching.SemanticMatcherFunc : System.MulticastDelegate, System.ICloneable, System.Runtime.Serialization.ISerializable
+  public ctor(System.Object object, System.IntPtr method)
+  public virtual System.IAsyncResult BeginInvoke(Newtonsoft.Json.Linq.JToken value, System.String parameter, System.AsyncCallback callback, System.Object object)
+  public virtual System.String EndInvoke(System.IAsyncResult result)
+  public virtual System.String Invoke(Newtonsoft.Json.Linq.JToken value, System.String parameter)
+abstract class ConfIT.Model.ApiInteraction
+  protected ctor()
+  public ConfIT.Model.HttpTestRequest Request { get; set; }
+  public ConfIT.Model.HttpTestResponse Response { get; set; }
+class ConfIT.Model.AssertRule
+  public System.Boolean Each { get; set; }
+  public System.Collections.Generic.IDictionary<System.String, Newtonsoft.Json.Linq.JToken> Operators { get; set; }
+  public System.String Path { get; set; }
+  public ctor()
+class ConfIT.Model.CallVerification
+  public Newtonsoft.Json.Linq.JToken Body { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Headers { get; set; }
+  public System.Nullable<System.Int32> Count { get; set; }
+  public System.Nullable<System.Int32> Max { get; set; }
+  public System.Nullable<System.Int32> Min { get; set; }
+  public ctor()
+class ConfIT.Model.GraphqlRequest
+  public Newtonsoft.Json.Linq.JToken Variables { get; set; }
+  public System.String OperationName { get; set; }
+  public System.String Query { get; set; }
+  public System.String QueryFromFile { get; set; }
+  public ctor()
+class ConfIT.Model.HeaderMatcher
+  public System.Collections.Generic.Dictionary<System.String, System.String> Pattern { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Semantic { get; set; }
+  public ctor()
+abstract class ConfIT.Model.HttpPayload
+  protected ctor()
+  public Newtonsoft.Json.Linq.JToken Body { get; set; }
+  public Newtonsoft.Json.Linq.JToken Override { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Headers { get; set; }
+  public System.String BodyFromFile { get; set; }
+class ConfIT.Model.HttpTestRequest : ConfIT.Model.HttpPayload
+  public ConfIT.Model.GraphqlRequest Graphql { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Params { get; set; }
+  public System.Nullable<System.Int32> TimeoutMs { get; set; }
+  public System.String Method { get; set; }
+  public System.String Path { get; set; }
+  public ctor()
+class ConfIT.Model.HttpTestResponse : ConfIT.Model.HttpPayload
+  public ConfIT.Model.Matcher Matcher { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Extract { get; set; }
+  public System.Int32 StatusCode { get; set; }
+  public System.Nullable<System.Int32> DelayMs { get; set; }
+  public System.String BodyText { get; set; }
+  public System.String ContentType { get; set; }
+  public System.String Fault { get; set; }
+  public ctor()
+class ConfIT.Model.Matcher
+  public ConfIT.Model.HeaderMatcher Headers { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Pattern { get; set; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Semantic { get; set; }
+  public System.Collections.Generic.List<ConfIT.Model.AssertRule> Assert { get; set; }
+  public System.Collections.Generic.List<System.String> Ignore { get; set; }
+  public System.String ArrayOrder { get; set; }
+  public System.String Mode { get; set; }
+  public ctor()
+class ConfIT.Model.MockInteraction : ConfIT.Model.ApiInteraction
+  public ConfIT.Model.CallVerification Verify { get; set; }
+  public System.Collections.Generic.List<ConfIT.Model.HttpTestResponse> Responses { get; set; }
+  public ctor()
+class ConfIT.Model.RetryPolicy
+  public System.Nullable<System.Int32> Attempts { get; set; }
+  public System.Nullable<System.Int32> IntervalMs { get; set; }
+  public ctor()
+class ConfIT.Model.TestApi : ConfIT.Model.ApiInteraction
+  public ConfIT.Model.RetryPolicy Retry { get; set; }
+  public System.Nullable<System.Int32> DelayAfterMs { get; set; }
+  public System.Nullable<System.Int32> DelayBeforeMs { get; set; }
+  public ctor()
+class ConfIT.Model.TestCase
+  public ConfIT.Model.TestApi Api { get; set; }
+  public ConfIT.Model.TestMock Mock { get; set; }
+  public Newtonsoft.Json.Linq.JObject Vars { get; set; }
+  public System.Boolean Teardown { get; set; }
+  public System.Collections.Generic.List<System.String> Depends { get; set; }
+  public System.Collections.Generic.List<System.String> Tags { get; set; }
+  public System.Collections.Generic.List<System.String> TeardownFor { get; set; }
+  public ctor()
+class ConfIT.Model.TestMock
+  public System.Boolean Strict { get; set; }
+  public System.Collections.Generic.List<ConfIT.Model.MockInteraction> Interactions { get; set; }
+  public ctor()
+static class ConfIT.Reader.TestReader
+  public static System.Collections.Generic.IEnumerable<System.Object[]> GetTestsForAFile(System.String testFolderName, System.String fileName)
+  public static System.Collections.Generic.IEnumerable<System.Object[]> GetTestsForAFolder(System.String testFolderName)
+sealed class ConfIT.Reporting.TestResultCollector : System.IDisposable
+  public System.Void Dispose()
+  public System.Void Record(System.String name, ConfIT.TestRunStatus status, System.Nullable<System.TimeSpan> duration = null, System.String sourceFile = null, System.String reason = null)
+  public ctor()
+sealed class ConfIT.Runner.Boot.AppLauncher : System.IDisposable
+  public System.Collections.Generic.IReadOnlyList<System.String> RecentOutput { get; }
+  public System.Void Dispose()
+  public static ConfIT.Runner.Boot.AppLauncher Start(ConfIT.Runner.Boot.AppLauncherConfig config)
+  public static ConfIT.Runner.Boot.AppLauncher Start(System.String command, System.String readinessUrl, System.Int32 timeoutSeconds = 30)
+sealed class ConfIT.Runner.Boot.AppLauncherConfig
+  public ConfIT.Runner.Boot.ReadinessConfig Readiness { get; init; }
+  public System.Collections.Generic.Dictionary<System.String, System.String> Env { get; init; }
+  public System.Int32 GracePeriodSeconds { get; init; }
+  public System.String Command { get; init; }
+  public System.String StopCommand { get; init; }
+  public ctor()
+sealed class ConfIT.Runner.Boot.AppLauncherException : System.Exception, System.Runtime.Serialization.ISerializable
+  public ctor(System.String message)
+sealed class ConfIT.Runner.Boot.ReadinessConfig
+  public System.Int32 IntervalMs { get; init; }
+  public System.Int32 TimeoutSeconds { get; init; }
+  public System.Nullable<System.Int32> Port { get; init; }
+  public System.String Url { get; init; }
+  public ctor()
+class ConfIT.Runner.Http.TestHttpClient : System.IDisposable
+  public System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> Execute(ConfIT.Model.TestApi testApi)
+  public System.Void Dispose()
+  public ctor(System.Net.Http.HttpClient client, ConfIT.Contract.IAuthTokenProvider tokenProvider = null)
+  public static ConfIT.Runner.Http.TestHttpClient Create(System.String serverUrl, ConfIT.Contract.IAuthTokenProvider authTokenProvider)
+class ConfIT.Runner.Http.TestSuiteInitializer<TProgram> : System.IDisposable
+  public ConfIT.Runner.Http.TestHttpClient TestHttpClient { get; }
+  public Microsoft.AspNetCore.TestHost.TestServer TestServer { get; }
+  public System.IServiceProvider Services { get; }
+  public System.Void Dispose()
+  public ctor(System.String settingsFile, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection> configureServices = null, ConfIT.Contract.IAuthTokenProvider authTokenProvider = null)
+class ConfIT.Runner.Mock.HttpMockServer : System.IDisposable
+  public System.Void Dispose()
+  public System.Void Initialize(ConfIT.Model.TestMock mock)
+  public ctor(System.String url, System.Boolean enableLogs)
+static class ConfIT.SuiteBootstrapper
+  public static ConfIT.BootstrappedSuite ForCommand(System.String configFile, System.Collections.Generic.Dictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers = null)
+  public static ConfIT.BootstrappedSuite ForComponent<TStartup>(System.String configFile, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection> configureServices = null, System.Action<System.IServiceProvider> onStarted = null, System.Collections.Generic.Dictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers = null)
+  public static ConfIT.BootstrappedSuite ForIntegration(System.String configFile, System.String environment = null, System.Collections.Generic.Dictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers = null)
+sealed class ConfIT.TestDependencyStore
+  public System.Nullable<System.ValueTuple<System.String, ConfIT.TestRunStatus>> CheckPrerequisites(System.Collections.Generic.List<System.String> depends)
+  public System.Void RecordStatus(System.String testName, ConfIT.TestRunStatus status)
+  public ctor()
+  public static readonly ConfIT.TestDependencyStore Instance
+class ConfIT.TestFilter
+  public System.Collections.Generic.IReadOnlyList<System.String> Tags { get; init; }
+  public System.Collections.Generic.IReadOnlyList<System.String> TestNames { get; init; }
+  public ctor()
+  public static ConfIT.TestFilter CreateForTags(System.String tags)
+  public static ConfIT.TestFilter CreateForTagsFromEnvVariable(System.String tagKey)
+  public static ConfIT.TestFilter CreateForTests(System.String testNames)
+  public static ConfIT.TestFilter CreateForTestsFromEnvVariable(System.String testNamesKey)
+enum ConfIT.TestRunStatus : System.IComparable, System.IConvertible, System.IFormattable, System.ISpanFormattable
+  public const ConfIT.TestRunStatus Failed
+  public const ConfIT.TestRunStatus Passed
+  public const ConfIT.TestRunStatus Skipped
+sealed class ConfIT.TestSuiteContext : System.IEquatable<ConfIT.TestSuiteContext>
+  public ConfIT.Config.SuiteConfig Config { get; init; }
+  public ConfIT.Contract.ITestProcessorFactory ProcessorFactory { get; init; }
+  public ConfIT.Reporting.TestResultCollector ResultCollector { get; init; }
+  public ConfIT.Runner.Http.TestHttpClient HttpClient { get; init; }
+  public ConfIT.TestFilter Filter { get; init; }
+  public ctor(ConfIT.Runner.Http.TestHttpClient HttpClient, ConfIT.Config.SuiteConfig Config, ConfIT.Contract.ITestProcessorFactory ProcessorFactory = null, ConfIT.TestFilter Filter = null, ConfIT.Reporting.TestResultCollector ResultCollector = null)
+class ConfIT.Variable.Exception.AmbiguousVariableException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
+  public ctor(System.String varName, System.Collections.Generic.IEnumerable<System.String> testNames)
+sealed class ConfIT.Variable.Exception.InvalidGeneratorException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
+class ConfIT.Variable.Exception.UndefinedVariableException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
+  public static ConfIT.Variable.Exception.UndefinedVariableException ForEnvironmentVariable(System.String envVar)
+  public static ConfIT.Variable.Exception.UndefinedVariableException ForFullPrefix(System.String testName, System.String varName)
+  public static ConfIT.Variable.Exception.UndefinedVariableException ForShortName(System.String varName)
+class ConfIT.Variable.Exception.VariableCollisionException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
+  public ctor(System.String testName, System.String varName)
+sealed class ConfIT.Variable.VariableStore
+  public Newtonsoft.Json.Linq.JToken Resolve(System.String testName, System.String varName)
+  public Newtonsoft.Json.Linq.JToken Resolve(System.String varName)
+  public System.Void Set(System.String testName, System.String varName, Newtonsoft.Json.Linq.JToken value)
+  public ctor()
+  public static readonly ConfIT.Variable.VariableStore Instance

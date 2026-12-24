@@ -1,4 +1,5 @@
 using System.IO;
+using ConfIT.Model;
 using Newtonsoft.Json;
 
 namespace ConfIT.Reader;
@@ -32,7 +33,7 @@ internal static class HookFile
                     $"'{configKey}' file '{path}': step '{name}' needs an 'api' block, like a test");
 
             if (asTeardown)
-                step["$teardown"] = true;
+                step[TestCase.TeardownKey] = true;
         }
 
         TestReader.ValidateSteps(steps, fullPath);

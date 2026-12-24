@@ -37,6 +37,26 @@ CreateUser_Healthy:
             isValid: true
         verify:
           count: 1
+      - request:
+          method: GET
+          path: /api/demo
+          params:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
+      - request:
+          method: POST
+          path: /api/demo
+          body:
+            email: "{{email}}"
+        response:
+          statusCode: 200
+          body: *valid_body
+        verify:
+          count: 1
   api:
     request:
       method: POST

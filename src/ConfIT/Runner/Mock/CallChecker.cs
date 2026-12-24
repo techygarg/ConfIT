@@ -8,8 +8,9 @@ using WireMock.Matchers;
 namespace ConfIT.Runner.Mock;
 
 /// <summary>
-///     Judges what the mock server recorded against what a test declared: the definition rules for <c>verify</c>, which
-///     calls a <c>verify</c> counts, and the failure text for a wrong count or an unmatched request.
+///     The rules and the wording of <c>verify</c>: what a definition may ask for, which logged calls a <c>verify</c>
+///     counts, and the failure text for a wrong count or an unmatched request. <see cref="MockCallVerifier" /> decides
+///     when the log can be trusted.
 /// </summary>
 internal static class CallChecker
 {
@@ -37,7 +38,7 @@ internal static class CallChecker
 
     /// <summary>Whether a call that matched the stub also carries the body and headers the verification narrows to.</summary>
     internal static bool IsCounted(CallVerification verify, ILogEntry entry) =>
-        BodyMatches(verify.Body, entry.RequestMessage) && HeadersMatch(verify.Headers, entry.RequestMessage);
+        BodyMatches(verify.Body, entry.RequestMessage!) && HeadersMatch(verify.Headers, entry.RequestMessage!);   // WireMock logs every entry with the request it received
 
     private static bool BodyMatches(JToken? body, IRequestMessage request)
     {
@@ -91,7 +92,7 @@ internal static class CallChecker
     /// <summary>One failure per distinct unmatched request, with how many times it was made and the closest stub.</summary>
     internal static IReadOnlyList<string> UnmatchedFailures(IEnumerable<ILogEntry> unmatched, IReadOnlyList<MockStub> stubs) =>
         unmatched
-            .GroupBy(entry => Describe(entry.RequestMessage))
+            .GroupBy(entry => Describe(entry.RequestMessage!))   // as above: a logged entry always has its request
             .Select(group =>
             {
                 var calls = group.Count();

@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using ConfIT.Reader;
+using ConfIT.Model;
 using Newtonsoft.Json;
 
 namespace ConfIT.Matching;

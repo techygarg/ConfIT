@@ -28,7 +28,7 @@ You own a page's **id** in this file; `confit-website` owns the rest of it (cate
 
 **Owned by `confit-website`.** Do not edit the cards: when a page gained a capability that changes the pitch, write the request (the capability, the card it would earn, why) in `tmp/handoff/website-requests.md`. The text below is the standard `confit-website` applies.
 
-- The cards are the pitch, not the feature list: three or four of them, each a title and one or two sentences. They change only when the *pitch* changes (for example, "Rich Matchers & Data Flow" lists `ignore`, `pattern` and `semantic` today; assertion expressions, header checks and mock verification would make it undersell the library).
+- The cards are the pitch, not the feature list: four rows today (the same test file at both levels, mocks that check how they were called, assertions on what changes, retry for work that settles later), each a title, one or two sentences and an excerpt read from an example file at build time. They change only when the *pitch* changes (a capability a reader would choose ConfIT for, such as retry, that no row mentions).
 - Changing the cards needs approval (it is the public face). When you propose a change, give the old and the new text side by side and say which capability earned it.
 - Keep the markup pattern already in the file (the `<span className={styles.inlineCode}>` for code words); add an icon only if there is one that fits, otherwise reuse.
 
@@ -54,7 +54,7 @@ Replacing `doc-strategy.md` needs approval, once.
 
 ## Upgrade notes (doc/upgrading.md)
 
-Not an entry point in the layout sense, but the reader who matters most to the entry points is the one upgrading. Link it from the README's "Operations and Extension" table and from the NuGet readme's footer once it exists.
+Not an entry point in the layout sense, but the reader who matters most to the entry points is the one upgrading. It is linked from the README's "Operations and Extension" table and from the NuGet readme's footer; keep both links.
 
 ## Order of work
 

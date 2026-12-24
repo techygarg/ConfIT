@@ -50,8 +50,10 @@ Two questions settle it:
      AppLauncher** (`SuiteBootstrapper.ForCommand`). ConfIT runs a shell command, waits for a
      readiness probe, and speaks only HTTP.
 
-Both component modes can stub outbound dependencies with WireMock. Integration suites cannot —
-a `mock:` block there is an error.
+Both component modes can stub outbound dependencies with WireMock. Integration suites cannot: a
+test's stubs are ignored there, and one that uses `verify` or `mock.strict` fails.
+`tools/check-testcases.py` warns about a `mock:` block in an integration suite, and reports `verify` or
+`mock.strict` there as an error.
 
 When the user wants both a fast inner loop and a real-environment check, that is two projects,
 not one suite. The test definitions are largely portable between them minus the `mock:` blocks.
@@ -98,8 +100,8 @@ content that will not make sense in another project.
   `TestSuiteContext Context`, and disposes the suite — disposal prints the summary and shuts
   infrastructure down.
 - A test class deriving from `BaseTest` with `IClassFixture<TestSuiteFixture>`, and a `[Theory]`
-  fed by `[MemberData]` → `TestReader.GetTestsForAFolder`. That is ConfIT's only discovery
-  mechanism.
+  fed by `[MemberData]` → `TestReader.GetTestsForAFolder` (`GetTestsForAFile` reads one file).
+  `TestReader` is ConfIT's only discovery mechanism.
 - Every file read at runtime reaches the build output directory. The ConfIT package's build targets
   copy `suite.config.yaml` and everything under `TestCase/` (`.yaml`, `.yml`, `.json`, `.graphql`)
   with no project-file entry; a `ProjectReference` setup imports `ConfIT.targets` explicitly. Other

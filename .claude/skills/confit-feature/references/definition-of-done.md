@@ -23,7 +23,7 @@ From the repository root, over everything the feature changed (committed, modifi
 base=$(git merge-base HEAD main)                      # or the commit before the feature
 { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u > /tmp/feature-files.txt
 check() { if grep -Eq "$2" /tmp/feature-files.txt; then echo "TOUCHED      $1"; else echo "not touched  $1"; fi; }
-check "pipeline (BaseTest, ExecutionPlan)"  '^src/ConfIT/(BaseTest\.cs|Runner/ExecutionPlan\.cs)'
+check "pipeline (BaseTest, TestPipeline, AttemptRunner, Runner/*.cs)"  '^src/ConfIT/((BaseTest|TestPipeline|AttemptRunner)\.cs|Runner/[^/]+\.cs)'
 check "model"                               '^src/ConfIT/Model/'
 check "reader / hydration"                  '^src/ConfIT/Reader/'
 check "variables"                           '^src/ConfIT/Variable/'
@@ -55,7 +55,7 @@ check ".lattice spec and context"           '^\.lattice/(requirements|context)/'
 
 ## The commit
 
-One commit per feature, only when the user asks: `type(scope): summary [ID]` (`feat`, `fix`, `fix!` for a break), a body that says why and what and the compatibility notes, and the attribution lines the session asks for. Example subject: `fix(deps)!: drop FluentAssertions; report every verification failure [FIX-003]`.
+One commit per feature, only when the user asks: `type(scope): summary [ID]` (`feat`, `fix`, `fix!` for a break), a body that says why and what and the compatibility notes, and no attribution lines (the owner's rule). Example subject: `fix(deps)!: drop FluentAssertions; report every verification failure [FIX-003]`.
 
 ## The report
 

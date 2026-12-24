@@ -73,10 +73,16 @@ has platform-specific forms, and `<root>/example/User.ComponentTests.AppLauncher
 shows one in place. `AppLauncher` verifies the port is free before starting, so this surfaces at
 startup rather than mid-run.
 
+`mock.url … is in use` is a different cause: two test classes share the `mock.url` and run in
+parallel. Put them in one xUnit collection, and call `base.Dispose()` in any `Dispose` override
+(`<root>/doc/suite-setup.md`, "Several test classes in one run").
+
 ### The suite summary never prints
 
 The fixture is not disposing `BootstrappedSuite`. `Dispose()` prints the summary and then shuts
-infrastructure down — a fixture that swallows it loses both.
+infrastructure down — a fixture that swallows it loses both. Or the logger hides it: `dotnet test`
+shows a test project's console output, the summary included, only from
+`--logger "console;verbosity=normal"` up.
 
 ---
 
@@ -92,15 +98,18 @@ configuration, usually selected by an environment variable the command sets.
 ### A test fails with an unexpected status and the mock looks correct
 
 WireMock returns `404` for any outbound request matching no stub, and the service then fails in
-its own way. Set `EnableMockServerLogs` on `SuiteConfig` to see what actually arrived, then
-compare against the interaction: method, path, and **every** declared query parameter and header
-must match exactly; body matching is structural. An interaction that over-specifies — a header
-the client does not send — never matches.
+its own way. Set `enableLogs: true` under `mock:` in `suite.config.yaml` to see what actually
+arrived, or add `mock.strict: true` to the test: it then fails naming the unmatched request and
+the closest stub. Compare against the interaction: method, path, and **every** declared query
+parameter and header must match exactly, and a stub's `body` must equal the call's body (text as
+written, names and values case-sensitive, key order aside). An interaction that over-specifies — a
+header the client does not send — never matches.
 
 ### Mock interactions are ignored entirely
 
 `mock.url` is missing from `suite.config.yaml`, so no mock server was created. In an integration
-suite this is by design — remove the `mock:` blocks from the test definitions.
+suite this is by design: the stubs are ignored there, and a test that uses `verify` or `mock.strict`
+fails, saying the suite has no mock server. Remove the `mock:` blocks from the test definitions.
 
 ---
 

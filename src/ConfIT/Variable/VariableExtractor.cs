@@ -3,7 +3,7 @@ using ConfIT.Model;
 
 namespace ConfIT.Variable;
 
-public static class VariableExtractor
+internal static class VariableExtractor
 {
     public static void Extract(
         string testName,
@@ -14,8 +14,7 @@ public static class VariableExtractor
     {
         if (extractSpec is not { Count: > 0 }) return;
 
-        var unified = ResponseDocument.Create(
-            (int)response.StatusCode, actualBody, ResponseHeaders.From(response), ResponseBodyInfo.TextOf(actualBody));
+        var unified = ResponseDocument.Create(ActualResponse.From(response, actualBody));
 
         foreach (var (varName, path) in extractSpec)
         {
@@ -44,15 +43,9 @@ public static class VariableExtractor
         {
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException($"api.response.extract '{varName}' has no path; write one such as $.body.id");
-            try
-            {
-                _ = new JObject().SelectTokens(path).ToList();
-            }
-            catch (Newtonsoft.Json.JsonException exception)
-            {
+            if (JsonText.PathProblem(path) is { } problem)
                 throw new ArgumentException(
-                    $"api.response.extract '{varName}': '{path}' is not a valid JSONPath ({exception.Message})");
-            }
+                    $"api.response.extract '{varName}': '{path}' is not a valid JSONPath ({problem})");
         }
     }
 }

@@ -32,7 +32,7 @@ When the work needs something outside the left column, **stop and put it in the 
 Never judge the site from memory of the site. In order:
 
 1. **The checker** (`make website.check`) proves the mechanical part: the build, routes, search, links into the repository, images, numeric claims, page heads, and (with `--live`) the deployed site. Run it first and build on it.
-2. **The code and the docs** are the truth for what the site *says*: `doc/*.md` (what each page covers), `make docs.check` and `python3 .claude/skills/tools/check-docs.py --map` (the capabilities), `src/ConfIT/ConfIT.csproj` (package id, description, target frameworks), `CHANGELOG.md` (the latest release and `[Unreleased]`), `skills/*/SKILL.md` (the agent skills).
+2. **The code and the docs** are the truth for what the site *says*: `doc/*.md` (what each page covers), `make docs.check` and `python3 .claude/skills/tools/check-docs.py --map` (the capabilities), `src/ConfIT/ConfIT.csproj` (package id, description, target frameworks), `CHANGELOG.md` (the latest release and the unreleased section), `skills/*/SKILL.md` (the agent skills).
 3. **The built site** (`website/build/`, or a local `npm run serve`) is the truth for what a reader *sees*; the source is not. Read the built HTML of any page you change.
 4. **The live site** (`https://techygarg.github.io/ConfIT/`) is the truth for what is deployed.
 

@@ -1,6 +1,5 @@
 using System.IO;
 using ConfIT.Model;
-using ConfIT.Runner.Http;
 
 namespace ConfIT.Runner;
 
@@ -20,8 +19,8 @@ internal sealed record ExecutionPlan(
     internal static ExecutionPlan From(TestApi api, TimeSpan clientTimeout)
     {
         if (string.IsNullOrWhiteSpace(api.Request.Method))
-            throw new InvalidDataException("api.request.method is missing; use GET, PUT, PATCH, POST or DELETE");
-        TestHttpClient.HttpMethodOf(api.Request.Method);
+            throw new InvalidDataException($"api.request.method is missing; use {RequestMethod.Supported}");
+        RequestMethod.Parse(api.Request.Method);
 
         return new ExecutionPlan(
             ReadAttempts(api.Retry),

@@ -13,6 +13,7 @@ The site is Docusaurus (classic preset, Node 20). `doc/` is rendered **in place*
 | Hero | `src/pages/index.js` `HomepageHeader`, `src/components/HeroSheet` | the tagline (from the config), the sub-headline, the install line, the two buttons, and a real example test with its console output (read from `example/`, so a moved marker fails the build) | `README.md` and `doc/Package.Readme.md` opening, `ConfIT.csproj` `<Description>` | no (judge) |
 | Homepage rows | `src/components/HomepageFeatures/index.js` | the pitch in four rows, each a sentence beside a real excerpt of an example file (`src/lib/excerpt.js`) | the capability list (`check-docs.py --map`); the pitch changes only when the pitch does | no (judge) |
 | Homepage meta | `<Layout title description>` in `index.js` | the `<title>` and description search engines show | the same as the hero | the `<title>` and description exist |
+| How it runs | `src/components/HowItRuns/` | an SVG diagram of a test file flowing into an HTTP call and a response match, with the extract-and-inject loop back to the next test | the order a test runs in (`doc/test-execution-flow.md`) | no (judge) |
 | Story page | `src/pages/story.js` | "Why I built ConfIT": the author's account | the author; it is a personal page, not a spec | repo links, counts |
 | Creator note | `src/components/CreatorNote/` | a short pointer to the story | the story page | no |
 | NuGet downloads | `src/components/NugetDownloads/` | live download count from the NuGet search API; renders nothing if the call fails | nuget.org, package id from `ConfIT.csproj` | package id matches |
@@ -39,5 +40,5 @@ The site is Docusaurus (classic preset, Node 20). `doc/` is rendered **in place*
 
 - The site builds with `onBrokenLinks: 'throw'`: a broken link between pages fails the build. The rewriter's warning for a missing repository path does **not** fail it; the checker does.
 - Docusaurus gives a doc its meta description from the first paragraph unless the front matter sets one. A page whose first paragraph is a list or a code block gets a poor one: that is a docs fix (`description:` front matter), handed to `confit-docs`.
-- The homepage `<title>` is the site title alone today; a page title is `<page> | ConfIT`.
+- The homepage `<title>` is the tagline from the config (`index.js` passes it to `<Layout>`); a page title is `<page> | ConfIT`.
 - The site is English only, one version, no blog. Versioned docs and i18n are decisions, not drift.

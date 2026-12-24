@@ -28,7 +28,7 @@ For each one, open the named page and read the section. A matching word is not a
 - Don't ask all 14 about every key. A new matcher answers 1, 2, 4 and 13; a new lifecycle feature (hooks, retry) answers nearly all. Ask the questions the capability could plausibly touch, and write "n/a" with a reason for the rest.
 - Questions 5 to 10 are where gaps hide, because they need a second page to change. Check them first for any feature that adds behaviour (as opposed to a new vocabulary word).
 - Question 4 needs the real text. Search `src/` and `test/` for a fragment of the message (`grep -rn "Failed after" src test`), quote it, and note which test pins it.
-- Question 12 starts from the changelog: read `[Unreleased]`, not memory of what changed.
+- Question 12 starts from the changelog: read the unreleased section, not memory of what changed.
 
 ## Examples of gaps these questions find
 

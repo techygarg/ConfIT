@@ -98,7 +98,8 @@ Component-specific instincts:
   anchor rather than restating it.
 - A dependency that fails and then recovers is `responses:` (a list in call order, the last repeating); that the
   service really called it, and how often, is `verify:` (`count`, or `min`/`max`); a call the test did not declare
-  fails the test with `mock.strict: true`. All three run once, after the last attempt. See
+  fails the test with `mock.strict: true`. `verify` and `strict` are checked once, after the last attempt; a
+  `responses:` list moves on with every call and does not restart between attempts. See
   `User.ComponentTests/TestCase/15-mock-verification.yaml` and `doc/mock-interactions.md`.
 - A dependency that is slow, drops the line or answers in the wrong format is `delayMs`, `fault` (`emptyResponse` or
   `malformedChunk`) and `bodyText` + `contentType` on the stub's response, alone or inside `responses:`. Pair a delay
@@ -110,9 +111,13 @@ Component-specific instincts:
 python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
-Catches what ConfIT would otherwise raise at load time or on first failure: `depends:` naming an
-unknown or later test, unresolvable `{{variables}}`, unknown or malformed matcher names. It warns
-about a `2xx` other than `204` with no expected body — an omitted `body` expects an empty response.
+Errors are what ConfIT itself would reject: `depends:` naming an unknown or later test,
+`{{variables}}` that are never extracted, unknown or malformed matcher names, an impossible mock
+response or `verify`, an HTTP method ConfIT cannot send, a stub request with no method or path, and
+an invalid regular expression in `matcher.pattern`. Warnings are a key ConfIT does not read (with
+the nearest known name) and a `2xx` other than `204` with no expected body, since an omitted `body`
+expects an empty response. It reads YAML and folds case the way ConfIT does; the full list is in
+`<root>/doc/ai-skills.md`.
 After adding a file, `bash <root>/tools/verify-suite.sh <path to test project>` reports any test or
 fixture file that will not reach the output directory.
 

@@ -184,6 +184,18 @@ class ChangelogTests(unittest.TestCase):
         repo.write("doc/upgrading.md", "# Upgrading\n\n## `teardown` is reserved\n")
         self.assertEqual(repo.messages("changelog"), [])
 
+    def test_the_unreleased_section_is_found_by_its_heading_whatever_the_version(self):
+        for heading in ("## [4.0.0] \u2014 unreleased", "## [4.0.0] - Unreleased", "## [10.2.1] \u2013 UNRELEASED"):
+            with self.subTest(heading=heading):
+                repo = Repo().write("CHANGELOG.md", self.NOTE.replace("## [Unreleased]", heading))
+                self.assertTrue(any("doc/upgrading.md does not exist" in m for m in repo.messages("changelog", severity="error")))
+                repo.write("doc/upgrading.md", "# Upgrading\n")
+                self.assertTrue(any("no entry for" in m for m in repo.messages("changelog", severity="warning")))
+
+    def test_a_released_version_heading_is_not_the_unreleased_section(self):
+        repo = Repo().write("CHANGELOG.md", self.NOTE.replace("## [Unreleased]", "## [4.0.0] \u2014 2026-01-01"))
+        self.assertEqual(repo.messages("changelog"), [])
+
     def test_notes_in_released_sections_are_not_required(self):
         repo = Repo().write("CHANGELOG.md", "## [Unreleased]\n\n## [1.0.0]\n\n  **Compatibility:** old.\n")
         self.assertEqual(repo.messages("changelog"), [])

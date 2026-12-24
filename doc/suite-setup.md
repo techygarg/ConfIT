@@ -7,9 +7,9 @@ There are three ways to wire a ConfIT test suite, ordered from least to most cod
 - **Adapter chain** — call `SuiteConfiguration.Load*` and run the `.ToSuiteConfig()`, `.ToTestFilter()`, `.ToAuthTokenProvider()` adapters manually. Use when you need control the bootstrapper doesn't expose.
 - **Manual wiring** — construct `SuiteConfig`, `TestFilter`, and `TestSuiteInitializer` directly. Use for advanced scenarios or custom config sources.
 
-All three paths produce the same objects and work identically at runtime.
+All three give `BaseTest` the same kind of context, but only a bootstrapped suite runs `hooks:`; the other two ignore that block without an error.
 
-> **Learn from the examples.** Every capability in these docs is demonstrated by a test in [`example/User.ComponentTests`](../example/User.ComponentTests) and [`example/User.IntegrationTests`](../example/User.IntegrationTests), and CI runs all of them. They are the quickest way to see a feature in use, and a passing example is proof that the library does what it shows.
+> **Learn from the examples.** Most capabilities in these docs are demonstrated by a test in one of the three suites under [`example/`](../example) (component, AppLauncher and integration), and CI runs all of them. The C# extension points (custom matchers, processors, `BaseTest` overrides) are not. The examples are the quickest way to see a feature in use, and a passing example is proof that the library does what it shows.
 
 ---
 
@@ -148,7 +148,7 @@ Names ignore case. Bodies and URLs are printed as sent, so keep secrets in heade
 
 #### `${ENV_VAR}` interpolation
 
-Any scalar string value can reference an environment variable with `${VAR_NAME}`. Variables are resolved at load time. If a referenced variable is not set, `SuiteConfiguration` throws with a clear message identifying the field and file.
+A string value in the section in use can reference an environment variable with `${VAR_NAME}`, except inside a list (`redactHeaders`) and in `integration.default`. The name is capitals, digits and underscores; `${my_var}` is left as written, without an error. Variables are resolved at load time. If a referenced variable is not set, `SuiteConfiguration` throws with a clear message identifying the field and file.
 
 #### Copy to output
 
@@ -300,9 +300,9 @@ public class UserTests : BaseTest, IClassFixture<TestSuiteFixture>
 }
 ```
 
-`TestReader.GetTestsForAFolder("TestCase")` discovers all `.json` and `.yaml` files in the `TestCase` output directory and yields `(testName, testBody, sourceFileName)` tuples. xUnit feeds each tuple as a theory row.
+`TestReader.GetTestsForAFolder("TestCase")` discovers every `.json`, `.yaml` and `.yml` file directly in the `TestCase` output folder and yields `(testName, testBody, sourceFileName)` tuples. xUnit feeds each tuple as a theory row. Subfolders are copied but not read for tests: call `GetTestsForAFolder("TestCase/User")` for each one.
 
-`BaseTest.Execute(testName, test, sourceFile)` accepts the raw `JToken` directly and resolves it to a `TestCase` internally using the folder paths from `_config` (`RequestBodyFolder`, `ResponseBodyFolder`). This works identically for component tests (no body files — folders are empty) and integration tests (body files loaded from config-driven paths). No explicit `ToTestCase` call is needed.
+`BaseTest.Execute(testName, test, sourceFile)` accepts the raw `JToken` directly and resolves it to a `TestCase` internally using the folder paths from `_config` (`RequestBodyFolder`, `ResponseBodyFolder`). This works the same for every suite type. A test without `bodyFromFile` needs no folders. No explicit `ToTestCase` call is needed.
 
 `TestOutputLogger` is a thin adapter; implement it in your test project:
 
@@ -360,7 +360,7 @@ This relies on the SDK's default item globs, which declare the files as items; a
 
 ## Adapter Chain (Custom Wiring)
 
-Use the adapter chain when the bootstrapper doesn't expose what you need — for example, when combining auth with a custom `ITestProcessorFactory` in the same fixture, or loading config from a non-standard source.
+Use the adapter chain when the bootstrapper doesn't expose what you need — for example, to use a custom `IAuthTokenProvider`.
 
 ```csharp
 public class TestSuiteFixture : IDisposable
@@ -408,18 +408,18 @@ public class TestSuiteFixture : IDisposable
 }
 ```
 
-`SuiteConfiguration.LoadComponent` reads the `component` section, validates all keys, and resolves `${ENV_VAR}` tokens. `SuiteConfiguration.LoadIntegration` reads the `integration` section and selects the active environment by checking, in order: the `environment` argument, the `TEST_ENVIRONMENT` env var, the `default` key in the file. An empty or blank value counts as not set, so the next one is used; a name the file does not have fails, listing the environments it does.
+`SuiteConfiguration.LoadComponent` reads the `component` section, resolves `${ENV_VAR}` tokens, then checks the keys it knows. A key it does not know (`redactHeader`, `enableLog`) is ignored without an error, so check the spelling first when a setting has no effect. `SuiteConfiguration.LoadIntegration` reads the `integration` section and selects the active environment by checking, in order: the `environment` argument, the `TEST_ENVIRONMENT` env var, the `default` key in the file. An empty or blank value counts as not set, so the next one is used; a name the file does not have fails, listing the environments it does.
 
 ### `SuiteConfig` properties
 
 | Property | Description |
 |---|---|
-| `ApiServerUrl` | Base URL of the service under test. Can be empty for in-process component tests — the `TestServer` handles routing. |
+| `ApiServerUrl` | Base URL from `api.url`, which the YAML must set. Informational: requests go to the address of the `TestHttpClient` in the context. |
 | `MockServerUrl` | WireMock base URL. Omit or leave empty to disable mocking. |
 | `EnableMockServerLogs` | Print WireMock request logs to the console. Set from YAML with `mock.enableLogs`. Useful when debugging a stub that will not match, or to discover what a service calls — see [Mock Interactions](./mock-interactions.md#discovering-what-a-service-calls). |
 | `RequestBodyFolder` | Folder to resolve `bodyFromFile` paths in request definitions. |
 | `ResponseBodyFolder` | Folder to resolve `bodyFromFile` paths in expected response definitions. |
-| `ApiResponseFolder` | Folder where actual responses are written after each test. An empty response (a `204`) writes no file. |
+| `ApiResponseFolder` | Folder where the actual response is written after each test that **passed**, as `<testname>.json`, `.txt` or `.xml` (name in lower case). An empty response (a `204`) writes no file. |
 | `MatcherMode` / `MatcherArrayOrder` | Suite defaults for `matcher.mode` and `matcher.arrayOrder`, from `matcher:` in the YAML. A test's own setting wins. |
 | `RedactHeaders` | Header names a failure report masks, beyond the always-masked set. Set from YAML with `redactHeaders` — see [`redactHeaders`](#redactheaders). |
 | `CustomMatchers` | Additional named matchers — see [Extending ConfIT](./extending-confit.md#domain-specific-matchers--custommatchers). |
@@ -452,9 +452,11 @@ For cases where config doesn't come from a file at all, or where you need proper
 ```csharp
 public class TestSuiteFixture : IDisposable
 {
+    private readonly TestSuiteInitializer<Startup> _initializer;
+
     public TestSuiteFixture()
     {
-        var initializer = new TestSuiteInitializer<Startup>("appsettings.Tests.json");
+        _initializer = new TestSuiteInitializer<Startup>("appsettings.Tests.json");
 
         var suiteConfig = new SuiteConfig
         {
@@ -463,7 +465,7 @@ public class TestSuiteFixture : IDisposable
         };
 
         Context = new TestSuiteContext(
-            HttpClient:      initializer.TestHttpClient,
+            HttpClient:      _initializer.TestHttpClient,
             Config:          suiteConfig,
             Filter:          TestFilter.CreateForTagsFromEnvVariable("TEST_TAGS"),
             ResultCollector: new TestResultCollector());
@@ -471,7 +473,11 @@ public class TestSuiteFixture : IDisposable
 
     public TestSuiteContext Context { get; }
 
-    public void Dispose() => Context.ResultCollector?.Dispose();
+    public void Dispose()
+    {
+        Context.ResultCollector?.Dispose();
+        _initializer.Dispose();
+    }
 }
 ```
 

@@ -161,7 +161,7 @@ SendNotification:
 
 ## Load-Time Validation
 
-ConfIT validates `depends:` declarations when it loads the test file — before any test runs. Two errors are caught upfront:
+ConfIT validates `depends:` declarations when it loads the test file — before any test runs. Three errors are caught upfront:
 
 **Unknown prerequisite name** — the named test does not exist in the file:
 ```
@@ -176,7 +176,12 @@ but 'CreateUser' is defined after it.
 Dependencies must reference tests defined earlier in the file.
 ```
 
-Both errors prevent any tests in the file from running, so a misconfigured dependency is never silently ignored.
+**A single value** — `depends: CreateUser` fails; write `depends: [CreateUser]`:
+```
+Test 'GetUserById' in '/path/to/user.yaml' writes 'depends' as a single value; it is a list: depends: [CreateUser]
+```
+
+Any of these stops every test loaded by the same `TestReader` call, which for a folder suite is the whole folder, so a misconfigured dependency is never silently ignored.
 
 ---
 
@@ -205,6 +210,10 @@ CreateUser:
   api:
     response:
       statusCode: 201
+      body: {}
+      matcher:
+        semantic:
+          id: greaterThan(0)    # the create call answers { id }
       extract:
         userId: $.body.id       # extracts the ID if the test passes
 
@@ -257,4 +266,6 @@ PollJob_UntilDone:
 
 When a test is skipped by a tag or name filter (`TEST_TAGS`, `TEST_NAMES`), it is recorded as `Skipped` in the dependency tracker. Any test that declares `depends:` on a filter-skipped test is also skipped.
 
-This means the dependency graph is consistent regardless of skip reason: a test that did not pass — for any reason — is treated as a failed prerequisite by its dependents.
+This means the dependency graph is consistent regardless of skip reason: a test that was skipped or failed is treated as a failed prerequisite by its dependents.
+
+A prerequisite that never ran is different. Running one test on its own from an IDE, or with `dotnet test --filter`, leaves its prerequisite without a result, and the test **fails** with `Prerequisite 'CreateUser' has not run in this process`. Run the whole file, or select tests with the suite's own filter.

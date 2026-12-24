@@ -74,7 +74,7 @@ Validates a field's value against a regular expression, then takes the field out
 }
 ```
 
-**Leave the field out of the expected body.** `pattern` removes it from the response only, so a value you also write in `response.body` is reported as missing. (`semantic`, `ignore` and `assert` remove a field from both sides.) A value that does not match the regex is reported on its own line, with the field, the pattern and the value.
+**Leave the field out of the expected body.** `pattern` removes it from the response only, so a value you also write in `response.body` is reported as missing. (`semantic`, `ignore` and `assert` remove a field from both sides.) A value that does not match the regex is reported on its own line, with the field, the pattern and the value. Like `ignore`, a `pattern` path that matches no field passes: the pattern does not check that the field is there (`semantic` does fail on an absent field).
 
 **Example — assert ID is within a numeric range:**
 
@@ -217,7 +217,7 @@ The field must be a JSON number. Applying a numeric matcher to a string fails wi
 | `isUrl` | An absolute `http` or `https` URL |
 | `isBoolean` | A JSON boolean (the text `"true"` fails) |
 
-These behave like the matching [`assert`](#assertions-assert) operators. A parameter may hold a `{{variable}}`: `contains({{userName}})` checks for the value the variable holds. A number's text is the same on every machine (`oneOf(1.5)` matches `1.5` under any culture), and a date is the text the service sent, so `startsWith(2026-01)` works on an ISO timestamp. A custom matcher registered under one of these names is rejected with the "conflicts with a built-in matcher name" error.
+These behave like the matching [`assert`](#assertions-assert) operators. A parameter may hold a `{{variable}}`: `contains({{userName}})` checks for the value the variable holds. A number's text is the same on every machine (`oneOf(1.5)` matches `1.5` under any culture), and a date is the text the service sent, so `startsWith(2026-01)` works on an ISO timestamp. A custom matcher registered under one of these names is rejected with the "conflicts with a built-in matcher name" error. One difference: the parameter of a semantic matcher is text, so `contains(5)` finds an array element `5` and an element `"5"`, while the `assert` operator `contains: 5` compares the type as well.
 
 ### Size matchers
 
@@ -273,6 +273,7 @@ parent__child__field  →  parent.child.field
 **How far a path reaches.** `ignore` and `pattern` find a field by its name and the path above it; `semantic` always addresses the exact path.
 
 - **A bare name** (`id`) matches **every** field called `id` in `ignore` and `pattern`: top-level, nested and inside array elements. In `semantic` it is the top-level field only.
+- **An array element is addressed by index in `semantic` only** (`items[0]__id` is `items[0].id`); `ignore` and `pattern` use the `*` segment instead.
 - **A `__` path** (`data__id`) matches only the field at that path. An `id` under `metadata` or at the top level is still compared.
 - **In `ignore` and `pattern`, a path does not step into an array by itself.** `items__id` does not reach the `id` of each element of `items`; write `items__*__id` ([Array-wildcard segments](#array-wildcard-segments)).
 
@@ -320,7 +321,7 @@ To keep a same-named field elsewhere in the body compared, give the ignored one 
 }
 ```
 
-When a `__` path does not resolve to a field in the actual response, the test fails explicitly.
+A `semantic` path that finds no field in the actual response fails the test. An `ignore` or `pattern` path that finds no field passes without checking anything, so check the spelling; to require the field, claim it with `semantic: isNotNull` or an `assert` with `exists`.
 
 ---
 
@@ -340,7 +341,7 @@ errors__*__extensions  →  errors[0].extensions, errors[1].extensions, ...
 }
 ```
 
-With this, the expected `errors` array only needs to list the fields being asserted (e.g. `message`) — one, two, or ten entries are all matched without listing an index per entry.
+With this, each expected `errors` entry only needs to list the fields being asserted (e.g. `message`), without an index per entry. The array keeps its length, so write one expected entry for every element the response has (`{}` for an element with nothing left to compare).
 
 📄 Live example: [`User.ComponentTests/TestCase/05-graphql.yaml` — `GetUserById_MultipleErrors`](../example/User.ComponentTests/TestCase/05-graphql.yaml)
 
@@ -392,7 +393,7 @@ matcher:
 
 | Operator | Holds when | Operand |
 |---|---|---|
-| `exists` | the path selects a value (`true`, default) or none (`false`) | `true` / `false` |
+| `exists` | the path selects a value (`true`) or none (`false`); the operand is required, there is no default | `true` / `false` |
 | `eq`, `ne` | the value equals / differs from the operand — JSON type and value, so `42` is not `"42"` | any |
 | `gt`, `gte`, `lt`, `lte` | the number compares as stated; any other type fails naming the type | number |
 | `contains` | a text contains the operand, or an array has it as an element | text, number or boolean |
@@ -402,13 +403,13 @@ matcher:
 | `count` | the array has this many elements | whole number |
 
 - **A path that selects several values** (`[*]`, `..`, a filter) needs `each: true`; without it the test fails with an error naming the path and the number of values (only a response shows it, so a [retried](./test-file-format.md#retry-delays-and-timeouts) test stops on the attempt that sees it). With `each`, zero selected values pass — use `count` or `exists` when something must be there.
-- **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`. Header and status assertions never touch the body comparison.
+- **A body value an assertion judges leaves the exact comparison**, on both sides, like a `semantic` field: no need to list it, `ignore` it or give it a placeholder (a placeholder you do write is not compared). A test that checks a response only through assertions writes `body: {}` and `mode: subset`; for a response that is a list, write one `{}` per element (`body: [ {}, {} ]`), because the length is always compared. Header and status assertions never touch the body comparison.
 - **Operators are checked before the request**: an unknown one (`startWith`) fails naming it and listing the valid ones; so does a wrong operand (`gt: many`), a missing `path` or an entry with no operator.
 - **Failures** read `Assert $.body.name startsWith "Bo": expected it to start with "Bo", actual "Alice"`, and under `each` add where: `(at $.body.items[1].age)`.
 - **With `api.retry`, a failed assertion sends the request again.** The assertions are part of the verification a retried test repeats until it passes, so they work as the poll condition — see [Retry, delays and timeouts](./test-file-format.md#retry-delays-and-timeouts) and [Test work that settles later](./testing-asynchronous-work.md).
 - `$.bodyText` is the raw response text of any body kind; an XML body is converted to JSON first (leaves are strings, see [Non-JSON responses](./test-file-format.md#non-json-responses)).
 - A date-like text stays text, so `startsWith`, `contains` and `matches` work on it as on any string; `isIsoDateTime` checks its shape.
-- **Numbers are compared as numbers**; two whole numbers exactly, however large (an id above 2^53 is not rounded). A text operator or a `pattern` sees a number's shortest form: `12.50` in the response is `12.5`, `10.0` is `10`.
+- **Numbers are compared as numbers**; two whole numbers exactly, however large (an id above 2^53 is not rounded). A text operator or a `pattern` sees a number's shortest form: `12.50` in the response is `12.5`, `10.0` is `10`. A number with a fraction part is not equal to the same whole number: against a response `10.0`, a `body` value `10` fails, `eq: 10` fails and `gte: 10` passes.
 - **`$.headers.<name>` holds the header's first value.** A header .NET splits into several values (`Vary: Accept, Accept-Encoding`, `Cache-Control`) is the first one here; `api.response.headers` compares all of them joined with `", "`.
 
 📄 Live example: [`User.IntegrationTests/TestCase/14-assertions.yaml`](../example/User.IntegrationTests/TestCase/14-assertions.yaml)

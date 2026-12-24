@@ -1,6 +1,3 @@
-using ConfIT.Config;
-using ConfIT.UnitTest.Server.Http;
-
 namespace ConfIT.UnitTest.Pipeline;
 
 /// <summary>Mock-only fields and text stubs through the real pipeline; the stubbed service calls the mock over HTTP.</summary>
@@ -106,5 +103,73 @@ public class MockFieldsPipelineTests : IDisposable
         // Then
         outcome.Exception.Should().BeOfType<System.IO.InvalidDataException>().Which.Message.Should().Contain("has both 'body' and 'bodyText'");
         harness.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_WrongTypedDelayMsOnApiResponse_FailsNamingTheFieldBeforeAnyRequest()
+    {
+        // Given
+        using var harness = Harness((_, _) => Task.FromResult(new StubResponse(HttpStatusCode.OK, "{}")));
+
+        // When
+        var outcome = await harness.Run("""
+            { "Check": { "api": {
+                "request": { "method": "GET", "path": "/api/thing" },
+                "response": { "statusCode": 200, "body": {}, "delayMs": "slow" } } } }
+            """);
+
+        // Then
+        outcome.Exception.Should().BeOfType<System.IO.InvalidDataException>()
+            .Which.Message.Should().Contain("api.response.delayMs has the wrong type").And.Contain("slow");
+        harness.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Run_VerifyBodyThatIsOnlyPartOfTheSentText_CountsNoCall()
+    {
+        // Given — the service sends "concatenate"; the verify body says "cat", which is a different value
+        using var harness = Harness(async (client, url) =>
+        {
+            await client.PostAsync($"{url}/api/demo",
+                new StringContent("""{ "name": "concatenate" }""", System.Text.Encoding.UTF8, "application/json"));
+            return new StubResponse(HttpStatusCode.OK, "{}");
+        });
+
+        // When
+        var outcome = await harness.Run("""
+            { "Call": { "mock": { "interactions": [ { "request": { "method": "POST", "path": "/api/demo" },
+                    "response": { "statusCode": 200, "body": {} },
+                    "verify": { "count": 1, "body": { "name": "cat" } } } ] },
+                "api": { "request": { "method": "GET", "path": "/api/thing" },
+                         "response": { "statusCode": 200, "body": {} } } } }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeFalse();
+        outcome.Message.Should().Contain("expected 1 call").And.Contain("got 0");
+    }
+
+    [Fact]
+    public async Task Run_VerifyBodyEqualToTheSentText_CountsTheCall()
+    {
+        // Given
+        using var harness = Harness(async (client, url) =>
+        {
+            await client.PostAsync($"{url}/api/demo",
+                new StringContent("""{ "price": "$5.00", "email": "a+b@x.com" }""", System.Text.Encoding.UTF8, "application/json"));
+            return new StubResponse(HttpStatusCode.OK, "{}");
+        });
+
+        // When
+        var outcome = await harness.Run("""
+            { "Call": { "mock": { "interactions": [ { "request": { "method": "POST", "path": "/api/demo" },
+                    "response": { "statusCode": 200, "body": {} },
+                    "verify": { "count": 1, "body": { "price": "$5.00", "email": "a+b@x.com" } } } ] },
+                "api": { "request": { "method": "GET", "path": "/api/thing" },
+                         "response": { "statusCode": 200, "body": {} } } } }
+            """);
+
+        // Then
+        outcome.Passed.Should().BeTrue(outcome.Message);
     }
 }

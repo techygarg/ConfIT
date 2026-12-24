@@ -93,9 +93,13 @@ Two instincts that are the opposite of the component mode's:
 python3 <root>/tools/check-testcases.py <path to test project>
 ```
 
-Catches `depends:` naming an unknown or later test, unresolvable `{{variables}}`, unknown or
-malformed matcher names, and `mock:` blocks that do not belong in an integration suite. It warns
-about a `2xx` other than `204` with no expected body — an omitted `body` expects an empty response.
+Errors are what ConfIT itself would reject: `depends:` naming an unknown or later test,
+`{{variables}}` that are never extracted, unknown or malformed matcher names, `verify` or
+`mock.strict` in an integration suite, an HTTP method ConfIT cannot send, and an invalid regular
+expression in `matcher.pattern`. Warnings are a `mock:` block (the stubs are ignored), a key ConfIT
+does not read (with the nearest known name) and a `2xx` other than `204` with no expected body,
+since an omitted `body` expects an empty response. It reads YAML and folds case the way ConfIT does;
+the full list is in `<root>/doc/ai-skills.md`.
 After adding a file, `bash <root>/tools/verify-suite.sh <path to test project>` reports any test or
 fixture file that will not reach the output directory.
 

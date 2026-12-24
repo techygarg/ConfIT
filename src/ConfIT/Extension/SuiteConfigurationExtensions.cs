@@ -64,23 +64,13 @@ public static class SuiteConfigurationExtensions
     public static IAuthTokenProvider? ToAuthTokenProvider(this IntegrationConfig config) =>
         BuildAuthProvider(config.Auth);
 
-    private static IAuthTokenProvider? BuildAuthProvider(AuthConfig? auth)
-    {
-        if (auth is null) return null;
-        return auth.Type switch
-        {
-            "bearer"                    => new BearerAuthTokenProvider(auth.Token!, auth.HeaderKey),
-            "oauth2-client-credentials" => new OAuth2ClientCredentialsProvider(auth),
-            "api-key"                   => new ApiKeyAuthTokenProvider(auth.HeaderKey!, auth.Value!),
-            _                           => throw new InvalidOperationException(
-                                               $"Unknown auth type '{auth.Type}'.")
-        };
-    }
+    private static IAuthTokenProvider? BuildAuthProvider(AuthConfig? auth) =>
+        auth is null ? null : AuthProviders.Create(auth);
 
     private static TestFilter? BuildFilter(FilterConfig? filter)
     {
         if (filter is null) return null;
-        return filter.Strategy == "tags"
+        return filter.Strategy == FilterConfig.TagsStrategy
             ? TestFilter.CreateForTagsFromEnvVariable(filter.EnvVariable!)
             : TestFilter.CreateForTestsFromEnvVariable(filter.EnvVariable!);
     }

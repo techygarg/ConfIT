@@ -2,8 +2,9 @@ namespace ConfIT.Model;
 
 public class HttpTestRequest : HttpPayload
 {
-    public string Method { get; set; }
-    public string Path { get; set; }
+    // Required in a test file: a request without them is reported, naming the test, before it is sent.
+    public string Method { get; set; } = null!;
+    public string Path { get; set; } = null!;
     public Dictionary<string, string>? Params { get; set; }
     public GraphqlRequest? Graphql { get; set; }
 
