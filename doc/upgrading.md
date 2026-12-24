@@ -18,7 +18,7 @@ Entries are grouped under the release that ships them. The changes below are in 
 | registers custom matchers | [Five names are now built in](#five-matcher-names-are-now-built-in) |
 | has mock stubs that set a `Content-Type` | [A stub's own `Content-Type` is honoured](#a-stubs-own-content-type-is-honoured) |
 | overrides `BaseTest.Verify` or uses `api.retry` with an `ITestProcessor` | [`After` and retried tests](#after-runs-after-verification-in-a-retried-test-that-passes-early) |
-| writes booleans in params or headers, filters by an environment variable, sets a request `Content-Type` or auth header, uses `verify` without a mock server, puts `{{` in a regex, mocks GraphQL, or calls `ResultMatcher` directly | [Smaller changes](#smaller-changes) |
+| references YamlDotNet itself, writes booleans in params or headers, filters by an environment variable, sets a request `Content-Type` or auth header, uses `verify` without a mock server, puts `{{` in a regex, mocks GraphQL, or calls `ResultMatcher` directly | [Smaller changes](#smaller-changes) |
 
 ## 4.0.0 (upgrading from 3.x)
 
@@ -150,4 +150,5 @@ See [Imperative hooks around each test](./extending-confit.md#imperative-hooks-a
 - **`bodyFromFile` and `queryFromFile` stay inside their folder.** A name that climbs out of `folders.requestBody` or `folders.responseBody` (`../shared/user.json`) now fails the test, naming the key; a subfolder (`users/create.json`) and a leading `/` work as before. Move the file into the folder, or point the folder setting higher.
 - **`isUuid`, `isEmail` and `isIsoDateTime` reject a trailing line break.** A value such as `"…Z\n"` used to pass. Nothing to do, unless a service really sends one.
 - **A test that cannot be read is recorded as failed.** It now has a row in the summary, and a test that depends on it is skipped as "prerequisite failed" instead of failing with "has not run".
+- **YamlDotNet is 18.1.2.** ConfIT now depends on YamlDotNet 18.1.2 (16.3.0 has a known high-severity advisory). A project that references YamlDotNet itself must raise its reference to 18.1.2 or later, or restore fails with a version conflict (NU1605). YAML files read as before; a file nested deeper than 64 levels now fails with a YAML parse error naming the file, instead of saying it "is not a mapping of names to tests or steps".
 - **`tools/check-testcases.py` no longer reports unregistered files.** Run `tools/verify-suite.sh` for that.
