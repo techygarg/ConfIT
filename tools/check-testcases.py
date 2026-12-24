@@ -28,8 +28,11 @@ verify-suite.sh's job, not this script's.
 Usage:
     python3 check-testcases.py [TEST_PROJECT_DIR]      # defaults to the current directory
 
-Exit code 1 when any ERROR is reported; warnings never fail the run. PyYAML is used when
-installed; otherwise a bundled subset parser handles the YAML dialect the ConfIT DSL uses.
+Exit code 1 when any ERROR is reported; warnings never fail the run. YAML is read the way ConfIT reads it:
+unquoted scalars are true/false, null, numbers or text (never yes/no/on/off, dates, 0x1F or 1_000), `<<` is a plain
+key and a key written twice is a warning. PyYAML is used when installed; otherwise a bundled subset reader handles
+the YAML dialect the ConfIT DSL uses, and says "cannot read this" (a warning) apart from "ConfIT rejects this" (an
+error). tools/test_check_testcases.py tests both readers.
 """
 
 import json
@@ -37,82 +40,191 @@ import os
 import re
 import sys
 
-# --------------------------------------------------------------------------- YAML subset
+# ------------------------------------------------------------------------------------------ YAML reading
+#
+# ConfIT reads YAML with YamlDotNet (Reader/YamlConverter.cs): only true / false (three spellings each), null,
+# whole numbers and decimals are anything but text, and a quoted text is always text. YAML 1.1's yes/no/on/off,
+# dates, 0x1F and 1_000 stay text there, so both readers below give those scalars the same value.
 
 
 class YamlError(Exception):
-    pass
+    """A YAML text that could not be read. `invalid` is True when ConfIT rejects the text too, so the file is wrong;
+    False when only this small reader cannot read it, which says nothing about the file."""
+
+    def __init__(self, message, invalid=False):
+        super().__init__(message)
+        self.invalid = invalid
 
 
-def _strip_comment(line):
-    out, quote = [], None
-    for i, ch in enumerate(line):
-        if quote:
-            out.append(ch)
-            if ch == quote and line[i - 1: i] != "\\":
-                quote = None
-        elif ch in "\"'":
-            quote = ch
-            out.append(ch)
-        elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
-            break
-        else:
-            out.append(ch)
-    return "".join(out).rstrip()
+INT64_MIN, INT64_MAX = -(2 ** 63), 2 ** 63 - 1
+_WHOLE = re.compile(r"^[+-]?[0-9]+$")
+_LEADING_ZERO = re.compile(r"^[+-]?0[0-9]+$")                      # YamlDotNet reads 010 as octal, and rejects 08
+_DECIMAL = re.compile(r"^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
+_NOT_A_NUMBER = re.compile(r"^[+-]?(?:nan|infinity)$", re.IGNORECASE)   # .NET parses these as a number it then cannot write
 
 
-def _scalar(text):
-    text = text.strip()
-    if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
-        return text[1:-1]
+def _fit_long(value):
+    return value if INT64_MIN <= value <= INT64_MAX else float(value)
+
+
+def plain_scalar(text):
+    """The value ConfIT gives an unquoted scalar: YamlConverter's ScalarTypeResolver, then YamlDotNet's null."""
     if text in ("", "~", "null", "Null", "NULL"):
         return None
     if text in ("true", "True", "TRUE"):
         return True
     if text in ("false", "False", "FALSE"):
         return False
-    try:
-        return int(text)
-    except ValueError:
-        pass
-    try:
+    if _NOT_A_NUMBER.match(text):
+        raise YamlError("'%s' is read as a number ConfIT cannot handle, and the file is rejected — quote it" % text,
+                        invalid=True)
+    if _LEADING_ZERO.match(text):
+        digits = text.lstrip("+-")
+        if set(digits) & set("89"):
+            raise YamlError("'%s' starts with 0, so it is read as an octal number, and 8 and 9 are not octal digits: "
+                            "ConfIT rejects the file — quote it" % text, invalid=True)
+        value = int(digits, 8)
+        return _fit_long(-value if text[0] == "-" else value)
+    if _WHOLE.match(text):
+        return _fit_long(int(text))
+    if _DECIMAL.match(text):
         return float(text)
-    except ValueError:
-        pass
     return text
+
+
+_ESCAPES = {"0": "\0", "a": "\a", "b": "\b", "t": "\t", "\t": "\t", "n": "\n", "v": "\v", "f": "\f", "r": "\r",
+            "e": "\x1b", " ": " ", '"': '"', "/": "/", "\\": "\\", "N": "\x85", "_": "\xa0", "L": "\u2028",
+            "P": "\u2029"}
+_HEX_ESCAPES = {"x": 2, "u": 4, "U": 8}
+
+
+def read_quoted(text, pos):
+    """text[pos] opens a quoted text. Returns (the text, the position after its closing quote). A double-quoted
+    text reads the YAML escapes and rejects any other (\\d), as ConfIT does; a single-quoted one reads '' as '."""
+    quote, pos, buf = text[pos], pos + 1, []
+    while pos < len(text):
+        ch = text[pos]
+        if quote == '"' and ch == "\\" and pos + 1 < len(text):
+            escape = text[pos + 1]
+            if escape in _ESCAPES:
+                buf.append(_ESCAPES[escape])
+                pos += 2
+            elif escape in _HEX_ESCAPES:
+                width = _HEX_ESCAPES[escape]
+                digits = text[pos + 2: pos + 2 + width]
+                if len(digits) != width or not re.match(r"^[0-9A-Fa-f]+$", digits) or int(digits, 16) > 0x10FFFF:
+                    raise YamlError("\\%s in a double-quoted text needs %d hex digits" % (escape, width), invalid=True)
+                buf.append(chr(int(digits, 16)))
+                pos += 2 + width
+            else:
+                raise YamlError("'\\%s' is not a YAML escape in a double-quoted text, and ConfIT rejects the file; "
+                                "write \\\\ for one backslash or use single quotes" % escape, invalid=True)
+            continue
+        if ch == quote:
+            if quote == "'" and text[pos + 1: pos + 2] == "'":
+                buf.append("'")
+                pos += 2
+                continue
+            return "".join(buf), pos + 1
+        buf.append(ch)
+        pos += 1
+    raise YamlError("a quoted text is not closed on this line (it may continue on the next, which this reader "
+                    "does not follow)")
+
+
+def _opens_quote(text, i):
+    """A quote starts a quoted text only at the start of a value, so the apostrophe in `it's` does not."""
+    return i == 0 or text[i - 1] in " \t[{,"
+
+
+def _end_of_quoted(text, i):
+    try:
+        return read_quoted(text, i)[1]
+    except YamlError:
+        return len(text)
+
+
+def _strip_comment(line):
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch in "\"'" and _opens_quote(line, i):
+            i = _end_of_quoted(line, i)
+            continue
+        if ch == "#" and (i == 0 or line[i - 1] in " \t"):
+            return line[:i].rstrip()
+        i += 1
+    return line.rstrip()
 
 
 def _split_key(text):
     """Split 'key: value' at the first structural colon. Returns (key, rest) or None."""
-    quote, depth = None, 0
-    for i, ch in enumerate(text):
-        if quote:
-            if ch == quote:
-                quote = None
-        elif ch in "\"'":
-            quote = ch
-        elif ch in "{[":
+    i, depth = 0, 0
+    while i < len(text):
+        ch = text[i]
+        if ch in "\"'" and _opens_quote(text, i):
+            i = _end_of_quoted(text, i)
+            continue
+        if ch in "{[":
             depth += 1
         elif ch in "}]":
             depth -= 1
         elif ch == ":" and depth == 0 and (i + 1 == len(text) or text[i + 1] in " \t"):
             key = text[:i].strip()
-            if len(key) >= 2 and key[0] == key[-1] and key[0] in "\"'":
-                key = key[1:-1]
+            if len(key) >= 2 and key[0] in "\"'" and key[0] == key[-1]:
+                key = read_quoted(key, 0)[0]
             return key, text[i + 1:].strip()
+        i += 1
     return None
 
 
-def _parse_flow(text, pos=0, top=False):
+def _check_plain_value(text, lineno, item=False):
+    """A plain (unquoted) value that YamlDotNet refuses: the mistakes a test author really makes."""
+    where = "line %d: " % lineno
+    if text[0] in "@`%":
+        raise YamlError("%s a value cannot start with %s — quote it" % (where, text[0]), invalid=True)
+    if item and text.startswith("?"):
+        raise YamlError("%s a complex key ('%s') is not read by this reader" % (where, text))
+    if text in ("-", "?") or text.startswith(("- ", "? ")):
+        raise YamlError("%s '%s' is not allowed after a key on the same line" % (where, text), invalid=True)
+    if text[0] in "&*":
+        raise YamlError("%s '%s' is not an anchor or an alias" % (where, text), invalid=True)
+    if text.startswith("!!"):
+        raise YamlError("%s the tag in '%s' is not read by this reader" % (where, text))
+    if text[0] == "!":
+        raise YamlError("%s '%s' starts with an unknown tag, and ConfIT rejects it — quote the value" % (where, text),
+                        invalid=True)
+    if text[0] in "|>":
+        raise YamlError("%s '%s' is not a block scalar header" % (where, text), invalid=True)
+    if re.search(r":(\s|$)", text):
+        raise YamlError("%s a plain value cannot contain ': ' (or end with ':') — quote it, as in '%s'"
+                        % (where, text.replace("'", "''")), invalid=True)
+
+
+def _parse_flow(text, pos=0, top=False, anchors=None):
     """Parse a single-line flow collection or scalar. Returns (value, next_pos).
 
     `top` marks a value that is not inside a flow collection, where a plain scalar runs to end of
-    line — `hasLength(1, 100)` must not be truncated at the comma.
+    line — `hasLength(1, 100)` must not be truncated at the comma. `anchors` holds the anchors defined so far, for
+    the `&name` and `*name` that may sit inside a flow collection.
     """
+    anchors = {} if anchors is None else anchors
     while pos < len(text) and text[pos] in " \t":
         pos += 1
     if pos >= len(text):
         return None, pos
+    if text[pos] in "&*" and not top:
+        end = pos + 1
+        while end < len(text) and text[end] not in " \t,{}[]":
+            end += 1
+        name = text[pos + 1:end]
+        if text[pos] == "*":
+            if name not in anchors:
+                raise YamlError("unknown alias '*%s'" % name, invalid=True)
+            return json.loads(json.dumps(anchors[name])), end
+        value, pos = _parse_flow(text, end, top, anchors)
+        anchors[name] = value
+        return value, pos
     if text[pos] == "{":
         out, pos = {}, pos + 1
         while True:
@@ -122,48 +234,46 @@ def _parse_flow(text, pos=0, top=False):
                 return out, pos + 1
             if pos >= len(text):
                 raise YamlError("unterminated flow mapping")
-            key, pos = _parse_flow_scalar(text, pos, stop=":")
+            key, pos = _parse_flow_scalar(text, pos, stop=":,}", plain_as_text=True)
+            if pos < len(text) and text[pos] in ",}":
+                out[str(key)] = None                                 # {a, b: 1}: a has no value
+                continue
             while pos < len(text) and text[pos] in " \t:":
                 pos += 1
-            val, pos = _parse_flow(text, pos)
+            val, pos = _parse_flow(text, pos, anchors=anchors)
             out[str(key)] = val
     if text[pos] == "[":
         out, pos = [], pos + 1
         while True:
+            commas = 0
             while pos < len(text) and text[pos] in " \t,":
+                commas += text[pos] == ","
                 pos += 1
+            if commas > (1 if out else 0):
+                raise YamlError("a flow sequence has an empty element (two commas in a row, or a leading one)",
+                                invalid=True)
             if pos < len(text) and text[pos] == "]":
                 return out, pos + 1
             if pos >= len(text):
                 raise YamlError("unterminated flow sequence")
-            val, pos = _parse_flow(text, pos)
+            val, pos = _parse_flow(text, pos, anchors=anchors)
             out.append(val)
     return _parse_flow_scalar(text, pos, stop="" if top else ",}]")
 
 
-def _parse_flow_scalar(text, pos, stop):
+def _parse_flow_scalar(text, pos, stop, plain_as_text=False):
     if text[pos] in "\"'":
-        quote, pos, buf = text[pos], pos + 1, []
-        while pos < len(text):
-            if quote == '"' and text[pos] == "\\" and pos + 1 < len(text):
-                buf.append(text[pos + 1])                      # \" and \\ inside a double-quoted value
-                pos += 2
-                continue
-            if text[pos] == quote:
-                if quote == "'" and pos + 1 < len(text) and text[pos + 1] == "'":
-                    buf.append("'")                            # '' inside a single-quoted value
-                    pos += 2
-                    continue
-                break
-            buf.append(text[pos])
-            pos += 1
-        return "".join(buf), pos + 1
+        return read_quoted(text, pos)
     start = pos
     while pos < len(text) and text[pos] not in stop:
         pos += 1
     if stop and any(c in text[start:pos] for c in "[{"):
-        raise YamlError("'%s' inside { } or [ ] holds [ or { — quote it" % text[start:pos].strip())
-    return _scalar(text[start:pos]), pos
+        chunk = text[start:pos].strip()
+        # A text that merely holds a bracket is rejected by ConfIT; one that starts with one is a collection used as a
+        # key ({{var}}), which ConfIT reads as something nobody meant and this reader does not follow.
+        raise YamlError("'%s' inside { } or [ ] holds [ or { — quote it" % chunk, invalid=chunk[:1] not in "[{")
+    raw = text[start:pos].strip()
+    return (raw if plain_as_text else plain_scalar(raw)), pos
 
 
 class _Block:
@@ -175,9 +285,15 @@ class _Block:
             body = _strip_comment(raw)
             if not body.strip():
                 continue
-            self.lines.append({"n": n, "indent": len(body) - len(body.lstrip()), "text": body.strip()})
+            lead = body[:len(body) - len(body.lstrip(" \t"))]
+            if lead.startswith("\t"):
+                raise YamlError("line %d: a tab cannot indent a line — use spaces" % n, invalid=True)
+            if "\t" in lead:
+                raise YamlError("line %d: a tab inside the indentation is not read by this reader" % n)
+            self.lines.append({"n": n, "indent": len(lead), "text": body.strip()})
         self.anchors = {}
         self.lineno = {}
+        self.repeated = []
 
     def parse(self):
         if not self.lines:
@@ -202,6 +318,11 @@ class _Block:
             if split is None:
                 raise YamlError("line %d: expected 'key: value'" % line["n"])
             key, rest = split
+            if line["text"][0] in "@`%":
+                raise YamlError("line %d: a key cannot start with %s — quote it" % (line["n"], line["text"][0]),
+                                invalid=True)
+            if key in out:
+                self.repeated.append((key, line["n"]))
             value, idx = self.value(rest, idx + 1, indent, line["n"])
             out[key] = value
             self.lineno.setdefault(id(out), {})[key] = line["n"]
@@ -224,14 +345,16 @@ class _Block:
                 continue
             # Item content sits on the dash line: re-enter with a virtual line at indent + 2.
             self.lines[idx] = {"n": line["n"], "indent": indent + 2, "text": rest}
-            if _split_key(rest) is not None:
+            if rest.startswith("- "):
+                value, idx = self.sequence(idx, indent + 2)
+            elif _split_key(rest) is not None:
                 value, idx = self.mapping(idx, indent + 2)
             else:
-                value, idx = self.value(rest, idx + 1, indent + 2, line["n"])
+                value, idx = self.value(rest, idx + 1, indent + 2, line["n"], item=True)
             out.append(value)
         return out, idx
 
-    def value(self, rest, idx, indent, lineno):
+    def value(self, rest, idx, indent, lineno, item=False):
         anchor = None
         match = re.match(r"^&(\S+)\s*(.*)$", rest)
         if match:
@@ -239,9 +362,11 @@ class _Block:
         alias = re.match(r"^\*(\S+)$", rest)
         if alias:
             if alias.group(1) not in self.anchors:
-                raise YamlError("line %d: unknown alias '*%s'" % (lineno, alias.group(1)))
+                raise YamlError("line %d: unknown alias '*%s'" % (lineno, alias.group(1)), invalid=True)
             return json.loads(json.dumps(self.anchors[alias.group(1)])), idx
 
+        if re.match(r"^[|>]([1-9][+-]?|[+-][1-9]?)?$", rest) and rest not in ("|", "|-", "|+", ">", ">-", ">+"):
+            raise YamlError("line %d: the block scalar header '%s' is not read by this reader" % (lineno, rest))
         if rest in ("|", "|-", "|+", ">", ">-", ">+"):
             buf, fold = [], rest[0] == ">"
             base = None
@@ -251,7 +376,9 @@ class _Block:
                 buf.append(" " * max(0, self.lines[idx]["indent"] - base) + self.lines[idx]["text"])
                 idx += 1
             value = (" " if fold else "\n").join(buf)
-            if rest.endswith("-"):
+            if not buf:
+                pass
+            elif rest.endswith("-"):
                 value = value.rstrip("\n")
             else:
                 value += "" if fold else "\n"
@@ -260,8 +387,17 @@ class _Block:
                 value, idx = self.block(idx, self.lines[idx]["indent"])
             else:
                 value = None
+        elif rest[0] in "{[\"'":
+            try:
+                value, pos = _parse_flow(rest, top=True, anchors=self.anchors)
+            except YamlError as error:
+                raise YamlError("line %d: %s" % (lineno, error), error.invalid)
+            if rest[pos:].strip():
+                raise YamlError("line %d: unexpected text after the value: '%s'" % (lineno, rest[pos:].strip()),
+                                invalid=True)
         else:
-            value, _ = _parse_flow(rest, top=True)
+            _check_plain_value(rest, lineno, item)
+            value = plain_scalar(rest)
 
         if anchor:
             self.anchors[anchor] = value
@@ -293,24 +429,88 @@ def has_pyyaml():
         return False
 
 
-def load_yaml(text):
+def _pyyaml_loader(yaml):
+    """A PyYAML loader that reads scalars the way ConfIT does: no YAML 1.1 yes/no/on/off, dates, 0x1F or 1_000, `<<`
+    is a plain key (ConfIT does not merge), a key is its text, and a key written twice is noted."""
+
+    class ConfitLoader(yaml.SafeLoader):
+        yaml_implicit_resolvers = {}
+
+        def __init__(self, stream):
+            super().__init__(stream)
+            self.repeated = []
+
+        def flatten_mapping(self, node):
+            return None
+
+        def construct_yaml_str(self, node):
+            return plain_scalar(node.value) if node.style is None else node.value
+
+        def construct_mapping(self, node, deep=False):
+            mapping = {}
+            for key_node, value_node in node.value:
+                key = key_node.value if isinstance(key_node, yaml.ScalarNode) else self.construct_object(key_node, deep=True)
+                if key in mapping:
+                    self.repeated.append((key, key_node.start_mark.line + 1))
+                mapping[key] = self.construct_object(value_node, deep=deep)
+            return mapping
+
+    ConfitLoader.add_constructor("tag:yaml.org,2002:str", ConfitLoader.construct_yaml_str)
+    return ConfitLoader
+
+
+def load_yaml(text, notes=None):
+    """The YAML text as ConfIT reads it; `notes` collects what ConfIT accepts silently and a test author may not
+    mean (a key written twice in one mapping)."""
     try:
-        import yaml  # noqa: F401
-        return yaml.safe_load(text)
+        import yaml
     except ImportError:
         # A leading document marker (---), after any blank or comment lines, is not part of the mapping.
         lines = text.splitlines()
         first = next((i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")), None)
         if first is not None and lines[first].strip() == "---":
             del lines[first]
-        return _Block("\n".join(lines)).parse()
+        reader = _Block("\n".join(lines))
+        data = reader.parse()
+        repeated = reader.repeated
+    else:
+        loader = _pyyaml_loader(yaml)(text)
+        try:
+            data = loader.get_single_data()
+        finally:
+            loader.dispose()
+        repeated = loader.repeated
+    if notes is not None:
+        notes.extend(_repeated_key_note(key, line) for key, line in repeated)
+    return data
 
 
-def load_file(path):
-    text = open(path, encoding="utf-8-sig").read()
+def _repeated_key_note(key, line):
+    return "key '%s' is written twice in one mapping%s; ConfIT keeps the last one without a word" \
+           % (key, " (line %d)" % line if line else "")
+
+
+def load_json(text, notes=None):
+    def pairs(items):
+        seen = {}
+        for key, value in items:
+            if key in seen and notes is not None:
+                notes.append(_repeated_key_note(key, None))
+            seen[key] = value
+        return seen
+    return json.loads(text, object_pairs_hook=pairs)
+
+
+def read_text(path, errors="strict"):
+    with open(path, encoding="utf-8-sig", errors=errors) as handle:
+        return handle.read()
+
+
+def load_file(path, notes=None):
+    text = read_text(path)
     if path.lower().endswith(".json"):
-        return json.loads(text)
-    return load_yaml(text)
+        return load_json(text, notes)
+    return load_yaml(text, notes)
 
 
 # ------------------------------------------------------------------------------- report
@@ -358,16 +558,27 @@ def find_suite_config(root):
     return None
 
 
-def read_suite(root):
-    """Returns (kind, mock_url, folders, filter_strategy, config_path)."""
+def read_suite(root, report):
+    """Returns (kind, mock_url, folders, filter_strategy, config_path). A suite.config.yaml that cannot be read is an
+    ERROR when ConfIT rejects it too (always with PyYAML, which reads what ConfIT reads); with the bundled reader it is
+    a WARNING unless the text is one ConfIT rejects, because the reader may be the one that is wrong."""
     path = find_suite_config(root)
     if not path:
         return None, None, {}, None, None
+    notes = []
     try:
-        cfg = load_yaml(open(path, encoding="utf-8-sig").read()) or {}
+        cfg = load_yaml(read_text(path), notes) or {}
+        if not isinstance(cfg, dict):
+            raise YamlError("it is not a mapping of sections (component: / integration:)", invalid=True)
     except Exception as exc:                                          # noqa: BLE001
-        print("could not parse %s: %s" % (path, exc), file=sys.stderr)
+        if has_pyyaml() or getattr(exc, "invalid", False):
+            report.error(path, "", "suite.config.yaml could not be read: %s" % exc)
+        else:
+            report.warn(path, "", "the built-in YAML reader could not read suite.config.yaml (%s); the suite-level "
+                                  "checks are left out — `pip install pyyaml` for a full check" % exc)
         return None, None, {}, None, path
+    for note in notes:
+        report.warn(path, "", note)
     if "component" in cfg:
         section = cfg["component"] or {}
         kind = "component"
@@ -390,7 +601,7 @@ def order_hooks(files, config_path):
     if not config_path:
         return files
     try:
-        cfg = load_yaml(open(config_path, encoding="utf-8-sig").read()) or {}
+        cfg = load_yaml(read_text(config_path)) or {}
     except Exception:                                                 # noqa: BLE001
         return files
     if not isinstance(cfg, dict):
@@ -463,18 +674,22 @@ def discover(root, report):
             if name in ("suite.config.yaml", "packages.lock.json") or name.startswith("appsettings"):
                 continue
             path = os.path.join(base, name)
+            notes = []
             try:
-                data = load_file(path)
+                data = load_file(path, notes)
             except Exception as exc:                                  # noqa: BLE001
-                text = open(path, encoding="utf-8-sig", errors="replace").read()
-                if re.search(r"^\s*api\s*:", text, re.M):
-                    if has_pyyaml() or path.lower().endswith(".json"):
+                text = read_text(path, errors="replace")
+                if re.search(r"(?:^|[{,])\s*[\"']?api[\"']?\s*:", text, re.M):
+                    # ConfIT rejects broken JSON, and YAML it rejects too; a YAML text only this reader cannot read is a note.
+                    if has_pyyaml() or path.lower().endswith(".json") or getattr(exc, "invalid", False):
                         report.error(path, "", "could not parse this file: %s" % exc)
                     else:
                         report.warn(path, "", "the built-in YAML reader could not read this file (%s); it is not "
                                               "checked — `pip install pyyaml` for a full check" % exc)
                         report.unreadable = getattr(report, "unreadable", 0) + 1
                 continue
+            for note in notes:
+                report.warn(path, "", note)
             by_dir.setdefault(base, []).append((path, data))
 
     found = []
@@ -1077,8 +1292,8 @@ def main():
     root = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
     report = Report()
 
-    kind, mock_url, folders, strategy, config_path = read_suite(root)
-    if kind is None:
+    kind, mock_url, folders, strategy, config_path = read_suite(root, report)
+    if kind is None and not any(item[1] == config_path for item in report.items):
         print("no suite.config.yaml with a 'component:' or 'integration:' section under %s — "
               "suite-level checks skipped" % root, file=sys.stderr)
 

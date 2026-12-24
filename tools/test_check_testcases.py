@@ -143,7 +143,8 @@ class Suite:
 
     def __init__(self, tests=None, config=None, files=None):
         self.directory = tempfile.mkdtemp(prefix="confit-tools-test-")
-        self.write("suite.config.yaml", yaml_text(COMPONENT_CONFIG if config is None else config))
+        config = COMPONENT_CONFIG if config is None else config
+        self.write("suite.config.yaml", config if isinstance(config, str) else yaml_text(config))
         for name, content in (files or {}).items():
             self.write(name, content)
         if tests is not None:
@@ -171,6 +172,13 @@ def run_checker(directory, mode):
         code = CHECK.main()
     findings = [(m.group(1), m.group(2)) for m in (FINDING.match(line) for line in out.getvalue().splitlines()) if m]
     return code, findings, out.getvalue() + err.getvalue()
+
+
+def load(text, mode, notes=None):
+    """CHECK.load_yaml in the given reading mode."""
+    hide_yaml = mock.patch.dict(sys.modules, {"yaml": None}) if mode == BUNDLED else contextlib.nullcontext()
+    with hide_yaml:
+        return CHECK.load_yaml(text, notes)
 
 
 class CheckerCase(unittest.TestCase):
@@ -517,6 +525,116 @@ class TeardownAndHooksTests(CheckerCase):
         steps = valid_test()
         del steps["tags"]
         self.run_table([("teardown without tags", {"First": valid_test(), "teardown": {"Cleanup": steps}}, [])])
+
+
+# ------------------------------------------------------------------------------------------ YAML reading
+
+RAW_TEST = """Get_User:
+  tags:
+    - smoke
+  api:
+    request:
+      method: GET
+      path: /a
+    response:
+      statusCode: 200
+      body:
+%s
+"""
+
+
+class YamlReadingTests(CheckerCase):
+    """Both readers give a scalar the value ConfIT's YamlConverter gives it, and refuse what ConfIT refuses."""
+
+    SCALARS = [
+        ("yes", "yes"), ("no", "no"), ("on", "on"), ("off", "off"), ("y", "y"),
+        ("true", True), ("True", True), ("TRUE", True), ("tRue", "tRue"), ("false", False), ("FALSE", False),
+        ("~", None), ("null", None), ("Null", None), ("NULL", None), ("", None),
+        ("0", 0), ("-0", 0), ("+1", 1), ("42", 42), ("-7", -7), ("007", 7), ("010", 8), ("0123", 83),
+        ("1e3", 1000.0), ("1E-3", 0.001), (".5", 0.5), ("5.", 5.0), ("-.5", -0.5), ("1.0", 1.0), ("+.5", 0.5),
+        ("9223372036854775807", 9223372036854775807), ("9223372036854775808", 9.223372036854776e18),
+        ("2024-01-02", "2024-01-02"), ("2024-01-02T03:04:05Z", "2024-01-02T03:04:05Z"), ("12:30:45", "12:30:45"),
+        ("0x1F", "0x1F"), ("0o17", "0o17"), ("0b11", "0b11"), ("1_000", "1_000"), ("1,000", "1,000"),
+        ("1.2.3", "1.2.3"), (".inf", ".inf"), (".nan", ".nan"), ("1 2", "1 2"), ("<<", "<<"), ("=", "="),
+        ("'5'", "5"), ('"5"', "5"), ("'true'", "true"), ("'it''s'", "it's"), ('"a\\tb\\u00e9\\x41"', "a\tb\u00e9A"),
+        ("a #b", "a"), ("a#b", "a#b"), ("http://x:1/a?b=c#d", "http://x:1/a?b=c#d"),
+        ("^[a-z]+$", "^[a-z]+$"), ("\\d+", "\\d+"), ("'a\\d'", "a\\d"), ('"a\\\\d"', "a\\d"), ("/users/{{id}}", "/users/{{id}}"),
+        ("[1, two, 3.0, true, null]", [1, "two", 3.0, True, None]), ("{a: 1, b: yes}", {"a": 1, "b": "yes"}),
+    ]
+
+    REFUSED = [
+        '"\\d+"', "@x", "`x`", "%x", "a: b", "a:", "NaN", "-Infinity", "infinity", "08", "0128", "|x", ">x",
+        "[1,,2]", "!custom x", '"a" b', "*unknown",
+    ]
+
+    def test_scalars_have_the_value_ConfIT_gives_them(self):
+        for mode in MODES:
+            for text, expected in self.SCALARS:
+                with self.subTest(mode=mode, scalar=text):
+                    value = load("k: %s\nz: 1\n" % text, mode)["k"]
+                    self.assertEqual(expected, value)
+                    self.assertIs(type(expected), type(value))
+
+    def test_scalars_in_a_list_have_the_same_values(self):
+        for mode in MODES:
+            for text, expected in self.SCALARS[:60]:
+                with self.subTest(mode=mode, scalar=text):
+                    self.assertEqual(expected, load("k:\n  - %s\n  - 1\n" % text, mode)["k"][0])
+
+    def test_text_ConfIT_refuses_is_refused(self):
+        for mode in MODES:
+            for text in self.REFUSED:
+                with self.subTest(mode=mode, scalar=text):
+                    with self.assertRaises(Exception) as caught:
+                        load("k: %s\nz: 1\n" % text, mode)
+                    if mode == BUNDLED:
+                        self.assertTrue(getattr(caught.exception, "invalid", False), "%s" % caught.exception)
+
+    def test_a_tab_as_indentation_is_refused(self):
+        for mode in MODES:
+            with self.subTest(mode=mode), self.assertRaises(Exception) as caught:
+                load("a:\n\tb: 1\n", mode)
+            if mode == BUNDLED:
+                self.assertTrue(caught.exception.invalid)
+
+    def test_a_merge_key_is_a_plain_key(self):
+        text = "base: &b\n  a: 1\nother:\n  <<: *b\n  c: 2\n"
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                self.assertEqual({"base": {"a": 1}, "other": {"<<": {"a": 1}, "c": 2}}, load(text, mode))
+
+    def test_a_key_written_twice_is_noted_and_the_last_wins(self):
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                notes = []
+                data = load("a: 1\nm:\n  x: 1\n  y: 2\n  x: 3\n", mode, notes)
+                self.assertEqual({"a": 1, "m": {"x": 3, "y": 2}}, data)
+                self.assertEqual(1, len(notes))
+                self.assertIn("key 'x' is written twice in one mapping (line 5)", notes[0])
+
+    def test_findings_for_what_the_readers_cannot_or_must_not_read(self):
+        twice = RAW_TEST % "        id: 1\n        id: 2"
+        bad_escape = RAW_TEST % '        id: "\\d+"'
+        limit = RAW_TEST.replace("      body:\n%s\n", "      bodyText: |2\n         text\n")
+        suite_ok = COMPONENT_CONFIG
+        self.run_table([
+            ("a key written twice in a test", None, [("WARN", "key 'id' is written twice in one mapping (line 12)")],
+             {"files": {"TestCase/raw.yaml": twice}}),
+            ("a bad escape is an error in both modes", {"Other_Test": valid_test()}, [("ERROR", "could not parse this file")],
+             {"files": {"TestCase/raw.yaml": bad_escape}}),
+            ("broken JSON is an error", {"Other_Test": valid_test()}, [("ERROR", "could not parse this file")],
+             {"files": {"TestCase/raw.json": '{ "Get_User": { "api": '}}),
+            ("a reader limit is a warning without PyYAML", {"Other_Test": valid_test()},
+             {BUNDLED: [("WARN", "the built-in YAML reader could not read this file")], PYYAML: []},
+             {"files": {"TestCase/raw.yaml": limit}}),
+            ("suite.config.yaml with a bad escape", {"Get_User": valid_test()}, [("ERROR", "suite.config.yaml could not be read")],
+             {"config": 'component:\n  api:\n    url: "\\d"\n'}),
+            ("suite.config.yaml with a key twice", {"Get_User": valid_test()}, [("WARN", "key 'url' is written twice")],
+             {"config": "component:\n  api:\n    url: http://x\n    url: http://y\n"}),
+            ("suite.config.yaml a reader limit", {"Get_User": dict(valid_test(), tags=["smoke"])},
+             {BUNDLED: [("WARN", "the built-in YAML reader could not read suite.config.yaml")], PYYAML: []},
+             {"config": "component:\n  api:\n    url: http://x\n  notes: |2\n     text\n"}),
+        ])
 
 
 # ----------------------------------------------------------------------------------- the example suites
