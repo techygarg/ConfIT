@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace ConfIT.Reporting;
 
 /// <summary>
@@ -6,51 +8,65 @@ namespace ConfIT.Reporting;
 /// </summary>
 internal static class SuiteSummary
 {
-    /// <summary>Writes the summary of a run's results to the console; the caller has at least one.</summary>
-    internal static void Print(IReadOnlyList<TestResult> results)
+    private const int DurationWidth = 8;
+
+    /// <summary>Writes the summary of a run's results to <paramref name="writer" />; the caller has at least one.</summary>
+    internal static void Print(IReadOnlyList<TestResult> results, TextWriter writer)
     {
-        var passed    = results.Count(r => r.Status == TestRunStatus.Passed);
-        var failed    = results.Count(r => r.Status == TestRunStatus.Failed);
-        var skipped   = results.Count(r => r.Status == TestRunStatus.Skipped);
         var nameWidth = results.Max(r => r.Name.Length);
 
-        Console.WriteLine();
-        Console.WriteLine(TestColor.Structure(TestConsole.HeavyRule));
-        Console.WriteLine($"  {TestColor.Emphasis("Suite Summary")}");
-        Console.WriteLine(TestColor.Structure(TestConsole.HeavyRule));
-        Console.WriteLine();
+        WriteHeading(writer);
 
-        var groups = results
-            .GroupBy(r => r.SourceFile ?? string.Empty)
-            .ToList();
+        foreach (var group in results.GroupBy(r => r.SourceFile ?? string.Empty))
+            WriteGroup(writer, group, nameWidth);
 
-        foreach (var group in groups)
+        WriteTotals(writer, results);
+    }
+
+    private static void WriteHeading(TextWriter writer)
+    {
+        writer.WriteLine();
+        writer.WriteLine(TestColor.Structure(TestConsole.HeavyRule));
+        writer.WriteLine($"  {TestColor.Emphasis("Suite Summary")}");
+        writer.WriteLine(TestColor.Structure(TestConsole.HeavyRule));
+        writer.WriteLine();
+    }
+
+    // A file's name when the tests came from one, then a row for each, then a blank line.
+    private static void WriteGroup(TextWriter writer, IGrouping<string, TestResult> group, int nameWidth)
+    {
+        if (!string.IsNullOrEmpty(group.Key))
+            writer.WriteLine($"  {TestColor.Info(group.Key)}");
+
+        foreach (var result in group)
+            WriteRow(writer, result, nameWidth);
+
+        writer.WriteLine();
+    }
+
+    private static void WriteRow(TextWriter writer, TestResult result, int nameWidth)
+    {
+        var (icon, label) = result.Status switch
         {
-            if (!string.IsNullOrEmpty(group.Key))
-                Console.WriteLine($"  {TestColor.Info(group.Key)}");
+            TestRunStatus.Passed => (TestColor.Expected("✓"), TestColor.Emphasis(result.Name.PadRight(nameWidth))),
+            TestRunStatus.Failed => (TestColor.Error("✗"), TestColor.Error(result.Name.PadRight(nameWidth))),
+            _                    => (TestColor.Subtle("⏭"), TestColor.Subtle(result.Name.PadRight(nameWidth)))
+        };
+        var duration = result.Duration.HasValue
+            ? TestColor.Subtle(FormatDuration(result.Duration.Value).PadLeft(DurationWidth))
+            : new string(' ', DurationWidth);
 
-            foreach (var r in group)
-            {
-                var (icon, label) = r.Status switch
-                {
-                    TestRunStatus.Passed => (TestColor.Expected("✓"), TestColor.Emphasis(r.Name.PadRight(nameWidth))),
-                    TestRunStatus.Failed => (TestColor.Error("✗"), TestColor.Error(r.Name.PadRight(nameWidth))),
-                    _                   => (TestColor.Subtle("⏭"), TestColor.Subtle(r.Name.PadRight(nameWidth)))
-                };
-                var duration = r.Duration.HasValue
-                    ? TestColor.Subtle(FormatDuration(r.Duration.Value).PadLeft(8))
-                    : new string(' ', 8);
+        writer.WriteLine($"    {icon}  {label}  {duration}");
 
-                Console.WriteLine($"    {icon}  {label}  {duration}");
+        if (result.Reason is not null)
+            writer.WriteLine($"         {TestColor.Subtle($"└─ {result.Reason}")}");
+    }
 
-                if (r.Reason is not null)
-                    Console.WriteLine($"         {TestColor.Subtle($"└─ {r.Reason}")}");
-            }
-
-            Console.WriteLine();
-        }
-
-        Console.WriteLine(TestColor.Subtle(TestConsole.LightRule));
+    private static void WriteTotals(TextWriter writer, IReadOnlyList<TestResult> results)
+    {
+        var passed  = results.Count(r => r.Status == TestRunStatus.Passed);
+        var failed  = results.Count(r => r.Status == TestRunStatus.Failed);
+        var skipped = results.Count(r => r.Status == TestRunStatus.Skipped);
 
         var passedLabel  = passed > 0
             ? TestColor.Expected($"✓ {passed} passed")
@@ -60,9 +76,10 @@ internal static class SuiteSummary
             : TestColor.Subtle($"✗ {failed} failed");
         var skippedLabel = TestColor.Subtle($"⏭ {skipped} skipped");
 
-        Console.WriteLine($"  Total: {results.Count}   {passedLabel}   {failedLabel}   {skippedLabel}");
-        Console.WriteLine(TestColor.Subtle(TestConsole.LightRule));
-        Console.WriteLine();
+        writer.WriteLine(TestColor.Subtle(TestConsole.LightRule));
+        writer.WriteLine($"  Total: {results.Count}   {passedLabel}   {failedLabel}   {skippedLabel}");
+        writer.WriteLine(TestColor.Subtle(TestConsole.LightRule));
+        writer.WriteLine();
     }
 
     private static string FormatDuration(TimeSpan d)

@@ -25,6 +25,6 @@ public sealed class TestResultCollector : IDisposable
         if (_results.Count == 0 || _summaryPrinted) return;
         _summaryPrinted = true;
 
-        SuiteSummary.Print(_results);
+        SuiteSummary.Print(_results, Console.Out);   // read now, so a redirected Console.Out is the one written to
     }
 }
