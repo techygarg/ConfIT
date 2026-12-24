@@ -359,8 +359,7 @@ public abstract class BaseTest : IDisposable
         TestApi testApi)
     {
         var failures = ResponseVerifier.Verify(
-            new ActualResponse((int)response.StatusCode, actualResponseBody, ResponseHeaders.From(response),
-                ResponseBodyInfo.TextOf(actualResponseBody)),
+            ActualResponse.From(response, actualResponseBody),
             expectedResponseBody, testApi.Response, _config.CustomMatchers, _redactor.IsSecret);
 
         if (failures.Count > 0)

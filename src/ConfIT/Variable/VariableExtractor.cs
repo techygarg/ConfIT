@@ -14,8 +14,8 @@ public static class VariableExtractor
     {
         if (extractSpec is not { Count: > 0 }) return;
 
-        var unified = ResponseDocument.Create(
-            (int)response.StatusCode, actualBody, ResponseHeaders.From(response), ResponseBodyInfo.TextOf(actualBody));
+        var actual  = ActualResponse.From(response, actualBody);
+        var unified = ResponseDocument.Create(actual.StatusCode, actual.Body, actual.Headers, actual.BodyText);
 
         foreach (var (varName, path) in extractSpec)
         {

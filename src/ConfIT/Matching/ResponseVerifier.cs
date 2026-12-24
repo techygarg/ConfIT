@@ -68,6 +68,3 @@ internal static class ResponseVerifier
     private static string Describe(int statusCode) =>
         Enum.IsDefined(typeof(HttpStatusCode), statusCode) ? $"{statusCode} ({(HttpStatusCode)statusCode})" : $"{statusCode}";
 }
-
-/// <summary>The parts of a service's answer that are verified.</summary>
-internal sealed record ActualResponse(int StatusCode, JToken Body, ResponseHeaders Headers, string BodyText);
