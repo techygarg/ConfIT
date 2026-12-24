@@ -36,4 +36,10 @@
         <PackageReference Include="WireMock.Net" Version="2.8.0"/>
         <PackageReference Include="YamlDotNet" Version="16.3.0"/>
     </ItemGroup>
+    <ItemGroup>
+        <!-- Lift the versions WireMock.Net brings in transitively, which carry known vulnerabilities (NU1902, NU1903);
+             remove both lines when WireMock.Net is unpinned. -->
+        <PackageReference Include="Scriban.Signed" Version="7.2.2"/>
+        <PackageReference Include="Microsoft.AspNetCore.WebUtilities" Version="2.3.14"/>
+    </ItemGroup>
 </Project>
