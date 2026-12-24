@@ -1,7 +1,6 @@
 using System.IO;
 using System.Net.Http.Json;
 using ConfIT.Runner.Mock;
-using ConfIT.UnitTest.Runner.Boot;
 
 namespace ConfIT.UnitTest.Runner.Mock;
 

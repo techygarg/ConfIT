@@ -2,7 +2,6 @@ using System.IO;
 using ConfIT.Config;
 using ConfIT.Runner.Mock;
 using ConfIT.UnitTest.Pipeline;
-using ConfIT.UnitTest.Runner.Boot;
 
 namespace ConfIT.UnitTest;
 

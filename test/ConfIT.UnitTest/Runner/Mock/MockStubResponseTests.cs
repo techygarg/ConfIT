@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO;
 using ConfIT.Runner.Mock;
-using ConfIT.UnitTest.Runner.Boot;
 
 namespace ConfIT.UnitTest.Runner.Mock;
 

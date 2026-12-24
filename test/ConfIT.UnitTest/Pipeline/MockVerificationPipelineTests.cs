@@ -1,6 +1,5 @@
 using System.IO;
 using ConfIT.Config;
-using ConfIT.UnitTest.Runner.Boot;
 
 namespace ConfIT.UnitTest.Pipeline;
 
