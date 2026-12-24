@@ -51,37 +51,69 @@ internal static class TestPort
     // and up). A port asked of the OS (bind to 0) comes from that range, which is also where the outgoing connections
     // of every test and every other process on the machine get their source ports, and it is handed out again as soon
     // as it is released: a test that reserved it, then bound a server to it a moment later, could find it taken.
-    // The net9.0 and net10.0 test hosts run in parallel, so each draws from a range of its own and they cannot meet.
-#if NET10_0_OR_GREATER
-    private const int FirstPort = 25000;
-    private const int LastPort  = 30000;
-#else
+    //
+    // Test hosts run side by side (the net9.0 and net10.0 hosts of one `make unit`, a gate beside a local run, two
+    // checkouts), so each host owns a block of ports for its life: it claims one by keeping a listener open on the
+    // block's first port, which no other host can then claim, and hands out only the ports after it. Two hosts can
+    // never draw the same port, whatever framework or checkout they come from. A whole run asks for 134 ports (both
+    // frameworks), so a block of 200 serves a run with one claim; a host that uses a block up claims another.
     private const int FirstPort = 20000;
-    private const int LastPort  = 25000;
-#endif
+    private const int LastPort  = 30000;
+    private const int BlockSize = 200;
 
-    private static readonly object        Gate       = new();
-    private static readonly HashSet<int>  HandedOut  = new();
+    private static readonly object          Gate   = new();
+    private static readonly List<TcpListener> Claims = new();   // never stopped: closing one would give the block back
+    private static int _next;                                    // the next port of the current block
+    private static int _blockEnd;                                // one past its last port
 
     /// <summary>
-    ///     A port nothing listens on now and that this process has not handed out before, so two parallel tests never
-    ///     get the same one.
+    ///     A port nothing listens on now, in a block only this test host draws from, and not handed out before, so two
+    ///     parallel tests never get the same one.
     /// </summary>
     internal static int GetFree()
     {
         lock (Gate)
         {
-            for (var attempt = 0; attempt < 500; attempt++)
+            while (true)
             {
-                var port = Random.Shared.Next(FirstPort, LastPort);
-                if (HandedOut.Contains(port) || !CanBind(port)) continue;
+                while (_next < _blockEnd)
+                {
+                    var port = _next++;
+                    if (CanBind(port)) return port;
+                }
 
-                HandedOut.Add(port);
-                return port;
+                ClaimBlock();
             }
         }
+    }
 
-        throw new InvalidOperationException($"No free port found in {FirstPort}-{LastPort}");
+    // Starts at a random block, so hosts that start together do not all try the same one, and takes the first whose
+    // first port can be listened on. That listener is the claim.
+    private static void ClaimBlock()
+    {
+        const int blocks = (LastPort - FirstPort) / BlockSize;
+        var start = Random.Shared.Next(blocks);
+
+        for (var offset = 0; offset < blocks; offset++)
+        {
+            var first    = FirstPort + (start + offset) % blocks * BlockSize;
+            var listener = new TcpListener(IPAddress.Loopback, first);
+            try
+            {
+                listener.Start();
+            }
+            catch (SocketException)
+            {
+                continue;
+            }
+
+            Claims.Add(listener);
+            _next     = first + 1;
+            _blockEnd = first + BlockSize;
+            return;
+        }
+
+        throw new InvalidOperationException($"No free block of {BlockSize} ports in {FirstPort}-{LastPort}");
     }
 
     private static bool CanBind(int port)

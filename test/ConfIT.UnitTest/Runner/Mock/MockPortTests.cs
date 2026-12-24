@@ -30,6 +30,7 @@ public class MockPortTests
         // When
         var whileListening = MockPort.IsFree(port);
         listener.Stop();
+        MockPort.WaitUntilFree(port);   // the operating system can keep the socket a moment after Stop
 
         // Then
         whileListening.Should().BeFalse();

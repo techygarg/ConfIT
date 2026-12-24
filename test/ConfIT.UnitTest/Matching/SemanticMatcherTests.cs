@@ -317,7 +317,7 @@ public class SemanticMatcherTests
     }
 
     [Fact]
-    public void Evaluate_AbsentField_ReturnsAFlaggedFailureAndGoesOnToTheNextSpec()
+    public void Evaluate_AbsentField_ReturnsTheAbsenceAsAFailureAndGoesOnToTheNextSpec()
     {
         // Given
         var actual = JToken.Parse("{'email': 'nope'}");
