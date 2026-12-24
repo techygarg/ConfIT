@@ -44,15 +44,9 @@ public static class VariableExtractor
         {
             if (string.IsNullOrWhiteSpace(path))
                 throw new ArgumentException($"api.response.extract '{varName}' has no path; write one such as $.body.id");
-            try
-            {
-                _ = new JObject().SelectTokens(path).ToList();
-            }
-            catch (Newtonsoft.Json.JsonException exception)
-            {
+            if (JsonText.PathProblem(path) is { } problem)
                 throw new ArgumentException(
-                    $"api.response.extract '{varName}': '{path}' is not a valid JSONPath ({exception.Message})");
-            }
+                    $"api.response.extract '{varName}': '{path}' is not a valid JSONPath ({problem})");
         }
     }
 }

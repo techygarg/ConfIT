@@ -1,4 +1,5 @@
 using System.Globalization;
+using ConfIT.Model;
 using Newtonsoft.Json;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;

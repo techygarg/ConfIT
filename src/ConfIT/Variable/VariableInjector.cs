@@ -1,8 +1,6 @@
 using System.Text.RegularExpressions;
 using ConfIT.Model;
-using ConfIT.Reader;
 using ConfIT.Variable.Exception;
-using Newtonsoft.Json;
 
 namespace ConfIT.Variable;
 
@@ -23,8 +21,7 @@ public static class VariableInjector
     /// </summary>
     internal static TestCase Inject(TestCase testCase, VariableStore store, string? testName)
     {
-        var json  = JsonConvert.SerializeObject(testCase);
-        var clone = JsonText.Deserialize<TestCase>(json);
+        var clone = JsonText.Copy(testCase);
         var scope = new Scope(store, testName);
 
         DeclareVars(clone, scope, testName);

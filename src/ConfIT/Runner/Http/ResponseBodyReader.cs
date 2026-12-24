@@ -2,7 +2,6 @@ using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using ConfIT.Model;
-using ConfIT.Reader;
 using Newtonsoft.Json;
 
 namespace ConfIT.Runner.Http;

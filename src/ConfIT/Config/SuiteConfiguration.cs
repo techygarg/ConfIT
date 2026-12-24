@@ -2,8 +2,8 @@ using System.IO;
 using System.Text.RegularExpressions;
 using ConfIT.Config.AuthProvider;
 using ConfIT.Matching;
+using ConfIT.Model;
 using ConfIT.Reader;
-using ConfIT.Runner.Boot;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using YamlDotNet.Core;
@@ -183,7 +183,7 @@ public static class SuiteConfiguration
         catch (JsonException exception) when (JsonText.KeyOf(exception) is not null)
         {
             // The line and position refer to a JSON copy of the section, not to the file, so only the key is kept.
-            throw ConfigError(filePath, $"'{section}.{JsonText.KeyOf(exception)}' has the wrong type: {exception.Message.Split(" Path '")[0]}");
+            throw ConfigError(filePath, $"'{section}.{JsonText.KeyOf(exception)}' has the wrong type: {JsonText.ReasonOf(exception)}");
         }
     }
 

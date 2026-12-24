@@ -1,5 +1,4 @@
 using ConfIT.Model;
-using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
 
@@ -46,14 +45,8 @@ internal static class AssertionEvaluator
 
     private static void ValidatePathSyntax(string path)
     {
-        try
-        {
-            _ = new JObject().SelectTokens(path).ToList();
-        }
-        catch (JsonException exception)
-        {
-            throw new ArgumentException($"matcher.assert path '{path}' is not a valid JSONPath: {exception.Message}");
-        }
+        if (JsonText.PathProblem(path) is { } problem)
+            throw new ArgumentException($"matcher.assert path '{path}' is not a valid JSONPath: {problem}");
     }
 
     private static string OperatorList() => string.Join(", ", AssertionOperators.Names);

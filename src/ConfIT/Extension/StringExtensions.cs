@@ -1,5 +1,5 @@
 using System.IO;
-using ConfIT.Reader;
+using ConfIT.Model;
 
 namespace ConfIT.Extension;
 

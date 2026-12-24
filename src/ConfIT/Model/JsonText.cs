@@ -2,7 +2,7 @@ using System.Globalization;
 using System.IO;
 using Newtonsoft.Json;
 
-namespace ConfIT.Reader;
+namespace ConfIT.Model;
 
 /// <summary>
 ///     The one way the library reads JSON text: a string stays a string. Newtonsoft's default turns any ISO-date-looking
@@ -43,6 +43,12 @@ internal static class JsonText
     internal static T Deserialize<T>(string json) => JsonConvert.DeserializeObject<T>(json, Settings)!;
 
     /// <summary>
+    ///     A copy of a test definition that shares nothing with the original, so a stage can change it freely; it goes
+    ///     through the same reading as everything else, so a date-looking string stays text.
+    /// </summary>
+    internal static T Copy<T>(T value) => Deserialize<T>(JsonConvert.SerializeObject(value));
+
+    /// <summary>
     ///     A value as text, as a test file writes it, whatever the machine's culture: <c>1.5</c> is "1.5" everywhere, not
     ///     "1,5", and a boolean is "true" or "false", not .NET's "True". Objects and arrays are their JSON.
     /// </summary>
@@ -60,6 +66,29 @@ internal static class JsonText
         JsonReaderException reader               => reader.Path,
         _                                        => null
     };
+
+    /// <summary>
+    ///     What Json.NET says is wrong with a JSONPath, or null when it is valid. Only the syntax is judged, against an
+    ///     empty object; each caller words its own message, because each names a different field.
+    /// </summary>
+    internal static string? PathProblem(string path)
+    {
+        try
+        {
+            _ = new JObject().SelectTokens(path).ToList();
+            return null;
+        }
+        catch (JsonException exception)
+        {
+            return exception.Message;
+        }
+    }
+
+    /// <summary>
+    ///     What Json.NET says is wrong with a value, without the " Path '…'" tail: its line and position refer to a JSON
+    ///     copy of the file, not to the file itself, so the caller names the key instead (see <see cref="KeyOf" />).
+    /// </summary>
+    internal static string ReasonOf(JsonException exception) => exception.Message.Split(" Path '")[0];
 
     /// <summary>A number as a double; an integer beyond long (Json.NET holds it as a BigInteger) included.</summary>
     internal static double ToDouble(JToken number) =>

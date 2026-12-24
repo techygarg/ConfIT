@@ -1,4 +1,4 @@
-using ConfIT.Reader;
+using ConfIT.Model;
 using ConfIT.Reporting;
 
 namespace ConfIT.Matching;

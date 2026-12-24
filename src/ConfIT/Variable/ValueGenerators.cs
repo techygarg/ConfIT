@@ -23,7 +23,7 @@ internal static class ValueGenerators
 
     private static readonly string ProcessRunId = Guid.NewGuid().ToString("N")[..12];
 
-    // The ["name"] = form is what tools/check-testcases.py scans to learn the supported generators.
+    // tools/check-testcases.py scans the entries of this dictionary to learn the supported generators.
     private static readonly Dictionary<string, Func<string?, JToken>> Generators = new()
     {
         ["uuid"]         = args => NoArguments(args, () => Guid.NewGuid().ToString()),

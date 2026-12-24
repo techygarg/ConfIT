@@ -1,6 +1,5 @@
 using System.IO;
 using ConfIT.Model;
-using Newtonsoft.Json;
 using static System.IO.Path;
 
 namespace ConfIT.Reader;
@@ -12,8 +11,7 @@ public static class TestCaseResolver
 
     public static TestCase Resolve(TestCase raw, string? requestFolder, string? responseFolder)
     {
-        var json  = JsonConvert.SerializeObject(raw);
-        var clone = JsonText.Deserialize<TestCase>(json);
+        var clone = JsonText.Copy(raw);
 
         HydratePayload(clone.Api.Request,  requestFolder,  RequestFolderKey);
         HydratePayload(clone.Api.Response, responseFolder, ResponseFolderKey);

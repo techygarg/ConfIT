@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using ConfIT.Reader;
+using ConfIT.Model;
 
 namespace ConfIT.Matching;
 
@@ -66,14 +66,8 @@ public static class SemanticMatcher
             throw new ArgumentException(
                 $"matcher.semantic path '{fieldPath}' has a '*' segment; a semantic matcher judges one value (address an " +
                 "element as items[0]). '*' works in ignore and pattern.");
-        try
-        {
-            _ = new JObject().SelectTokens(fieldPath.Replace("__", ".")).ToList();
-        }
-        catch (Newtonsoft.Json.JsonException exception)
-        {
-            throw new ArgumentException($"matcher.semantic path '{fieldPath}' is not a valid path ({exception.Message})");
-        }
+        if (JsonText.PathProblem(fieldPath.Replace("__", ".")) is { } problem)
+            throw new ArgumentException($"matcher.semantic path '{fieldPath}' is not a valid path ({problem})");
     }
 
     // The parameters a built-in needs, checked from the definition so a typo fails once, before the request.

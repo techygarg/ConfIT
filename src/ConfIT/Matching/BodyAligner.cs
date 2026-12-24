@@ -1,4 +1,3 @@
-using ConfIT.Reporting;
 using Newtonsoft.Json;
 
 namespace ConfIT.Matching;

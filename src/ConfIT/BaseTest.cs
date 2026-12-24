@@ -108,11 +108,10 @@ public abstract class BaseTest : IDisposable
         {
             return test.ToTestCase(_config.RequestBodyFolder, _config.ResponseBodyFolder);
         }
-        catch (Newtonsoft.Json.JsonException exception) when (Reader.JsonText.KeyOf(exception) is { } key)
+        catch (Newtonsoft.Json.JsonException exception) when (JsonText.KeyOf(exception) is { } key)
         {
             // Newtonsoft's line and position refer to a JSON copy of the file, not to the file, so only the key is kept.
-            var reason = exception.Message.Split(" Path '")[0];
-            throw new InvalidDataException($"Test '{testName}': {key} has the wrong type — {reason}", exception);
+            throw new InvalidDataException($"Test '{testName}': {key} has the wrong type — {JsonText.ReasonOf(exception)}", exception);
         }
     }
 

@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using ConfIT.Reader;
 using ConfIT.Model;
 using JsonDiffPatchDotNet;
 using Newtonsoft.Json;
