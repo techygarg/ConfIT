@@ -25,7 +25,7 @@ internal static class YamlConverter
     // Quoted scalars (ScalarStyle != Plain) are always strings — intentional.
     private sealed class ScalarTypeResolver : INodeTypeResolver
     {
-        public bool Resolve(NodeEvent nodeEvent, ref Type currentType)
+        public bool Resolve(NodeEvent? nodeEvent, ref Type currentType)
         {
             if (nodeEvent is not Scalar { Style: ScalarStyle.Plain } scalar) return false;
             if (currentType != typeof(object)) return false;

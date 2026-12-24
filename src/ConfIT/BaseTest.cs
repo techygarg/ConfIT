@@ -51,7 +51,10 @@ public abstract class BaseTest : IDisposable
             HttpMockServer = new HttpMockServer(_config.MockServerUrl, _config.EnableMockServerLogs);
 
         _attempts = new AttemptRunner(HttpClient, HttpMockServer, _console,
-            (response, actualBody, expectedBody, api) => Verify(response, actualBody, expectedBody, api));
+            (response, actualBody, expectedBody, api) =>
+                // Verify's parameter predates nullable annotations and is kept as it is for overriders; an omitted
+                // `body` reaches it as null, which the library's own Verify does not read (it uses api.Response.Body).
+                Verify(response, actualBody, expectedBody!, api));
     }
 
     // Legacy 6-param constructor — kept for backward compatibility with existing fixtures
@@ -180,7 +183,7 @@ public abstract class BaseTest : IDisposable
             if (HttpMockServer is null)
                 MockResponseRules.RejectCallChecksWithoutAServer(resolvedCase.Mock, testName);
             else
-                HttpMockServer.Initialize(resolvedCase.Mock);
+                HttpMockServer.Initialize(resolvedCase.Mock ?? new TestMock());
             testProcessor?.Before(resolvedCase.Api);
 
             await Task.Delay(plan.DelayBefore);

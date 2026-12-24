@@ -55,8 +55,10 @@ internal static class ResponseVerifier
             failures.Add($"Status code: expected {Describe(expected.StatusCode)}, " +
                          $"but the response was {Describe(actual.StatusCode)}");
 
+        // A null value asserts that the header is absent, which the model's `Dictionary<string, string>` does not say.
         failures.AddRange(HeaderVerifier.Verify(
-            expected.Headers, expected.Matcher?.Headers, actual.Headers, customMatchers, isSecretHeader));
+            expected.Headers?.ToDictionary(header => header.Key, header => (string?)header.Value),
+            expected.Matcher?.Headers, actual.Headers, customMatchers, isSecretHeader));
 
         if (expected.Matcher?.Assert is { Count: > 0 } rules)
             failures.AddRange(AssertionEvaluator.Evaluate(

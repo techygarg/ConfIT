@@ -23,5 +23,6 @@ public class TestCase
     public List<string>? TeardownFor { get; set; }
 
     public TestMock? Mock { get; set; }
-    public TestApi Api { get; set; }
+    // Required in a test file: a test without an `api` block fails when it is read, naming the test.
+    public TestApi Api { get; set; } = null!;
 }

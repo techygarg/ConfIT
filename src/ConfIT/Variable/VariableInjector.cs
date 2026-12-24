@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using ConfIT.Model;
 using ConfIT.Variable.Exception;
@@ -119,6 +120,7 @@ public static class VariableInjector
         }
     }
 
+    [return: NotNullIfNotNull(nameof(value))]
     private static string? InjectIntoString(string? value, Scope scope)
     {
         if (value == null || !HasReference(value))

@@ -38,7 +38,7 @@ internal static class CallChecker
 
     /// <summary>Whether a call that matched the stub also carries the body and headers the verification narrows to.</summary>
     internal static bool IsCounted(CallVerification verify, ILogEntry entry) =>
-        BodyMatches(verify.Body, entry.RequestMessage) && HeadersMatch(verify.Headers, entry.RequestMessage);
+        BodyMatches(verify.Body, entry.RequestMessage!) && HeadersMatch(verify.Headers, entry.RequestMessage!);   // WireMock logs every entry with the request it received
 
     private static bool BodyMatches(JToken? body, IRequestMessage request)
     {
@@ -92,7 +92,7 @@ internal static class CallChecker
     /// <summary>One failure per distinct unmatched request, with how many times it was made and the closest stub.</summary>
     internal static IReadOnlyList<string> UnmatchedFailures(IEnumerable<ILogEntry> unmatched, IReadOnlyList<MockStub> stubs) =>
         unmatched
-            .GroupBy(entry => Describe(entry.RequestMessage))
+            .GroupBy(entry => Describe(entry.RequestMessage!))   // as above: a logged entry always has its request
             .Select(group =>
             {
                 var calls = group.Count();

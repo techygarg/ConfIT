@@ -101,5 +101,19 @@ public class DependencyValidatorTests
         act.Should().Throw<InvalidDataException>();
     }
 
+    [Fact]
+    public void Validate_DependsEntryThatIsNull_ThrowsNamingTheTestAndTheFile()
+    {
+        // Given — `depends: [~]`
+        var test = new JObject { ["depends"] = new JArray(JValue.CreateNull()) };
+        IReadOnlyList<(string Name, JToken Token)> tests = [("TestA", test)];
+
+        // When
+        var act = () => DependencyValidator.Validate(tests, "my-tests.yaml");
+
+        // Then
+        act.Should().Throw<InvalidDataException>().WithMessage("*TestA*my-tests.yaml*empty entry in 'depends'*");
+    }
+
     #endregion
 }

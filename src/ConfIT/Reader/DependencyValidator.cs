@@ -22,6 +22,10 @@ internal static class DependencyValidator
 
             foreach (var dep in depends.Values<string>())
             {
+                if (dep is null)
+                    throw new InvalidDataException(
+                        $"Test '{name}' in '{filePath}' has an empty entry in 'depends'; name the test it depends on");
+
                 if (!indexByName.ContainsKey(dep))
                     throw new InvalidDataException(
                         $"Test '{name}' in '{filePath}' declares 'depends: [{dep}]' " +

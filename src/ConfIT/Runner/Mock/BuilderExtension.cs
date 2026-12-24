@@ -7,9 +7,9 @@ namespace ConfIT.Runner.Mock;
 
 internal static class BuilderExtension
 {
-    public static IRequestBuilder WithBodyIfProvided(this IRequestBuilder builder, JToken body)
+    public static IRequestBuilder WithBodyIfProvided(this IRequestBuilder builder, JToken? body)
     {
-        if (body != null && body.Type != JTokenType.Null)
+        if (body is not null && body.Type != JTokenType.Null)
             builder.WithBody(JsonBodyMatcher(body));
 
         return builder;
@@ -24,7 +24,7 @@ internal static class BuilderExtension
     internal static JsonMatcher JsonBodyMatcher(JToken body) =>
         new(MatchBehaviour.AcceptOnMatch, JToken.Parse(body.ToString(Formatting.None)), true, true);
 
-    public static IRequestBuilder WithQueryParams(this IRequestBuilder builder, Dictionary<string, string> queryParams)
+    public static IRequestBuilder WithQueryParams(this IRequestBuilder builder, Dictionary<string, string>? queryParams)
     {
         if (queryParams is { Count: > 0 })
             foreach (var (key, value) in queryParams)
@@ -33,7 +33,7 @@ internal static class BuilderExtension
         return builder;
     }
 
-    public static IRequestBuilder WithHeaders(this IRequestBuilder builder, Dictionary<string, string> headers)
+    public static IRequestBuilder WithHeaders(this IRequestBuilder builder, Dictionary<string, string>? headers)
     {
         if (headers is { Count: > 0 })
             foreach (var (key, value) in headers)
@@ -42,7 +42,7 @@ internal static class BuilderExtension
         return builder;
     }
 
-    public static IResponseBuilder WithBodyIfProvided(this IResponseBuilder builder, JToken body)
+    public static IResponseBuilder WithBodyIfProvided(this IResponseBuilder builder, JToken? body)
     {
         // A number or boolean is written as JSON (`true`, `1.5` in any culture); a string stays the raw text it always
         // was (`bodyText` is the way to send text); an object or array is its JSON.
@@ -53,7 +53,7 @@ internal static class BuilderExtension
     }
 
     public static IResponseBuilder WithHeadersIfProvided(this IResponseBuilder builder,
-        Dictionary<string, string> headers)
+        Dictionary<string, string>? headers)
     {
         if (headers is { Count: > 0 })
             foreach (var (key, value) in headers)
