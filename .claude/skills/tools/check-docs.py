@@ -12,7 +12,7 @@ ERRORS (exit code 1) — provable gaps:
   * a relative link or anchor in doc/ or README.md that does not resolve
   * a page missing from website/sidebars.js, or from the README documentation tables
   * a "N skills" claim that disagrees with the number of skills in skills/
-  * a breaking or behaviour-change note in CHANGELOG.md [Unreleased] while doc/upgrading.md does not exist
+  * a breaking or behaviour-change note in the unreleased section of CHANGELOG.md while doc/upgrading.md does not exist
 
 WARNINGS — likely gaps, never fail the run:
 
@@ -342,15 +342,20 @@ def check_entry_points(root):
     return gaps
 
 
+# The section a release is being written in: `## [Unreleased]`, or `## [4.0.0] — unreleased` (any version, any dash).
+UNRELEASED_HEADING = re.compile(r"^## \[Unreleased\]|^## \[[^\]]+\]\s*[\u2014\u2013-]+\s*unreleased\b", re.I | re.M)
+
+
 def changelog_notes(root):
     path = os.path.join(root, "CHANGELOG.md")
     if not os.path.isfile(path):
         return []
     text = read(path)
-    start = text.find("## [Unreleased]")
-    if start < 0:
+    heading = UNRELEASED_HEADING.search(text)
+    if heading is None:
         return []
-    end = text.find("\n## [", start + 5)
+    start = heading.start()
+    end = text.find("\n## [", heading.end())
     block = text[start: end if end > 0 else len(text)]
     notes = []
     for paragraph in re.split(r"\n\s*\n", block):
