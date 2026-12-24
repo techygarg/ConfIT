@@ -19,16 +19,8 @@ namespace ConfIT;
 
 public abstract class BaseTest : IDisposable
 {
-    private const string HeaderSep = "══════════════════════════════════════════════════════";
-    private const string FooterSep = "──────────────────────────────────────────────────────";
-
-    // Console is the single channel for structured test output (header, bodies, matchers).
-    // ITestOutputHelper is intentionally NOT used for structured content — both xUnit's
-    // failure reporter and MSBuild's error reporter replay it, causing visible duplication.
-    // Output is buffered per-test and flushed atomically in Execute's finally block so
-    // one test's console block never interleaves with the next test's.
     private static readonly TimeSpan MockLogSettleTime = TimeSpan.FromMilliseconds(300);
-    private readonly List<string>         _consoleBuffer = new();
+    private readonly TestConsole          _console;
     private readonly TestResultCollector? _resultCollector;
     private readonly SuiteConfig          _config;
     private readonly HeaderRedactor       _redactor;       // the one rule for what the request block masks and a header failure may quote
@@ -53,6 +45,7 @@ public abstract class BaseTest : IDisposable
         Filter           = context.Filter;
         _resultCollector = context.ResultCollector;
         _redactor        = new HeaderRedactor(_config.RedactHeaders, HttpClient.AuthHeaderName);
+        _console         = new TestConsole(() => ConsoleWriter);
 
         if (!string.IsNullOrWhiteSpace(_config.MockServerUrl))
             HttpMockServer = new HttpMockServer(_config.MockServerUrl, _config.EnableMockServerLogs);
@@ -74,6 +67,19 @@ public abstract class BaseTest : IDisposable
     {
         HttpMockServer?.Dispose();
     }
+
+    #region Output
+
+    protected void Log(JToken actualBody, JToken? expectedBody, TestCase test) =>
+        _console.Comparison(actualBody, expectedBody, test);
+
+    protected virtual void Log(string msg)
+    {
+        TestOutputLogger?.Log(msg);
+        Console.WriteLine(msg);
+    }
+
+    #endregion
 
     #region Execute pipeline
 
@@ -170,7 +176,7 @@ public abstract class BaseTest : IDisposable
             ? $"  ⏭  Skipping: {testName} ({reason})"
             : $"  ⏭  Skipping: {testName}";
         TestOutputLogger?.Log(message);
-        _consoleBuffer.Add(TestColor.Subtle(message));
+        _console.Skipped(message);
         RecordStatus(testName, TestRunStatus.Skipped, sourceFile: sourceFile, reason: reason);
     }
 
@@ -181,7 +187,7 @@ public abstract class BaseTest : IDisposable
         var delayAfter = TimeSpan.Zero;
         try
         {
-            LogHeader(testName);
+            _console.Header(testName);
 
             var testProcessor = Factory?.GetTestProcessor(testName);
             TestCase resolvedCase;
@@ -214,23 +220,19 @@ public abstract class BaseTest : IDisposable
                     resolvedCase.Api.Response.Extract, VariableStore.Instance);
             SaveApiResponse(_config.ApiResponseFolder, testName, actualBody);
 
-            _consoleBuffer.Add(TestColor.Subtle(FooterSep));
-            _consoleBuffer.Add(string.Empty);
+            _console.Footer();
             RecordStatus(testName, TestRunStatus.Passed, sw.Elapsed, sourceFile);
         }
         catch (Exception)
         {
-            _consoleBuffer.AddRange(FailureDiagnostics.Render(exchange));
+            _console.Failure(exchange);
             RecordStatus(testName, TestRunStatus.Failed, sw.Elapsed, sourceFile);
             throw;
         }
         finally
         {
             sw.Stop();
-            // One write per test: Console.Out is synchronised, so a parallel test's block never interleaves with this one.
-            if (_consoleBuffer.Count > 0)
-                (ConsoleWriter ?? Console.Out).Write(string.Join(Environment.NewLine, _consoleBuffer) + Environment.NewLine);
-            _consoleBuffer.Clear();
+            _console.Flush();
 
             await Task.Delay(delayAfter);
         }
@@ -255,7 +257,7 @@ public abstract class BaseTest : IDisposable
         }
         catch (Exception exception) when (plan.Attempts > 1 && !DefinitionError.IsMarked(exception))
         {
-            _consoleBuffer.Add(TestColor.Error($"Failed after {plan.Attempts} attempts; the last attempt's error follows"));
+            _console.AttemptsExhausted(plan.Attempts);
             throw;
         }
 
@@ -368,42 +370,6 @@ public abstract class BaseTest : IDisposable
 
     protected bool ShouldSkipTheTest(string testName, TestCase testCase) =>
         Filter is not null && Filter.Excludes(testName, testCase);
-
-    #endregion
-
-    #region Output
-
-    protected void Log(JToken actualBody, JToken? expectedBody, TestCase test)
-    {
-        var matcher = test.Api.Response.Matcher;
-
-        _consoleBuffer.Add($"{TestColor.Info("Actual:")}   {actualBody}");
-        _consoleBuffer.Add(string.Empty);
-        _consoleBuffer.Add($"{TestColor.Expected("Expected:")} {expectedBody}");
-        if (matcher?.Semantic?.Count > 0)
-            _consoleBuffer.Add(TestColor.Subtle($"Semantic: {matcher.Semantic.DictionaryToString()}"));
-        if (matcher?.Pattern?.Count > 0)
-            _consoleBuffer.Add(TestColor.Subtle($"Pattern:  {matcher.Pattern.DictionaryToString()}"));
-        if (matcher?.Ignore?.Count > 0)
-            _consoleBuffer.Add(TestColor.Subtle($"Ignore:   {matcher.Ignore.ListToString()}"));
-        if (test.Tags?.Count > 0)
-            _consoleBuffer.Add(TestColor.Subtle($"Tags:     {test.Tags.ListToString()}"));
-        _consoleBuffer.Add(string.Empty);
-    }
-
-    protected virtual void Log(string msg)
-    {
-        TestOutputLogger?.Log(msg);
-        Console.WriteLine(msg);
-    }
-
-    private void LogHeader(string testName)
-    {
-        _consoleBuffer.Add(TestColor.Structure(HeaderSep));
-        _consoleBuffer.Add($"  {TestColor.Structure("▶")}  {TestColor.Emphasis(testName)}");
-        _consoleBuffer.Add(TestColor.Structure(HeaderSep));
-        _consoleBuffer.Add(string.Empty);
-    }
 
     #endregion
 
