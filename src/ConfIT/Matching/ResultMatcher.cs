@@ -59,9 +59,7 @@ public static class ResultMatcher
         var actual      = actualResponse.DeepClone();
         var expected    = notCompared ? actual.DeepClone() : expectedResponse?.DeepClone();
 
-        var failures = SemanticMatcher.Evaluate(actual, expected, matcher?.Semantic, customMatchers)
-            .Select(failure => failure.Message)
-            .ToList();
+        var failures = SemanticMatcher.Evaluate(actual, expected, matcher?.Semantic, customMatchers).ToList();
         failures.AddRange(ApplyPatternMatcher(actual, matcher?.Pattern));
         ApplyIgnoreMatcher(actual, matcher?.Ignore);
         ApplyIgnoreMatcher(expected, matcher?.Ignore);

@@ -77,6 +77,7 @@ public class HttpMockServer : IDisposable
     ///     later attributed to its stub. A mistake in the definition is reported here, before the first request.
     /// </summary>
     /// <exception cref="InvalidDataException">an interaction's response or <c>verify</c> is inconsistent</exception>
+    /// <exception cref="NotSupportedException">a stub that answers names an HTTP method the mock does not support</exception>
     public void Initialize(TestMock mock)
     {
         _server.Reset();
@@ -92,7 +93,6 @@ public class HttpMockServer : IDisposable
             if (interaction?.Request is null) continue;     // nothing to match: left out
             MockInteractionRules.Validate(index, interaction);
             if (!MockInteractionRules.HasAnswer(interaction)) continue;   // nothing to answer with: left out
-
 
             var label = MockInteractionRules.Label(index, interaction);
             stubs.Add(SetUpMock(interaction, MockStub.PathAndParams(interaction.Request, label)));

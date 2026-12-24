@@ -6,17 +6,10 @@ public class SemanticMatcherTests
         IReadOnlyDictionary<string, SemanticMatcherFunc>? custom = null)
         => Apply(actual, expected, new Dictionary<string, string> { [field] = spec }, custom);
 
-    // The first failure's text, or null when every matcher held; a field the response lacks throws.
+    // The first failure's text, or null when every matcher held.
     private static string? Apply(JToken actual, JToken? expected, Dictionary<string, string> semantic,
-        IReadOnlyDictionary<string, SemanticMatcherFunc>? custom)
-    {
-        var failures = SemanticMatcher.Evaluate(actual, expected, semantic, custom);
-        if (failures.Count == 0) return null;
-
-        return failures[0].FieldAbsent
-            ? throw new InvalidOperationException(failures[0].Message)
-            : failures[0].Message;
-    }
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? custom) =>
+        SemanticMatcher.Evaluate(actual, expected, semantic, custom).FirstOrDefault();
 
     #region Format matchers
 
@@ -291,13 +284,6 @@ public class SemanticMatcherTests
     }
 
     [Fact]
-    public void Apply_FieldAbsentFromResponse_ThrowsInvalidOperationException()
-    {
-        var action = () => Apply(JToken.Parse("{'name': 'test'}"), JToken.Parse("{}"), "id", "isUuid");
-        action.Should().Throw<InvalidOperationException>().WithMessage("*id*absent*");
-    }
-
-    [Fact]
     public void Apply_NullExpected_DoesNotThrow()
     {
         // When response.body is omitted in the test definition but semantic matchers are declared,
@@ -325,10 +311,9 @@ public class SemanticMatcherTests
         var failures = SemanticMatcher.Evaluate(actual, null, specs, null);
 
         // Then
-        failures.Select(f => f.Message).Should().SatisfyRespectively(
+        failures.Should().SatisfyRespectively(
             first => first.Should().StartWith("field 'id' [isUuid]"),
             second => second.Should().StartWith("field 'email' [isEmail]"));
-        failures.Should().OnlyContain(f => !f.FieldAbsent);
     }
 
     [Fact]
@@ -343,9 +328,8 @@ public class SemanticMatcherTests
 
         // Then
         failures.Should().HaveCount(2);
-        failures[0].Should().Be(new SemanticMatcher.SemanticFailure(
-            "Semantic matcher 'isUuid': field 'id' was absent from the response", true));
-        failures[1].FieldAbsent.Should().BeFalse();
+        failures[0].Should().Be("Semantic matcher 'isUuid': field 'id' was absent from the response");
+        failures[1].Should().StartWith("field 'email' [isEmail]");
     }
 
     [Fact]

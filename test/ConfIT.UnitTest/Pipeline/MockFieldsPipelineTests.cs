@@ -1,5 +1,3 @@
-using ConfIT.Config;
-
 namespace ConfIT.UnitTest.Pipeline;
 
 /// <summary>Mock-only fields and text stubs through the real pipeline; the stubbed service calls the mock over HTTP.</summary>

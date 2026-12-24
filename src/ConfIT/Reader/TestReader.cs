@@ -55,7 +55,7 @@ public static class TestReader
     }
 
     // `teardown` is a reserved top-level key holding the file's cleanup steps (name -> step, the same DSL as a test).
-    // The steps become ordinary rows after the file's tests; the markers tell BaseTest to run them whatever the
+    // The steps become ordinary rows after the file's tests; the markers tell TestPipeline to run them whatever the
     // filter says, and only when one of the file's tests ran.
     private static List<(string Name, JToken Token)> TeardownSteps(JObject fileContent, string filePath, List<string> testNames)
     {

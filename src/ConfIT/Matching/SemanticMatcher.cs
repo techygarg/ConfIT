@@ -71,19 +71,17 @@ internal static class SemanticMatcher
             throw new ArgumentException($"matcher.semantic path '{fieldPath}' is not a valid path ({problem})");
     }
 
-    /// <summary>One semantic matcher that did not hold; <see cref="FieldAbsent" /> when the response lacked the field.</summary>
-    internal readonly record struct SemanticFailure(string Message, bool FieldAbsent);
-
     // Every spec is evaluated, in definition order. Each evaluated field is removed from both tokens, whether it
     // held or not, so the structural diff that follows never reports it a second time. expected may be null when a
-    // test defines semantic matchers but omits response.body.
-    internal static IReadOnlyList<SemanticFailure> Evaluate(
+    // test defines semantic matchers but omits response.body. An absent field is a failure like any other, not an
+    // exception. Returns each failure's text, in that order.
+    internal static IReadOnlyList<string> Evaluate(
         JToken actual,
         JToken? expected,
         Dictionary<string, string>? semantic,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
     {
-        var failures = new List<SemanticFailure>();
+        var failures = new List<string>();
         if (semantic is not { Count: > 0 }) return failures;
 
         foreach (var (fieldPath, matcherSpec) in semantic)
@@ -95,10 +93,9 @@ internal static class SemanticMatcher
             var actualField = actual.SelectToken(jPath);
 
             if (actualField is null)
-                failures.Add(new SemanticFailure(
-                    $"Semantic matcher '{matcherSpec}': field '{fieldPath}' was absent from the response", true));
+                failures.Add($"Semantic matcher '{matcherSpec}': field '{fieldPath}' was absent from the response");
             else if (matcher(actualField, param) is { } reason)
-                failures.Add(new SemanticFailure($"field '{fieldPath}' [{matcherSpec}]: {reason}", false));
+                failures.Add($"field '{fieldPath}' [{matcherSpec}]: {reason}");
 
             JudgedValues.LeaveOut(actualField);
             JudgedValues.LeaveOut(expected?.SelectToken(jPath));

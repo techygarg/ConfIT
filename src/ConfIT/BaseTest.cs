@@ -40,8 +40,9 @@ public abstract class BaseTest : IDisposable
         // The pipeline calls Verify and SaveApiResponse through this instance, so an override is the one that runs.
         _pipeline = new TestPipeline(context, logger, _console,
             (response, actualBody, expectedBody, api) =>
-                // Verify's parameter predates nullable annotations and is kept as it is for overriders; an omitted
-                // `body` reaches it as null, which the library's own Verify does not read (it uses api.Response.Body).
+                // Verify's parameter predates nullable annotations and is kept as it is for overriders. An omitted
+                // `body` reaches it as a null token (JTokenType.Null, as the test is copied through JSON), not a C# null,
+                // and the library's own Verify reads that as "expect an empty body".
                 Verify(response, actualBody, expectedBody!, api),
             (apiResponseFolder, testName, response) => SaveApiResponse(apiResponseFolder, testName, response));
         HttpMockServer = _pipeline.MockServer;

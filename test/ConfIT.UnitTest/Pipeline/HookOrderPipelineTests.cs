@@ -4,9 +4,10 @@ using ConfIT.Config;
 namespace ConfIT.UnitTest.Pipeline;
 
 /// <summary>
-///     The order in which <c>BaseTest</c> calls what a consumer plugs in — <c>Before</c>, <c>After</c>, an overridden
+///     The order in which a test calls what a consumer plugs in — <c>Before</c>, <c>After</c>, an overridden
 ///     <c>Verify</c>, <c>SaveApiResponse</c>, the <c>Execute</c> overloads — and what each one sees and throws. A
-///     consumer's subclass depends on all of it, so it is pinned here before the pipeline is moved.
+///     consumer's subclass depends on all of it, so it is pinned here: <c>BaseTest</c> hands the work to
+///     <c>TestPipeline</c>, and each override must still be the one that is reached.
 /// </summary>
 public class HookOrderPipelineTests
 {
@@ -94,8 +95,6 @@ public class HookOrderPipelineTests
         }
 
         public Task Run(JToken test) => Execute($"Hooks_{Guid.NewGuid():N}", test);
-
-        public override void Dispose() => base.Dispose();
     }
 
     private sealed class FailingHeaderKey : IAuthTokenProvider

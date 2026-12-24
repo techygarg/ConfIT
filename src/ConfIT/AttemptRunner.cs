@@ -13,7 +13,7 @@ namespace ConfIT;
 /// <summary>
 ///     Sends a test's request until the response passes its verification or the attempts run out, then judges the mock
 ///     server's calls and throws the one exception the test reports. It owns the order of the hooks around a response
-///     (printing the comparison, <c>After</c>, <c>Verify</c>) and which failure wins; <c>BaseTest</c> owns everything
+///     (printing the comparison, <c>After</c>, <c>Verify</c>) and which failure wins; <c>TestPipeline</c> owns everything
 ///     before the first send and after the response is accepted.
 /// </summary>
 internal sealed class AttemptRunner
