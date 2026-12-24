@@ -4,9 +4,9 @@ using System.Net.Http;
 using System.Threading.Tasks;
 using ConfIT.Config;
 using ConfIT.Contract;
-using ConfIT.Extension;
 using ConfIT.Matching;
 using ConfIT.Model;
+using ConfIT.Reader;
 using ConfIT.Reporting;
 using ConfIT.Runner;
 using ConfIT.Runner.Http;
@@ -102,24 +102,8 @@ public abstract class BaseTest : IDisposable
         await Execute(testName, testCase, sourceFile);
     }
 
-    private TestCase ResolveDefinition(string testName, JToken test)
-    {
-        if (test is not JObject { } definition || definition["api"] is not JObject api)
-            throw new InvalidDataException($"Test '{testName}' needs an 'api' block with its request and expected response");
-        foreach (var part in new[] { "request", "response" })
-            if (api[part] is not JObject)
-                throw new InvalidDataException($"Test '{testName}' has no api.{part}; a test needs both a request and an expected response");
-
-        try
-        {
-            return test.ToTestCase(_config.RequestBodyFolder, _config.ResponseBodyFolder);
-        }
-        catch (Newtonsoft.Json.JsonException exception) when (JsonText.KeyOf(exception) is { } key)
-        {
-            // Newtonsoft's line and position refer to a JSON copy of the file, not to the file, so only the key is kept.
-            throw new InvalidDataException($"Test '{testName}': {key} has the wrong type — {JsonText.ReasonOf(exception)}", exception);
-        }
-    }
+    private TestCase ResolveDefinition(string testName, JToken test) =>
+        TestCaseResolver.FromDefinition(testName, test, _config.RequestBodyFolder, _config.ResponseBodyFolder);
 
     protected virtual async Task Execute(string testName, TestCase testCase, string? sourceFile = null)
     {
@@ -321,13 +305,7 @@ public abstract class BaseTest : IDisposable
     // Every mistake the expected response alone can show fails here, before the request, so it is never retried.
     private void ValidateDefinition(HttpTestResponse response, string testName)
     {
-        var matcher = response.Matcher;
-        MatchSettings.From(matcher);                                   // throws for a bad mode or arrayOrder
-        SemanticMatcher.ValidateSpecs(matcher?.Semantic, _config.CustomMatchers);
-        SemanticMatcher.ValidateSpecs(matcher?.Headers?.Semantic, _config.CustomMatchers);
-        AssertionEvaluator.Validate(matcher?.Assert);
-        PatternRules.Validate(matcher?.Pattern, "matcher.pattern");
-        PatternRules.Validate(matcher?.Headers?.Pattern, "matcher.headers.pattern");
+        ResponseVerifier.ValidateMatcher(response.Matcher, _config.CustomMatchers);
         MockResponseRules.RejectMockOnlyFields(response, testName);
         VariableExtractor.ValidatePaths(response.Extract);
     }

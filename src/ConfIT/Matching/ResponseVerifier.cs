@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net;
 using ConfIT.Model;
 using Newtonsoft.Json;
@@ -12,6 +13,23 @@ namespace ConfIT.Matching;
 /// </summary>
 internal static class ResponseVerifier
 {
+    /// <summary>
+    ///     Every mistake a matcher block alone can show, checked before the request so it is reported once and never
+    ///     retried. The class that runs these rules says what is valid, so a new kind of matcher is added here and not in
+    ///     the pipeline.
+    /// </summary>
+    /// <exception cref="ArgumentException">a matcher, pattern or assertion is malformed or unknown</exception>
+    /// <exception cref="InvalidDataException">the mode or array order is not one that exists</exception>
+    internal static void ValidateMatcher(Matcher? matcher, IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
+    {
+        MatchSettings.From(matcher);                                   // throws for a bad mode or arrayOrder
+        SemanticMatcher.ValidateSpecs(matcher?.Semantic, customMatchers);
+        SemanticMatcher.ValidateSpecs(matcher?.Headers?.Semantic, customMatchers);
+        AssertionEvaluator.Validate(matcher?.Assert);
+        PatternRules.Validate(matcher?.Pattern, "matcher.pattern");
+        PatternRules.Validate(matcher?.Headers?.Pattern, "matcher.headers.pattern");
+    }
+
     /// <param name="actual">What the service answered.</param>
     /// <param name="expectedBody">
     ///     The expected body. Passed on its own, not read from <paramref name="expected" />, because it is the

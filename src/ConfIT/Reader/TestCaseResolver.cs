@@ -9,6 +9,33 @@ public static class TestCaseResolver
     private const string RequestFolderKey  = "folders.requestBody";
     private const string ResponseFolderKey = "folders.responseBody";
 
+    /// <summary>
+    ///     Reads a test as a file or a suite defines it into its resolved model: the request and the expected response
+    ///     must both be there, and the files they name (<c>bodyFromFile</c>, <c>queryFromFile</c>) are loaded.
+    /// </summary>
+    /// <exception cref="InvalidDataException">
+    ///     the test has no <c>api</c> block, or no <c>api.request</c> or <c>api.response</c>, or a key holds a value of the
+    ///     wrong type
+    /// </exception>
+    internal static TestCase FromDefinition(string testName, JToken test, string? requestFolder, string? responseFolder)
+    {
+        if (test is not JObject { } definition || definition["api"] is not JObject api)
+            throw new InvalidDataException($"Test '{testName}' needs an 'api' block with its request and expected response");
+        foreach (var part in new[] { "request", "response" })
+            if (api[part] is not JObject)
+                throw new InvalidDataException($"Test '{testName}' has no api.{part}; a test needs both a request and an expected response");
+
+        try
+        {
+            return Resolve(JsonText.ToObject<TestCase>(test), requestFolder, responseFolder);
+        }
+        catch (Newtonsoft.Json.JsonException exception) when (JsonText.KeyOf(exception) is { } key)
+        {
+            // Newtonsoft's line and position refer to a JSON copy of the file, not to the file, so only the key is kept.
+            throw new InvalidDataException($"Test '{testName}': {key} has the wrong type — {JsonText.ReasonOf(exception)}", exception);
+        }
+    }
+
     public static TestCase Resolve(TestCase raw, string? requestFolder, string? responseFolder)
     {
         var clone = JsonText.Copy(raw);
