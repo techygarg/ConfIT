@@ -108,6 +108,7 @@ changes alter what an existing suite or project does. Each one, who it affects a
 
 ### Fixed
 
+- **Seconds in the suite summary use a point** — a duration of a second or more was written with the machine's decimal separator (`1,5s` on a comma-decimal machine); it is now `1.5s` everywhere.
 - **An empty entry in `depends`** — `depends: [~]` (or an empty list item) failed with `ArgumentNullException: Value cannot be null (Parameter 'key')`; it now fails with an `InvalidDataException` naming the test and the file.
 - **A disposed mock server leaves its port free** — `HttpMockServer.Dispose` returned about a millisecond before the operating system closed the listening socket, so a server built straight afterwards (the first test of a suite, right after the setup hook's server) could fail with `mock.url … is in use` on a port nobody held. `Dispose` now waits, for at most half a second, until the port is free, as `AppLauncher` does.
 - **A test that could not be read counts as failed** — a test with no `api` block, a value of the wrong type, or a `depends` on a test that never ran threw before the pipeline recorded anything: no row in the suite summary, and a test that depended on it reported "has not run in this process", blaming the wrong cause. Such a test is now recorded as failed, so it appears in the summary and its dependents are skipped with "prerequisite … failed".

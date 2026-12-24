@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 
 namespace ConfIT.Reporting;
@@ -86,6 +87,6 @@ internal static class SuiteSummary
     {
         if (d.TotalMilliseconds < 1) return "< 1ms";
         if (d.TotalSeconds < 1) return $"{(int)d.TotalMilliseconds}ms";
-        return $"{d.TotalSeconds:F1}s";
+        return $"{d.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)}s";   // a point on every machine
     }
 }

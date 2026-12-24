@@ -17,18 +17,8 @@ public class SuiteSummaryTests
 
     private static string Print(params TestResult[] results)
     {
-        var output  = new StringWriter();
-        var culture = CultureInfo.CurrentCulture;
-        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;   // a duration of seconds is written with the current culture
-        try
-        {
-            SuiteSummary.Print(results, output);
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = culture;
-        }
-
+        var output = new StringWriter();
+        SuiteSummary.Print(results, output);
         return output.ToString();
     }
 
@@ -120,6 +110,29 @@ public class SuiteSummaryTests
             TestColor.Subtle(LightRule),
             Blank
         ]));
+    }
+
+    [Fact]
+    public void Print_SecondsUnderACultureThatWritesACommaDecimal_WritesAPoint()
+    {
+        // Given
+        var result  = new TestResult("Slow", TestRunStatus.Passed, TimeSpan.FromMilliseconds(1500), null, null);
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+        // When
+        string text;
+        try
+        {
+            text = Print(result);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+
+        // Then
+        text.Should().Contain("1.5s").And.NotContain("1,5s");
     }
 
     [Fact]

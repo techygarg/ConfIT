@@ -12,6 +12,8 @@ public class MockPortTests
     [InlineData("http://+:81/x", 81)]
     [InlineData("https://127.0.0.1:5001/", 5001)]
     [InlineData("http://localhost:9999/a:12", 9999)]
+    [InlineData("http://[::1]:7000", 7000)]
+    [InlineData("http://[::1]/", null)]
     [InlineData("http://localhost/", null)]
     [InlineData("localhost:80", null)]
     public void Of_Url_ReadsThePortAfterTheHost(string url, int? expected) =>

@@ -13,9 +13,10 @@ internal static class MockPort
 {
     private static readonly TimeSpan ReleaseWait = TimeSpan.FromMilliseconds(500);
 
-    // The port of http://host:port, including a wildcard host (http://*:8888) that Uri cannot parse.
+    // The port of http://host:port, including a wildcard host (http://*:8888) that Uri cannot parse. The colons of an
+    // IPv6 host in brackets (http://[::1]:7000) belong to the host, so a URL with no port after it has none.
     internal static int? Of(string url) =>
-        Regex.Match(url, @"^[a-zA-Z]+://[^/]*:(\d+)") is { Success: true } match
+        Regex.Match(url, @"^[a-zA-Z]+://(?:\[[^\]/]*\]|[^/\[\]]*):(\d+)") is { Success: true } match
             ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
             : null;
 
