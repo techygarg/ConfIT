@@ -1,6 +1,5 @@
 using System.Net;
 using ConfIT.Model;
-using ConfIT.Reporting;
 using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
@@ -57,9 +56,7 @@ internal static class ResponseVerifier
 
     // The raw text is shown JSON-escaped, so whitespace and line endings, which count, are visible.
     private static string BodyTextMismatch(string expected, string actual) =>
-        $"{TestColor.Error("Response bodyText mismatch:")}\n\n" +
-        $"  {TestColor.Expected("expected:")} {Escaped(expected)}\n" +
-        $"  {TestColor.Actual("actual:")}   {Escaped(actual)}";
+        MismatchText.Titled("Response bodyText mismatch:", MismatchText.ExpectedActual(Escaped(expected), Escaped(actual)));
 
     private static string Escaped(string text)
     {

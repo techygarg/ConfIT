@@ -1,6 +1,5 @@
 using System.Text.RegularExpressions;
 using ConfIT.Model;
-using ConfIT.Reporting;
 using Newtonsoft.Json;
 
 namespace ConfIT.Matching;
@@ -14,7 +13,7 @@ internal static class BodyPresence
 {
     private const int ExcerptLength = 200;
 
-    private static readonly string EmptyBody = TestColor.Subtle("<empty body>");
+    private static readonly string EmptyBody = MismatchText.Sentinel("<empty body>");
 
     private static readonly Regex WhitespaceRuns = new(@"\s+", RegexOptions.Compiled);
 
@@ -102,10 +101,8 @@ internal static class BodyPresence
 
     private static MatchResult Mismatch(string summary, string expected, string actual, string hint) =>
         new(false,
-            $"{TestColor.Error("Response body mismatch:")}\n\n{summary}\n" +
-            $"  {TestColor.Expected("expected:")} {expected}\n" +
-            $"  {TestColor.Actual("actual:")}   {actual}\n" +
-            $"  {TestColor.Subtle(hint)}");
+            MismatchText.Body(
+                $"{summary}\n{MismatchText.ExpectedActual(expected, actual)}\n{MismatchText.Hint(hint)}"));
 
     private static string ReceivedText(JToken actual) =>
         ResponseBodyInfo.Of(actual) is { Kind: ResponseBodyKind.NotJson or ResponseBodyKind.Text } received
