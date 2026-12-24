@@ -15,7 +15,7 @@ Two test modes:
 ## Build and Test Commands
 
 **Always use `make` targets for building and testing — do not use `dotnet build` / `dotnet test` directly.**
-The Makefile handles multi-target builds, service lifecycle and DB resets; `make help` lists every target. `make ci` is the full pipeline (build, unit, component, component.applauncher, skills, pack, integration); `docs.check`, `examples.check`, `website.check` and `capabilities` are local only and not part of it.
+The Makefile handles multi-target builds, service lifecycle and DB resets; `make help` lists every target. `make build` builds the library with its warnings as errors (NuGet advisories excepted); `make tools.check` runs the tests of `tools/` and `skills` starts with it; `make ci` is the full pipeline (build, unit, component, component.applauncher, tools.check, skills, pack, integration); `docs.check`, `examples.check`, `website.check` and `capabilities` are local only and not part of it.
 
 Test runs are filtered by the environment variable a suite names in `filter.envVariable` (`suite.config.yaml`); the names are not library constants. The examples use `TEST_TAGS`.
 
