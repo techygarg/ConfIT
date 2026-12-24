@@ -176,9 +176,10 @@ Two traps:
 
 - **`timeoutSeconds` is not a request timeout.** It exists only under `startup.readiness`, for
   AppLauncher process startup — a component-mode concern that does not apply here at all.
-- **`ITestProcessor.After` is not a `finally`.** It runs before assertions, and is skipped
-  entirely when the request throws or the body fails to parse, so it cannot be repurposed as
-  reliable cleanup. The interface is documented as legacy and may be removed.
+- **`ITestProcessor.After` is not a `finally`.** It runs before assertions and is not called when
+  the request throws, so it cannot be repurposed as reliable cleanup. A body that does not parse no
+  longer throws: `After` runs, with the text as a string. With `api.retry` it runs once, for the
+  attempt that ended the loop. The interface is documented as legacy and may be removed.
 
 ## The shipped example is only partly a template for this
 

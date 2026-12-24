@@ -113,21 +113,23 @@ suite in `example/` as part of `make ci`.
 python3 tools/check-testcases.py path/to/TestProject
 ```
 
-Reports what ConfIT would otherwise raise at load time or on the first failing assertion:
-`depends:` naming an unknown or later test, `{{variables}}` that
-are never extracted or are ambiguous, `bodyFromFile` pointing at a missing file, `mock:` blocks in
-an integration suite, an HTTP method ConfIT cannot send (on a request, or on a stub that has a response), a stub request with no method or path, an invalid regular expression in `matcher.pattern`, `matcher.headers.pattern` or an `assert` `matches`, and matcher problems — an unknown or misspelled
-matcher name, a missing closing parenthesis, a wildcard in a `semantic` path, or a
-trailing `*`. It reads YAML the way ConfIT does (`yes`, dates and `0x1F` are text, `<<` is a plain key) and folds
-case only where ConfIT does (a key bound to a model property, the method, `mode`, `arrayOrder`, fault names): `Api:` or `depends:` in other case is not
-accepted where ConfIT reads it with case. It warns about a `2xx` response other than `204` with no expected
-body, since an omitted `body` expects an empty response (a `204` is not flagged); about a key that no
-ConfIT model class has (`matcher.ignores`), naming the nearest known one; about a key written twice in one mapping; about a digit segment in a `semantic` path
-(an object key such as `errors__404` is fine, an array element is written `items[0]`); and about an `assert` path that may select several values with no `each`. The
-vocabulary is read from the library's own source (`SemanticMatcher.cs`, `AssertionOperators.cs`, `MatchSettings.cs`,
-`ValueGenerators.cs`, `MockFault.cs` and `RequestMethod.cs` under `src/ConfIT/`, and the properties of the classes in `Model/` and `Config/`), and
-names registered as custom matchers in the project's own C# are accepted, so the check stays
-correct as the library and the project evolve. Without that source (the tool run outside the repository) those checks are left out.
+It reports as **errors** what ConfIT itself would reject, at load time or on the first failing assertion:
+
+- `depends:` naming an unknown or later test, duplicate test names, and `{{variables}}` that are never extracted, extracted later or ambiguous; an unknown `{{$generator}}`
+- `bodyFromFile` or `queryFromFile` pointing at a missing file, and a `graphql` block with neither query
+- a `mock:` block in an integration suite or in a suite with no mock server, an impossible mock response (`body` with `bodyText`, `fault` with a body, an unknown fault) and a `verify` with no count
+- an unknown semantic matcher or assertion operator, a bad operand, an unknown `mode` or `arrayOrder`, a `*` in a `semantic` path or as the last segment of an `ignore` or `pattern` path
+- an HTTP method ConfIT cannot send, a stub request with no method or path, and an invalid regular expression in `matcher.pattern`, `matcher.headers.pattern` or an `assert` `matches`
+- `api.retry`, `delayBeforeMs`, `delayAfterMs` or `request.timeoutMs` that is not a whole number, and a file that cannot be read
+
+It reports as **warnings** what is probably a mistake but does not fail the run:
+
+- a key no ConfIT model class has (`matcher.ignores`), with the nearest known name, and a key written twice in one mapping
+- a `2xx` response other than `204` with no expected body, since an omitted `body` expects an empty response
+- a digit segment in a `semantic` path (an object key such as `errors__404` is fine; an array element is written `items[0]`), and an `assert` path that may select several values with no `each`
+- an untagged test in a suite that filters by tag
+
+It reads YAML the way ConfIT does: `yes`, dates and `0x1F` are text, and `<<` is a plain key. It folds case only where ConfIT does (a key bound to a model property, the method, `mode`, `arrayOrder`, fault names), so `Api:` is still rejected. The vocabulary comes from the library's own source (`SemanticMatcher.cs`, `AssertionOperators.cs`, `MatchSettings.cs`, `ValueGenerators.cs`, `MockFault.cs`, `RequestMethod.cs` and the classes in `Model/` and `Config/`), plus the custom matchers registered in the project's own C#; without that source (the tool run outside the repository) those checks are left out.
 
 **Check a suite's wiring:**
 

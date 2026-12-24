@@ -13,11 +13,11 @@ Named blocks under `integration:`, each carrying its own `api`, `auth`, `folders
 integration:
   default: local
   local:
-    api: { url: http://localhost:<your port> }
+    api: { url: http://localhost:5000 }   # your service's port
     filter: { strategy: tags, envVariable: TEST_TAGS }
   qa:
-    api:  { url: ${QA_API_URL} }
-    auth: { type: bearer, token: ${QA_API_TOKEN} }
+    api:  { url: "${QA_API_URL}" }
+    auth: { type: bearer, token: "${QA_API_TOKEN}" }
     filter: { strategy: tags, envVariable: TEST_TAGS }
 ```
 
@@ -71,8 +71,9 @@ A test cannot remove the header, though. To assert what happens with **no** cred
 use an environment block with **no `auth:`**, and run those tests against it:
 
 ```yaml
+integration:
   qa-noauth:
-    api: { url: ${QA_API_URL} }
+    api: { url: "${QA_API_URL}" }
     filter: { strategy: tags, envVariable: TEST_TAGS }
 ```
 
@@ -91,14 +92,17 @@ startup, before the first test. The `access_token` is cached for the entire run.
   starts returning 401s partway through, and ConfIT will not recover. For a long QA suite, either
   keep the run short, or supply a custom `IAuthTokenProvider` that refreshes.
 - **A token failure fails the whole suite, not one test.** An unreachable endpoint, a non-2xx
-  response, or a missing `access_token` field throws before any test runs, naming the URL and
-  status.
+  response (the message names the URL, the status and the endpoint's own error), a `200` that is
+  not JSON, or a missing `access_token` field throws before any test runs. An unreachable endpoint
+  surfaces as .NET's own `HttpRequestException`.
 
 ### Anything else
 
-Request signing, rotating credentials, per-tenant tokens: implement `IAuthTokenProvider`
-(`HeaderKey()` + `Token()`) and wire it through the adapter-chain setup. `Token()` is called per
-request, so it can vary. See `<root>/doc/extending-confit.md`.
+A time-based or rotating value: implement `IAuthTokenProvider` (`HeaderKey()` + `Token()`) and
+wire it through the adapter-chain setup (`TestHttpClient.Create(url, provider)`). `Token()` is
+called per request, so it can vary, but it takes no argument and never sees the request or the test.
+A signature over the request belongs in an `ITestProcessor.Before`; other credentials for one test
+go in that test's `api.request.headers`. See `<root>/doc/auth-profiles.md`.
 
 ## Auth tests worth writing
 
@@ -123,8 +127,8 @@ Two interpolation mechanisms exist, and they behave differently:
 
 | | In `suite.config.yaml` | In test definitions |
 |---|---|---|
-| Applies to | every string in the active section | `path`, `params`, `headers`, `body`, expected bodies |
-| Name pattern | uppercase and underscore only | permissive |
+| Applies to | a string in the active section, except inside a list (`redactHeaders`) and in `integration.default` | `path`, `params`, `headers`, `body`, expected bodies |
+| Name pattern | capitals, digits and underscores; `${my_var}` is left as written, without an error | permissive |
 | Fails | at suite load, naming the field | when that test runs |
 
 Both fail loudly; neither substitutes an empty string. `${ENV}` and `{{extracted}}` are separate

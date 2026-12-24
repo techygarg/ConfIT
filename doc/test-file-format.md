@@ -583,14 +583,15 @@ YAML scalars map to the same JSON types the DSL expects, and only an **unquoted*
 
 | You write | You get |
 |---|---|
-| `30`, `+5`, `007` | the number `30`, `5`, `7` (a leading zero is lost) |
+| `30`, `+5` | the number `30`, `5` |
+| `010`, `0755` | a leading zero reads the digits as octal: `8`, `493`; `08` and `09` do not load |
 | `1.10`, `1e3` | the number `1.1`, `1000.0` (trailing zeros and the spelling are lost) |
 | `true`, `True`, `TRUE` (and the `false` spellings) | a boolean; `yes` and `on` stay strings |
 | `~`, `null` or nothing after the colon | null |
 | `NaN`, `Infinity` | the file does not load (`YAML parse error in '<file>'`) |
 | anything else, such as `0x1F` | a string |
 
-Quote a version, a zip code or an id with a leading zero (`"1.10"`, `"007"`) to keep it as written.
+Quote a version, a zip code or an id with a leading zero (`"1.10"`, `"010"`) to keep it as written.
 
 📄 Live example: [`User.ComponentTests/TestCase/01-user-lifecycle.yaml` — `CreateUser`](../example/User.ComponentTests/TestCase/01-user-lifecycle.yaml)
 

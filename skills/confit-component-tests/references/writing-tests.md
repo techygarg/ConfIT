@@ -31,7 +31,7 @@ Two consequences:
 
 | | |
 |---|---|
-| `tags` | strings; matched against the filter env var. With `strategy: tags` active, an **untagged test is skipped** |
+| `tags` | strings; matched against the filter env var. When the filter variable is set, an **untagged test is skipped**; unset or empty, everything runs |
 | `depends` | prerequisite test names — same file, defined earlier. Skips instead of failing when one did not pass |
 | `mock.interactions` | component only — see `mock-discovery.md` |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
@@ -40,7 +40,10 @@ Two consequences:
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher), `assert` (list of `{ path, <operator>: <operand> }` over `$.body`, `$.bodyText`, `$.headers`, `$.statusCode`), `headers` (`pattern` / `semantic` for header values), `mode` (`strict` / `subset`), `arrayOrder` (`ordered` / `any`) |
 | `api.response.headers` | headers to compare with the response: names ignore case, `Content-Type` without parameters compares the media type, `~` asserts the header is absent. `matcher.headers.pattern` / `.semantic` validate a header by shape. Unlisted headers are never checked |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
-| `{{var}}` | injects an extracted value into path, body, headers, params, mock bodies |
+| `vars` | test-level named values, declared once and evaluated in order: `vars: { email: "{{$randomEmail}}" }`. Another test reads one as `{{Test.email}}` |
+| `api.retry`, `delayBeforeMs`, `delayAfterMs`, `request.timeoutMs` | re-send until the verification passes (`api.retry: { attempts, intervalMs }`), pause once before the first attempt / once after the test, and give up on one attempt |
+| `teardown` | a top-level key of the file (not of a test): cleanup steps written like tests, run after the file's tests even when they failed |
+| `{{var}}` | injects an extracted value or a `vars` value into the request (path, params, headers, body), the expected response (body, `bodyText`, headers), the mock stubs (request, response, `verify`) and matcher values; the field paths of `semantic` and `pattern` and header names stay as written |
 | `${ENV}` | a different namespace — process environment, not extracted data |
 
 Nested paths use `__`: `address__city`. A bare key name in `ignore`/`pattern` matches at **every**
@@ -50,8 +53,9 @@ depth; a `__` path is anchored to the root.
 
 Work down; stop at the first line that applies.
 
-1. **Is the value deterministic?** Put the literal in `body`. In component mode state is fresh
-   each run, so this covers far more than people expect — assert the real `name`, `email`, `age`.
+1. **Is the value deterministic?** Put the literal in `body`. When the application's store is
+   confirmed fresh each run (Step 4 of the skill), this covers far more than people expect —
+   assert the real `name`, `email`, `age`.
 2. **Does a built-in `semantic` matcher describe it?** Use it:
    `isUuid`, `isIsoDate`, `isIsoDateTime`, `isEmail`, `isUrl`, `isBoolean`, `isNull`, `isNotNull`,
    `isEmpty`, `isNotEmpty`, `greaterThan(n)`, `lessThan(n)`, `hasLength(n)`, `hasLength(min,max)`,
@@ -66,15 +70,17 @@ Work down; stop at the first line that applies.
 carry no meaning to the test, not merely for values that change.
 
 `semantic` paths take an array index (`items[0]`) but **not** a wildcard. `ignore` and `pattern` accept a
-`*` segment to reach across array elements (`errors__*__path`), but never as the final segment.
+`*` segment to reach across array elements (`errors__*__path`), but never as the final segment; an index
+there (`items[0]__id`) matches nothing, without an error. An `ignore` or `pattern` path that finds no field
+passes without checking anything, so check the spelling.
 Depth: `doc/matchers-and-patterns.md`.
 
 ## Chaining tests
 
 `extract` → `{{inject}}` → `depends` go together. `extract` runs only on a passing test, so
-without `depends` a dependent test fails on a missing variable and hides the real cause. All three
-must be in the same file, prerequisites first — files load alphabetically, and `depends` is
-file-scoped.
+without `depends` a dependent test fails on a missing variable and hides the real cause. `depends`
+works only within one file, prerequisites first, so keep a chain in one file. An extracted value itself
+is visible to later files, which load alphabetically.
 
 ## Which example shows what
 
@@ -90,10 +96,20 @@ a paraphrase.
 | GraphQL query, mutation, error arrays, wildcards | `User.ComponentTests/TestCase/05-graphql.yaml` |
 | the test's own query string via `params`, merged with a query already in `path` | `User.ComponentTests/TestCase/06-query-params.yaml` |
 | a `204` with no `body`, verified by a follow-up read | `User.ComponentTests/TestCase/07-delete-user.yaml` |
+| generated values and `vars` | `User.ComponentTests/TestCase/08-generated-data.yaml` |
+| response headers, compared and matched by shape | `User.ComponentTests/TestCase/09-response-headers.yaml` |
+| `mode: subset` and `arrayOrder: any` | `User.ComponentTests/TestCase/10-subset-and-array-order.yaml` |
+| `matcher.assert` | `User.ComponentTests/TestCase/11-assertions.yaml` |
+| text and XML responses | `User.ComponentTests/TestCase/12-non-json-bodies.yaml` |
+| file-level `teardown` | `User.ComponentTests/TestCase/13-teardown.yaml` |
+| `api.retry`, delays and `timeoutMs` | `User.ComponentTests/TestCase/14-retry-and-timeout.yaml` |
+| `verify`, `responses`, `mock.strict` | `User.ComponentTests/TestCase/15-mock-verification.yaml` |
+| a slow, dropping or text-answering dependency | `User.ComponentTests/TestCase/16-mock-faults.yaml` |
+| the built-in semantic matchers | `User.ComponentTests/TestCase/17-semantic-matchers.yaml` |
 | OAuth2 against a stubbed token endpoint | `User.ComponentTests.AppLauncher/TestCase/03-oauth2.yaml` |
-| `bodyFromFile` + `override` | `User.IntegrationTests/TestCase/04-body-fixtures.yaml` |
-| array responses | `User.IntegrationTests/TestCase/05-array-responses.yaml` |
-| deeply nested structures | `User.IntegrationTests/TestCase/06-nested-structures.yaml` |
+| `bodyFromFile` + `override` | `User.ComponentTests/TestCase/18-body-fixtures.yaml` |
+| array responses | `User.ComponentTests/TestCase/19-array-responses.yaml` |
+| deeply nested structures | `User.ComponentTests/TestCase/20-nested-structures.yaml` |
 
 Read `<root>/example/README.md` first — it lists what in those files is demo-specific and must not
 be copied.

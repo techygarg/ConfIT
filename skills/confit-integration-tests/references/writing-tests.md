@@ -35,18 +35,20 @@ Two consequences:
 
 | | |
 |---|---|
-| `tags` | strings; matched against the filter env var. With `strategy: tags` active, an **untagged test is skipped**. Also how you separate read-only from write tests |
+| `tags` | strings; matched against the filter env var. When the filter variable is set, an **untagged test is skipped**; unset or empty, everything runs. Also how you separate read-only from write tests |
 | `depends` | prerequisite test names — same file, defined earlier. Skips instead of failing when one did not pass |
-| `mock` | **not valid here** — an integration suite has no mock server |
+| `mock` | **not for this suite** — an integration suite has no mock server: stubs are ignored, and `verify` or `mock.strict` fails the test (`tools/check-testcases.py` reports any `mock:` block) |
 | `api.request` | `method`, `path`, `body`, `bodyFromFile`, `override`, `params`, `headers`, `graphql` |
 | `api.request.params` | sent as the URL query string, percent-encoded for you — write values plain, never pre-encoded. A key also in `path`'s own query is sent once, with the `params` value |
 | `api.response` | `statusCode`, `body`, `bodyFromFile`, `override`, `bodyText` (the raw text, exactly), `headers`, `matcher`, `extract` |
 | `matcher` | `ignore` (list), `pattern` (field→regex), `semantic` (field→matcher), `assert` (list of `{ path, <operator>: <operand> }` over `$.body`, `$.bodyText`, `$.headers`, `$.statusCode`), `headers` (`pattern` / `semantic` for header values), `mode` (`strict` / `subset`), `arrayOrder` (`ordered` / `any`) |
 | `api.response.headers` | headers to compare with the response: names ignore case, `Content-Type` without parameters compares the media type, `~` asserts the header is absent. `matcher.headers.pattern` / `.semantic` validate a header by shape. Unlisted headers are never checked |
 | `extract` | name → `$.body.…` / `$.headers['x-…']` / `$.statusCode`. Runs only when the test passes |
-| `{{var}}` | injects an extracted value into path, body, headers, params |
+| `{{var}}` | injects an extracted value or a `vars` value into the request (path, params, headers, body), the expected response (body, `bodyText`, headers) and matcher values; the field paths of `semantic` and `pattern` and header names stay as written |
 | `vars` | test-level named values, declared once and evaluated in order: `vars: { email: "{{$randomEmail}}" }`. Another test reads one as `{{Test.email}}` |
 | `{{$uuid}}` … | generators — `$uuid`, `$now`, `$now(+1d)`, `$timestamp`, `$randomInt(a,b)`, `$randomString(n)`, `$randomEmail`, `$runId`. Fresh on every occurrence except `$runId` |
+| `api.retry`, `delayBeforeMs`, `delayAfterMs`, `request.timeoutMs` | re-send until the verification passes (`api.retry: { attempts, intervalMs }`), pause once before the first attempt / once after the test, and give up on one attempt |
+| `teardown` | a top-level key of the file (not of a test): cleanup steps written like tests, run after the file's tests even when they failed |
 | `${ENV}` | process environment — secrets and values that must come from outside the suite |
 
 Nested paths use `__`: `address__city`. A bare key name in `ignore`/`pattern` matches at **every**
@@ -108,6 +110,14 @@ environment.
 | GraphQL query, mutation, error arrays | `User.IntegrationTests/TestCase/08-graphql.yaml` |
 | query string via `params`, merged with a query already in `path` | `User.IntegrationTests/TestCase/09-query-params.yaml` |
 | a `204` with no `body`, verified by a follow-up read | `User.IntegrationTests/TestCase/10-delete-user.yaml` |
+| generated values and `vars` | `User.IntegrationTests/TestCase/11-generated-data.yaml` |
+| response headers, compared and matched by shape | `User.IntegrationTests/TestCase/12-response-headers.yaml` |
+| `mode: subset` and `arrayOrder: any` | `User.IntegrationTests/TestCase/13-subset-and-array-order.yaml` |
+| `matcher.assert` | `User.IntegrationTests/TestCase/14-assertions.yaml` |
+| text and XML responses | `User.IntegrationTests/TestCase/15-non-json-bodies.yaml` |
+| file-level `teardown` and suite hooks | `User.IntegrationTests/TestCase/16-teardown-and-hooks.yaml` |
+| `api.retry`, delays and `timeoutMs` | `User.IntegrationTests/TestCase/17-retry-and-timeout.yaml` |
+| the built-in semantic matchers | `User.IntegrationTests/TestCase/18-semantic-matchers.yaml` |
 | multi-environment config with per-environment auth | `User.IntegrationTests/suite.config.yaml` |
 
 ---
