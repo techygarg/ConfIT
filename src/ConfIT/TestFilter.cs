@@ -1,3 +1,4 @@
+using ConfIT.Model;
 using static System.Environment;
 
 namespace ConfIT;
@@ -33,4 +34,25 @@ public class TestFilter
             ? []
             : GetEnvironmentVariable(testNamesKey)?.Split(',', Entries).ToList() ?? []
     };
+
+    /// <summary>
+    ///     Whether a test is left out of this run: its name is not among <see cref="TestNames" />, or it shares no tag
+    ///     with <see cref="Tags" />. A list that is empty filters nothing; names and tags ignore case and surrounding spaces.
+    /// </summary>
+    internal bool Excludes(string testName, TestCase testCase)
+    {
+        if (TestNames.Count > 0
+            && !TestNames.Any(n =>
+                n.Trim().Equals(testName.Trim(), StringComparison.InvariantCultureIgnoreCase)))
+            return true;
+
+        if (Tags.Count > 0)
+            if (testCase.Tags is not { Count: > 0 }
+                || !testCase.Tags.Select(s => s.Trim())
+                    .Intersect(Tags.Select(s => s.Trim()), StringComparer.InvariantCultureIgnoreCase)
+                    .Any())
+                return true;
+
+        return false;
+    }
 }

@@ -367,24 +367,8 @@ public abstract class BaseTest : IDisposable
             throw new ConfITAssertionException(failures);
     }
 
-    protected bool ShouldSkipTheTest(string testName, TestCase testCase)
-    {
-        if (Filter is null) return false;
-
-        if (Filter.TestNames.Count > 0
-            && !Filter.TestNames.Any(n =>
-                n.Trim().Equals(testName.Trim(), StringComparison.InvariantCultureIgnoreCase)))
-            return true;
-
-        if (Filter.Tags.Count > 0)
-            if (testCase.Tags is not { Count: > 0 }
-                || !testCase.Tags.Select(s => s.Trim())
-                    .Intersect(Filter.Tags.Select(s => s.Trim()), StringComparer.InvariantCultureIgnoreCase)
-                    .Any())
-                return true;
-
-        return false;
-    }
+    protected bool ShouldSkipTheTest(string testName, TestCase testCase) =>
+        Filter is not null && Filter.Excludes(testName, testCase);
 
     #endregion
 
