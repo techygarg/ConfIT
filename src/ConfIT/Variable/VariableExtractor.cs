@@ -3,7 +3,7 @@ using ConfIT.Model;
 
 namespace ConfIT.Variable;
 
-public static class VariableExtractor
+internal static class VariableExtractor
 {
     public static void Extract(
         string testName,

@@ -18,7 +18,7 @@ Entries are grouped under the release that ships them. The changes below are in 
 | registers custom matchers | [Five names are now built in](#five-matcher-names-are-now-built-in) |
 | has mock stubs that set a `Content-Type` | [A stub's own `Content-Type` is honoured](#a-stubs-own-content-type-is-honoured) |
 | overrides `BaseTest.Verify` or uses `api.retry` with an `ITestProcessor` | [`After` and retried tests](#after-runs-after-verification-in-a-retried-test-that-passes-early) |
-| references YamlDotNet itself, writes booleans in params or headers, filters by an environment variable, sets a request `Content-Type` or auth header, uses `verify` without a mock server, puts `{{` in a regex, mocks GraphQL, or calls `ResultMatcher` directly | [Smaller changes](#smaller-changes) |
+| references YamlDotNet itself, writes booleans in params or headers, filters by an environment variable, sets a request `Content-Type` or auth header, uses `verify` without a mock server, puts `{{` in a regex, mocks GraphQL, calls `ResultMatcher` directly, or calls `TestColor`, `DeltaFormatter`, `SemanticMatcher`, `TestCaseResolver`, `VariableInjector`, `VariableExtractor` or the list and dictionary extensions | [Smaller changes](#smaller-changes) |
 
 ## 4.0.0 (upgrading from 3.x)
 
@@ -150,5 +150,12 @@ See [Imperative hooks around each test](./extending-confit.md#imperative-hooks-a
 - **`bodyFromFile` and `queryFromFile` stay inside their folder.** A name that climbs out of `folders.requestBody` or `folders.responseBody` (`../shared/user.json`) now fails the test, naming the key; a subfolder (`users/create.json`) and a leading `/` work as before. Move the file into the folder, or point the folder setting higher.
 - **`isUuid`, `isEmail` and `isIsoDateTime` reject a trailing line break.** A value such as `"…Z\n"` used to pass. Nothing to do, unless a service really sends one.
 - **A test that cannot be read is recorded as failed.** It now has a row in the summary, and a test that depends on it is skipped as "prerequisite failed" instead of failing with "has not run".
+- **Eight helper types left the public API.** Only code that called them directly is affected; a test file or a `BaseTest` subclass is not.
+  - `ListExtensions.ListToString` and `DictionaryExtensions.DictionaryToString` are deleted (the library does not use them): write `"{" + string.Join(", ", list) + "}"` yourself.
+  - `SemanticMatcher` (`Apply`, `ValidateSpecs`) is internal: state the check as `matcher.semantic` in a test file, or call `ResultMatcher.MatchResponseBody`, whose `MatchResult.Failures` reports it. Register your own matchers through `SuiteConfig.CustomMatchers`, as before. `SemanticMatcher.Apply` is deleted.
+  - `DeltaFormatter` is internal: the text of a body difference is `MatchResult.Description` from `ResultMatcher.MatchResponseBody`.
+  - `TestCaseResolver.Resolve` is internal: `JToken.ToTestCase(requestFolder, responseFolder)` or `TestReader` loads and resolves a test.
+  - `VariableInjector.Inject` and `VariableExtractor.Extract` are internal: `BaseTest` runs them for every test (`{{variable}}` in the definition, `extract:` after the response); there is no public replacement. `VariableStore` stays public.
+  - `TestColor` is internal: it coloured ConfIT's own console output and has no replacement; use your own ANSI codes.
 - **YamlDotNet is 18.1.2.** ConfIT now depends on YamlDotNet 18.1.2 (16.3.0 has a known high-severity advisory). A project that references YamlDotNet itself must raise its reference to 18.1.2 or later, or restore fails with a version conflict (NU1605). YAML files read as before; a file nested deeper than 64 levels now fails with a YAML parse error naming the file, instead of saying it "is not a mapping of names to tests or steps".
 - **`tools/check-testcases.py` no longer reports unregistered files.** Run `tools/verify-suite.sh` for that.

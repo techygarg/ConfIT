@@ -2,9 +2,21 @@ namespace ConfIT.UnitTest.Matching;
 
 public class SemanticMatcherTests
 {
-    private static string? Apply(JToken actual, JToken expected, string field, string spec,
+    private static string? Apply(JToken actual, JToken? expected, string field, string spec,
         IReadOnlyDictionary<string, SemanticMatcherFunc>? custom = null)
-        => SemanticMatcher.Apply(actual, expected, new Dictionary<string, string> { [field] = spec }, custom);
+        => Apply(actual, expected, new Dictionary<string, string> { [field] = spec }, custom);
+
+    // The first failure's text, or null when every matcher held; a field the response lacks throws.
+    private static string? Apply(JToken actual, JToken? expected, Dictionary<string, string> semantic,
+        IReadOnlyDictionary<string, SemanticMatcherFunc>? custom)
+    {
+        var failures = SemanticMatcher.Evaluate(actual, expected, semantic, custom);
+        if (failures.Count == 0) return null;
+
+        return failures[0].FieldAbsent
+            ? throw new InvalidOperationException(failures[0].Message)
+            : failures[0].Message;
+    }
 
     #region Format matchers
 
@@ -290,7 +302,7 @@ public class SemanticMatcherTests
     {
         // When response.body is omitted in the test definition but semantic matchers are declared,
         // expected is null. Actual-field validation still runs; removal from expected is skipped.
-        var result = SemanticMatcher.Apply(
+        var result = Apply(
             JToken.Parse("{'id': 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'}"),
             null,
             new Dictionary<string, string> { ["id"] = "isUuid" },

@@ -113,12 +113,8 @@ interface ConfIT.Contract.ITestProcessor
   public abstract System.Void Before(ConfIT.Model.TestApi testApi)
 interface ConfIT.Contract.ITestProcessorFactory
   public abstract ConfIT.Contract.ITestProcessor GetTestProcessor(System.String testName)
-static class ConfIT.Extension.DictionaryExtensions
-  public static System.String DictionaryToString(System.Collections.Generic.Dictionary<System.String, System.String> dictionary)
 static class ConfIT.Extension.JTokenExtensions
   public static ConfIT.Model.TestCase ToTestCase(Newtonsoft.Json.Linq.JToken jToken, System.String requestFolder, System.String responseFolder)
-static class ConfIT.Extension.ListExtensions
-  public static System.String ListToString(System.Collections.Generic.List<System.String> list)
 static class ConfIT.Extension.StringExtensions
   public static Newtonsoft.Json.Linq.JToken ReadJsonResponse(System.String testName, System.String responseFolderPath)
 static class ConfIT.Extension.SuiteConfigurationExtensions
@@ -129,8 +125,6 @@ static class ConfIT.Extension.SuiteConfigurationExtensions
   public static ConfIT.Runner.Boot.AppLauncherConfig ToAppLauncherConfig(ConfIT.Config.ComponentConfig config)
   public static ConfIT.TestFilter ToTestFilter(ConfIT.Config.ComponentConfig config)
   public static ConfIT.TestFilter ToTestFilter(ConfIT.Config.IntegrationConfig config)
-static class ConfIT.Matching.DeltaFormatter
-  public static System.String Format(Newtonsoft.Json.Linq.JToken delta)
 sealed class ConfIT.Matching.MatchResult : System.IEquatable<ConfIT.Matching.MatchResult>
   public System.Boolean Equals(ConfIT.Matching.MatchResult other)
   public System.Boolean Passed { get; init; }
@@ -141,9 +135,6 @@ sealed class ConfIT.Matching.MatchResult : System.IEquatable<ConfIT.Matching.Mat
   public virtual System.Int32 GetHashCode()
 static class ConfIT.Matching.ResultMatcher
   public static ConfIT.Matching.MatchResult MatchResponseBody(Newtonsoft.Json.Linq.JToken actualResponse, Newtonsoft.Json.Linq.JToken expectedResponse, ConfIT.Model.Matcher matcher, System.Collections.Generic.IReadOnlyDictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers = null)
-static class ConfIT.Matching.SemanticMatcher
-  public static System.String Apply(Newtonsoft.Json.Linq.JToken actual, Newtonsoft.Json.Linq.JToken expected, System.Collections.Generic.Dictionary<System.String, System.String> semantic, System.Collections.Generic.IReadOnlyDictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers)
-  public static System.Void ValidateSpecs(System.Collections.Generic.Dictionary<System.String, System.String> semantic, System.Collections.Generic.IReadOnlyDictionary<System.String, ConfIT.Matching.SemanticMatcherFunc> customMatchers)
 sealed class ConfIT.Matching.SemanticMatcherFunc : System.MulticastDelegate, System.ICloneable, System.Runtime.Serialization.ISerializable
   public ctor(System.Object object, System.IntPtr method)
   public virtual System.IAsyncResult BeginInvoke(Newtonsoft.Json.Linq.JToken value, System.String parameter, System.AsyncCallback callback, System.Object object)
@@ -232,19 +223,9 @@ class ConfIT.Model.TestMock
   public System.Boolean Strict { get; set; }
   public System.Collections.Generic.List<ConfIT.Model.MockInteraction> Interactions { get; set; }
   public ctor()
-static class ConfIT.Reader.TestCaseResolver
-  public static ConfIT.Model.TestCase Resolve(ConfIT.Model.TestCase raw, System.String requestFolder, System.String responseFolder)
 static class ConfIT.Reader.TestReader
   public static System.Collections.Generic.IEnumerable<System.Object[]> GetTestsForAFile(System.String testFolderName, System.String fileName)
   public static System.Collections.Generic.IEnumerable<System.Object[]> GetTestsForAFolder(System.String testFolderName)
-static class ConfIT.Reporting.TestColor
-  public static System.String Actual(System.String s)
-  public static System.String Emphasis(System.String s)
-  public static System.String Error(System.String s)
-  public static System.String Expected(System.String s)
-  public static System.String Info(System.String s)
-  public static System.String Structure(System.String s)
-  public static System.String Subtle(System.String s)
 sealed class ConfIT.Reporting.TestResultCollector : System.IDisposable
   public System.Void Dispose()
   public System.Void Record(System.String name, ConfIT.TestRunStatus status, System.Nullable<System.TimeSpan> duration = null, System.String sourceFile = null, System.String reason = null)
@@ -321,10 +302,6 @@ class ConfIT.Variable.Exception.UndefinedVariableException : System.InvalidOpera
   public static ConfIT.Variable.Exception.UndefinedVariableException ForShortName(System.String varName)
 class ConfIT.Variable.Exception.VariableCollisionException : System.InvalidOperationException, System.Runtime.Serialization.ISerializable
   public ctor(System.String testName, System.String varName)
-static class ConfIT.Variable.VariableExtractor
-  public static System.Void Extract(System.String testName, System.Net.Http.HttpResponseMessage response, Newtonsoft.Json.Linq.JToken actualBody, System.Collections.Generic.Dictionary<System.String, System.String> extractSpec, ConfIT.Variable.VariableStore store)
-static class ConfIT.Variable.VariableInjector
-  public static ConfIT.Model.TestCase Inject(ConfIT.Model.TestCase testCase, ConfIT.Variable.VariableStore store)
 sealed class ConfIT.Variable.VariableStore
   public Newtonsoft.Json.Linq.JToken Resolve(System.String testName, System.String varName)
   public Newtonsoft.Json.Linq.JToken Resolve(System.String varName)

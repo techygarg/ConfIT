@@ -5,7 +5,7 @@ using ConfIT.Variable.Exception;
 
 namespace ConfIT.Variable;
 
-public static class VariableInjector
+internal static class VariableInjector
 {
     private static readonly Regex CombinedPattern =
         new(@"\{\{([^}]+)\}\}|\$\{([^}]+)\}", RegexOptions.Compiled);
@@ -13,14 +13,12 @@ public static class VariableInjector
     private static readonly Regex ExactRuntimePattern =
         new(@"^\{\{([^}]+)\}\}$", RegexOptions.Compiled);
 
-    public static TestCase Inject(TestCase testCase, VariableStore store) => Inject(testCase, store, null);
-
     /// <summary>
     ///     Resolves <c>{{variable}}</c>, <c>{{$generator}}</c> and <c>${ENV}</c> references in a copy of the test case.
     ///     The test's <c>vars</c> are evaluated first, once and in order; with a <paramref name="testName" /> they
     ///     are also recorded in <paramref name="store" />, so other tests reach them as <c>{{Test.var}}</c>.
     /// </summary>
-    internal static TestCase Inject(TestCase testCase, VariableStore store, string? testName)
+    internal static TestCase Inject(TestCase testCase, VariableStore store, string? testName = null)
     {
         var clone = JsonText.Copy(testCase);
         var scope = new Scope(store, testName);

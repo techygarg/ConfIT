@@ -2,7 +2,7 @@ using ConfIT.Model;
 
 namespace ConfIT.Matching;
 
-public static class DeltaFormatter
+internal static class DeltaFormatter
 {
     public static string Format(JToken delta)
     {

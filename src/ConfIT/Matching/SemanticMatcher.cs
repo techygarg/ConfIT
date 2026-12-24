@@ -2,7 +2,7 @@ using ConfIT.Model;
 
 namespace ConfIT.Matching;
 
-public static class SemanticMatcher
+internal static class SemanticMatcher
 {
     // Keep every entry in the indexer form, name in brackets and then an equals sign: tools/check-testcases.py finds the
     // built-in matcher names by it, though the checks themselves are in SemanticChecks. Do not write a quoted name in that
@@ -73,23 +73,6 @@ public static class SemanticMatcher
 
     /// <summary>One semantic matcher that did not hold; <see cref="FieldAbsent" /> when the response lacked the field.</summary>
     internal readonly record struct SemanticFailure(string Message, bool FieldAbsent);
-
-    // Returns null on success, or a failure description on the first failing field. Throws when the field is
-    // absent from the response. Mutates actual and expected by removing the evaluated fields (so the diff step
-    // skips them). The verification path uses Evaluate, which reports every failure and never throws for this.
-    public static string? Apply(
-        JToken actual,
-        JToken? expected,
-        Dictionary<string, string>? semantic,
-        IReadOnlyDictionary<string, SemanticMatcherFunc>? customMatchers)
-    {
-        var failures = Evaluate(actual, expected, semantic, customMatchers);
-        if (failures.Count == 0) return null;
-
-        return failures[0].FieldAbsent
-            ? throw new InvalidOperationException(failures[0].Message)
-            : failures[0].Message;
-    }
 
     // Every spec is evaluated, in definition order. Each evaluated field is removed from both tokens, whether it
     // held or not, so the structural diff that follows never reports it a second time. expected may be null when a

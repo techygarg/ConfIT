@@ -4,7 +4,7 @@ using static System.IO.Path;
 
 namespace ConfIT.Reader;
 
-public static class TestCaseResolver
+internal static class TestCaseResolver
 {
     private const string RequestFolderKey  = "folders.requestBody";
     private const string ResponseFolderKey = "folders.responseBody";
