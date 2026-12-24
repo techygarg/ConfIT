@@ -1,7 +1,6 @@
 using System.IO;
 using System.Threading.Tasks;
 using ConfIT.Model;
-using ConfIT.Runner.Http;
 using WireMock.Logging;
 using WireMock.RequestBuilders;
 using WireMock.ResponseProviders;
@@ -132,7 +131,7 @@ public class HttpMockServer : IDisposable
             var interaction = mock.Interactions[index];
             if (interaction?.Request is null) continue;
             if (string.IsNullOrWhiteSpace(interaction.Request.Method))
-                throw new InvalidDataException($"mock.interactions[{index}]: request.method is missing; use GET, PUT, PATCH, POST or DELETE");
+                throw new InvalidDataException($"mock.interactions[{index}]: request.method is missing; use {RequestMethod.Supported}");
             if (string.IsNullOrWhiteSpace(interaction.Request.Path))
                 throw new InvalidDataException($"mock.interactions[{index}]: request.path is missing; a stub matches a path");
 
@@ -142,11 +141,11 @@ public class HttpMockServer : IDisposable
 
             try
             {
-                TestHttpClient.HttpMethodOf(interaction.Request.Method);     // the same methods as the test's own request
+                RequestMethod.Parse(interaction.Request.Method);
             }
             catch (NotSupportedException exception)
             {
-                throw new NotSupportedException($"{label}: {exception.Message} Use GET, PUT, PATCH, POST or DELETE.", exception);
+                throw new NotSupportedException($"{label}: {exception.Message} Use {RequestMethod.Supported}.", exception);
             }
 
             stubs.Add(SetUpMock(interaction, MockStub.PathAndParams(interaction.Request, label)));

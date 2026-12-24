@@ -33,17 +33,6 @@ public class TestHttpClient : IDisposable
     public Task<HttpResponseMessage> Execute(TestApi testApi) =>
         Execute(testApi, new HttpExchange(new HeaderRedactor(null, AuthHeaderName)), timeout: null);
 
-    /// <summary>The HTTP method a test names; the same error as <see cref="Execute(TestApi)" /> gives for an unsupported one.</summary>
-    internal static HttpMethod HttpMethodOf(string method) => method.ToUpperInvariant() switch
-    {
-        "GET"    => HttpMethod.Get,
-        "PUT"    => HttpMethod.Put,
-        "PATCH"  => HttpMethod.Patch,
-        "POST"   => HttpMethod.Post,
-        "DELETE" => HttpMethod.Delete,
-        _        => throw new NotSupportedException($"HTTP method '{method}' is not supported.")
-    };
-
     /// <summary>
     ///     Sends the request and records it, and the response, into <paramref name="exchange" />. A
     ///     <paramref name="timeout" /> gives up on this one send after that long with a <see cref="TimeoutException" />
@@ -53,7 +42,7 @@ public class TestHttpClient : IDisposable
     {
         if (testApi == null) throw new ArgumentNullException(nameof(testApi));
 
-        var method = HttpMethodOf(testApi.Request.Method);
+        var method = RequestMethod.Parse(testApi.Request.Method);
 
         var request = new HttpRequestMessage(method, BuildRequestUri(testApi.Request.Path, testApi.Request.Params));
         if (method != HttpMethod.Get && method != HttpMethod.Delete)
