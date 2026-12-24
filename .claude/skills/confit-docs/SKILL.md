@@ -31,9 +31,9 @@ It has two phases with a gate between them. **Audit** finds gaps and ends in a w
 
 Use these in order, and never document from memory.
 
-1. **The capability list.** Names in `src/ConfIT/` (every DSL key, config key, matcher, operator, generator, fault, MSBuild property, environment variable, extension point and public exception) are found by the checker. What has no name in the code (a syntax such as `a__b`, a behaviour such as "teardown steps ignore the filter") the checker cannot see: read the DSL notes in `CLAUDE.md` and the `[Unreleased]` section of `CHANGELOG.md`, and check that the page a reader would open says it. A feature's interactions (filtering, `depends:`, retry, AppLauncher) go missing this way.
+1. **The capability list.** Names in `src/ConfIT/` (every DSL key, config key, matcher, operator, generator, fault, MSBuild property, environment variable, extension point and public exception) are found by the checker. What has no name in the code (a syntax such as `a__b`, a behaviour such as "teardown steps ignore the filter") the checker cannot see: read the DSL notes in `CLAUDE.md` and the unreleased section of `CHANGELOG.md`, and check that the page a reader would open says it. A feature's interactions (filtering, `depends:`, retry, AppLauncher) go missing this way.
 2. **The example suites (`example/`)** show what the library demonstrably does. Each file opens with a comment naming one capability, CI proves it works, and the docs link to it as a "Live example".
-3. **`CHANGELOG.md` `[Unreleased]`** says what changed for people who already use ConfIT. Each behaviour or compatibility note needs an upgrade entry.
+3. **The unreleased section of `CHANGELOG.md`** says what changed for people who already use ConfIT. Each behaviour or compatibility note needs an upgrade entry.
 4. **The docs themselves**, checked against the code: quoted failure messages, counts and behaviour claims must still be true.
 
 The deterministic part of that work is a script that already exists. Run it first and build on it instead of redoing it by hand:

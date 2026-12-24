@@ -84,7 +84,7 @@ An earlier version kept these promises in a 255-line manifest of regex markers t
 1. **Audit.** Runs `make docs.check`, builds the feature map from the example suites, walks each capability through the questions in `references/feature-checklist.md`, checks every quoted failure message against `src/` and `test/`, and writes `tmp/docs-audit/gap-report.md`. It then stops and asks which gaps to apply. Gaps are classified G1 to G11 (surface, orphan, undemonstrated, entry point, cross-cutting, missing page, upgrade, drift, broken reference, structure, quality) and ranked High, Medium or Low.
 2. **Update.** Acts only on approved gaps. A broken link, a wrong count, a missing README or sidebar row and a corrected quote are mechanical and need no approval. Creating, moving, splitting or deleting a page and rewriting what a section claims need your approval. A homepage card that no longer fits is handed to `confit-website`.
 
-**Where the truth comes from, in order.** The capability list (names in `src/ConfIT/`, and the `CLAUDE.md` DSL notes for what has no name), the example suites (they show what the library demonstrably does), `CHANGELOG.md` `[Unreleased]` (what changed for existing users), then the docs themselves.
+**Where the truth comes from, in order.** The capability list (names in `src/ConfIT/`, and the `CLAUDE.md` DSL notes for what has no name), the example suites (they show what the library demonstrably does), the unreleased section of `CHANGELOG.md` (what changed for existing users), then the docs themselves.
 
 **What it writes.** `doc/**`, `README.md`, a page's id in `website/sidebars.js` (the rest of `website/` is `confit-website`'s), and scratch under `tmp/`. Nothing else; in particular nothing under `example/`, `src/`, `test/` or `tools/`.
 
@@ -141,7 +141,7 @@ An earlier version kept these promises in a 255-line manifest of regex markers t
 
 **What it may write.** `website/**` (except `package.json` and the lock file, which Dependabot owns), the checker and its tests, and scratch under `tmp/`. Never `doc/`, the README, `src/`, `test/`, `example/`, the Makefile or CI. When the doc is wrong it writes a request for `confit-docs` in `tmp/handoff/docs-requests.md`; a doc change that the site needs is not made here.
 
-**Files.** `SKILL.md`, `references/` (`site-anatomy.md`: each surface, its source of truth and what a change makes you re-read; `audit-checklist.md`: the judgment questions and the opportunity lenses; `report-format.md`), the checker `tools/check-website.py` with `test_check_website.py`, and three eval cases in `evals/`.
+**Files.** `SKILL.md`, `references/` (`site-anatomy.md`: each surface, its source of truth and what a change makes you re-read; `audit-checklist.md`: the judgment questions and the opportunity lenses; `report-format.md`), the checker `.claude/skills/tools/check-website.py` with `test_check_website.py`, and three eval cases in `evals/`.
 
 ## confit-feature
 
@@ -171,6 +171,7 @@ The maintainer skills' scripts live in [`.claude/skills/tools/`](tools), beside 
 | Script | What it does | Run it |
 |---|---|---|
 | `check-docs.py` | docs against code: broken links and anchors, undocumented surface, entry points (sidebar, README, skill counts), CHANGELOG notes with no upgrade entry, page length, examples nobody links, a skill with no section here (`skill-index`). Errors fail, warnings are likely gaps. `--map` prints the feature map, `--only a,b` runs some checks, `--format json` | `make docs.check` |
+| `check-website.py` | the site: builds it, then checks routes, search, the sidebar, links into the repository, images, numeric claims and page heads; `--live` also compares the deployed site. Errors fail, warnings are likely improvements. `--inventory` lists the pages | `make website.check` |
 | `example-coverage.py` | which name from `src/` each suite demonstrates and which are missing; a name in a comment does not count. `--matrix` lists every capability against the three suites, `--strict` exits 1 on any gap, `--format json` | `make examples.check`, `make capabilities` |
 
 These are separate from the checks the consumer skills use (`tools/check-testcases.py`, `tools/verify-suite.sh`), which `make skills` runs against the example suites. None of the maintainer checks are part of `make ci` or the verification gate; they are local tools.
@@ -196,7 +197,7 @@ These are separate from the checks the consumer skills use (`tools/check-testcas
 
 ## Status and limits
 
-- **Evals.** Eleven cases are written (four each for `confit-docs` and `confit-examples`, three for `confit-feature`), each checked against the format `claude plugin eval` reads, and each describes behaviour that stays true as the repository changes (none names a gap that has since been closed). None has been run: the one inline run, of the docs full audit, was of an older version of that case. Nothing has been run through a runner or viewer, and the skill descriptions have not been tuned for triggering.
+- **Evals.** Fourteen cases are written (four each for `confit-docs` and `confit-examples`, three each for `confit-feature` and `confit-website`), each checked against the format `claude plugin eval` reads, and each describes behaviour that stays true as the repository changes (none names a gap that has since been closed). None has been run: the one inline run, of the docs full audit, was of an older version of that case. Nothing has been run through a runner or viewer, and the skill descriptions have not been tuned for triggering.
 - **A name proves presence, not that the test bites.** The tool shows the capability is exercised in executable text; the red proof and the skill's judgment show the test fails when it breaks.
 - **A promise with no name is invisible to the tools.** A syntax or a behaviour is checked only by the skills reading the DSL notes, the CHANGELOG and the suites.
 - **`check-docs.py` cannot judge an explanation.** It finds the missing mention, not the unclear sentence.

@@ -12,7 +12,7 @@ Two phases with a gate between them. **Audit** ends in a written report and stop
 ## What it checks against
 
 1. **Names found in `src/`** (a DSL key, matcher, operator, generator, fault, config key). The tool scans for them; nothing is listed by hand. A name counts only in **executable text**: a mention in a comment shows nothing.
-2. **What has no name in the code**: a syntax (`a__b`, `*` for every element), a behaviour (teardown always runs), a way of configuring something (`auth: type: bearer`). No tool sees these. You judge them by reading the DSL notes in `CLAUDE.md`, the `[Unreleased]` section of `CHANGELOG.md` and the suites.
+2. **What has no name in the code**: a syntax (`a__b`, `*` for every element), a behaviour (teardown always runs), a way of configuring something (`auth: type: bearer`). No tool sees these. You judge them by reading the DSL notes in `CLAUDE.md`, the unreleased section of `CHANGELOG.md` and the suites.
 3. **`references/known-gaps.md`**: the capabilities that have no example on purpose, each with its reason.
 
 ```bash
@@ -38,7 +38,7 @@ Before reporting, run `git status` and `git diff --stat` and show them: every ch
 
 1. **Run `make examples.check`**, and read `tmp/handoff/example-requests.md` if `confit-docs` or `confit-feature` left one. Do not re-derive what the tool proved.
 2. **Judge each result.** A *gap*: propose the example (file in each suite, tests, endpoint, what it asserts). A *known gap* (`references/known-gaps.md`): can it be built now with existing endpoints (`references/sample-service.md`), or does it still need a service or library change? A *waived* one: does the reason still hold?
-3. **Look for what the tool cannot see.** The promises with no name in `src/` are the ones that go missing. Read the DSL notes in `CLAUDE.md`, the `[Unreleased]` section of `CHANGELOG.md` and the syntax sections of the docs, and ask of each promise a user could rely on: does an example in each suite it belongs to use it? Report the ones none does.
+3. **Look for what the tool cannot see.** The promises with no name in `src/` are the ones that go missing. Read the DSL notes in `CLAUDE.md`, the unreleased section of `CHANGELOG.md` and the syntax sections of the docs, and ask of each promise a user could rely on: does an example in each suite it belongs to use it? Report the ones none does.
 4. **Check health, not only presence.** A marker proves the syntax is used in a test, not that the test fails when the feature breaks. Spot-check two or three examples with a red proof, and compare twin files across suites for tests only one has. Report findings; fixing one means adding a stronger test beside it, never editing the old one.
 5. **Write the report** (`references/report-format.md`) to `tmp/examples-audit/coverage-report.md` and **stop**: ask which to build and which routes are approved.
 

@@ -33,7 +33,7 @@ fix.
    (a filtered run is for the proof only). If it passes, the finding is wrong: report `not-reproducible` and change
    nothing else.
 2. **Fix.** The smallest change that makes it pass. One rule in one place: reuse the existing helper rather than adding
-   a second copy (`JsonText`, `MediaType`, `PatternRules`, `MockStub`, `Validate`, ...). Keep exception types that
+   a second copy (`Model/JsonText.cs`, `Model/MediaType.cs`, `Matching/PatternRules.cs`, `Matching/FieldPath.cs`, `Runner/Mock/MockStub.cs`, `Runner/Mock/MockResponseRules.cs`, `Config/Validate.cs`, ...; they are files and static helpers, so search for the name before adding one). Keep exception types that
    tests or consumers rely on; improve the message instead.
 3. **Green.** Run `make unit` (both frameworks). Every test must pass and the count may only grow.
 4. If you changed an existing test's expectation, say which and why. Never weaken one silently.

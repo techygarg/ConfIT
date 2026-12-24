@@ -40,22 +40,22 @@ The script (`.claude/skills/tools/check-docs.py`) uses the same map. A mention o
 | `graphql` | `graphql-support.md` |
 | `oauth2` | `auth-profiles.md` |
 | `mock-verification`, `mock-faults` | `mock-interactions.md` |
-| `retry-and-timeout` | `test-file-format.md`, and the async-work guide when it exists |
-| `teardown`, `teardown-and-hooks`, `setup` | `test-file-format.md` (teardown), `suite-setup.md` (hooks), and the rerunnable-suites guide when it exists |
+| `retry-and-timeout` | `test-file-format.md`, and `testing-asynchronous-work.md` |
+| `teardown`, `teardown-and-hooks`, `setup` | `test-file-format.md` (teardown), `suite-setup.md` (hooks), and `rerunnable-suites.md` |
 
 A new example topic gets a row here as part of the update that documents it.
 
-## Pages to create when the gap is real
+## Task and guide pages
 
-Reference pages describe one thing exhaustively. These pages answer a task or a question, and they are the usual home of a G6 gap. Create one only when the condition holds; the user approves it first.
+Reference pages describe one thing exhaustively. These pages answer a task or a question, and they are the usual home of a G6 gap. All five exist; keep them current. Create another of this kind only when its condition holds, and the user approves it first.
 
-| Page | Create when | Sidebar category |
+| Page | Holds | Sidebar category |
 |---|---|---|
-| `upgrading.md` | `CHANGELOG.md` `[Unreleased]` has any `Compatibility`, `Behaviour change` or `Breaking` note (the script errors until it exists) | Operations & Extension |
-| `troubleshooting.md` | there are recurring symptoms with a known cause; start from `skills/confit-suite-setup/references/troubleshooting.md` and the failure messages | Operations & Extension |
-| `rerunnable-suites.md` (guide) | the task "make an integration suite safe to run repeatedly against a persistent environment" is spread over generators, `vars`, teardown, hooks and the second-pass tag | Guides |
-| `testing-asynchronous-work.md` (guide) | polling with `retry`, delays and timeouts needs a walkthrough beyond the reference section | Guides |
-| `simulating-dependency-failures.md` (guide) | the component-test recipe for slow, dropped, malformed and recovering dependencies spans mocks, faults, sequences, `verify` and strict mode | Guides |
+| `upgrading.md` | one entry for each `Compatibility`, `Behaviour change` or `Breaking` note in the unreleased section of `CHANGELOG.md` (the script errors for a note with none) | Operations & Extension |
+| `troubleshooting.md` | recurring symptoms with a known cause; start from `skills/confit-suite-setup/references/troubleshooting.md` and the failure messages | Operations & Extension |
+| `rerunnable-suites.md` (guide) | making an integration suite safe to run repeatedly against a persistent environment: generators, `vars`, teardown, hooks and the second-pass tag | Guides |
+| `testing-asynchronous-work.md` (guide) | polling with `retry`, delays and timeouts | Guides |
+| `simulating-dependency-failures.md` (guide) | the component-test recipe for slow, dropped, malformed and recovering dependencies: mocks, faults, sequences, `verify` and strict mode | Guides |
 
 A page is **not** justified by a single key (that is a section), by length alone (split a section out only when it is self-contained), or by wanting a page for a feature.
 

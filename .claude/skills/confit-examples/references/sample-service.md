@@ -14,7 +14,7 @@ If the capability needs more than that (a new handler, a database change, a diff
 
 ## The rules for a route
 
-1. **Additive only.** A new method on an existing controller in `example/User.Api/Controller/`, or a new controller file there. Never change an existing route, its response, a handler, a model, a setting or a filter. The boundary guard fails on a removed or edited line.
+1. **Additive only.** A new method on an existing controller in `example/User.Api/Controller/`, or a new controller file there. Never change an existing route, its response, a handler, a model, a setting or a filter. `git diff` on `example/User.Api/` shows only added lines, and the report says so.
 2. **Fixed, deterministic data.** No clock, no randomness, no global counters. The example asserts the response exactly, on every machine, on the second pass of `make integration`. A counter keyed to a resource id (like the jobs route) is fine; one shared by all callers is not.
 3. **Inline, like its neighbours.** Return an anonymous object from the controller the way `SomeMoreExamplesController` does, with lower-case property names, so the JSON is what the example expects.
 4. **A comment that says what the route is for.** One line naming the shapes it returns and the examples that use it.
@@ -22,7 +22,7 @@ If the capability needs more than that (a new handler, a database change, a diff
 
 ## Getting approval
 
-Approval is per route. In the coverage report, for each route give the verb and path, the exact response body, the capabilities it unblocks and the examples that will use it. The user approves in the conversation; only then run the boundary check with `--allow-service`.
+Approval is per route. In the coverage report, for each route give the verb and path, the exact response body, the capabilities it unblocks and the examples that will use it. The user approves in the conversation; only then add the route. The report shows `git status` and `git diff --stat`, with nothing changed outside the route.
 
 ```markdown
 ### Route R-1 (needs approval): GET api/examples/5
