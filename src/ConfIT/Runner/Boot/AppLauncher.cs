@@ -110,13 +110,7 @@ public sealed class AppLauncher : IDisposable
 
     private static void RunStopCommand(string stopCommand)
     {
-        var psi = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-            ? new ProcessStartInfo("cmd.exe")
-            : new ProcessStartInfo("/bin/sh");
-
-        psi.ArgumentList.Add(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "/c" : "-c");
-        psi.ArgumentList.Add(stopCommand);
-        psi.UseShellExecute = false;
+        var psi = ShellStartInfo(stopCommand);
 
         try
         {
@@ -132,9 +126,8 @@ public sealed class AppLauncher : IDisposable
         var sw = Stopwatch.StartNew();
         while (sw.Elapsed.TotalSeconds < 5)
         {
-            var listener = new TcpListener(IPAddress.Loopback, _port.Value);
-            try { listener.Start(); listener.Stop(); return; }
-            catch (SocketException) { Thread.Sleep(100); }
+            if (PortIsFree(_port.Value)) return;
+            Thread.Sleep(100);
         }
     }
 
@@ -213,28 +206,37 @@ public sealed class AppLauncher : IDisposable
 
     private static void CheckPortAvailable(int port)
     {
-        var listener = new TcpListener(IPAddress.Loopback, port);
-        try { listener.Start(); listener.Stop(); }
-        catch (SocketException)
-        {
+        if (!PortIsFree(port))
             throw new AppLauncherException(
                 $"Port {port} is already in use. Free it before starting the app.");
-        }
     }
 
-    private static ProcessStartInfo BuildProcessStartInfo(AppLauncherConfig config)
+    private static bool PortIsFree(int port)
     {
-        // UseShellExecute=false is required for stdout/stderr redirect.
-        // Wrap command in OS shell so paths with spaces, env vars, and chained
-        // commands work without manual escaping.
+        var listener = new TcpListener(IPAddress.Loopback, port);
+        try { listener.Start(); listener.Stop(); return true; }
+        catch (SocketException) { return false; }
+    }
+
+    // The command string goes to the OS shell, so paths with spaces, env vars and chained commands work without
+    // manual escaping.
+    private static ProcessStartInfo ShellStartInfo(string command)
+    {
         var psi = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
             ? new ProcessStartInfo("cmd.exe")
             : new ProcessStartInfo("/bin/sh");
 
         psi.ArgumentList.Add(RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "/c" : "-c");
-        psi.ArgumentList.Add(config.Command);
+        psi.ArgumentList.Add(command);
+        psi.UseShellExecute = false;
+        return psi;
+    }
 
-        psi.UseShellExecute        = false;
+    private static ProcessStartInfo BuildProcessStartInfo(AppLauncherConfig config)
+    {
+        // UseShellExecute=false (set by ShellStartInfo) is required for stdout/stderr redirect.
+        var psi = ShellStartInfo(config.Command);
+
         psi.RedirectStandardOutput = true;
         psi.RedirectStandardError  = true;
 
